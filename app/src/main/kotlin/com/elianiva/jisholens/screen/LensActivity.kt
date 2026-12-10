@@ -127,12 +127,6 @@ class LensActivity : ComponentActivity() {
         lifecycleScope.launch { open() }
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        // A second tap while consent or the first capture is pending must not start another.
-        if (page != null) rescan()
-    }
-
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) focused.complete(Unit)
@@ -250,9 +244,14 @@ class LensActivity : ComponentActivity() {
         private const val CONSENT_SETTLE_MILLIS = 450L
         private const val RESCAN_SETTLE_MILLIS = 80L
 
+        /**
+         * Only NEW_TASK: a second tap while the lens is open brings its task back as it was.
+         * Clearing the top would also clear the consent dialog, and the lens would read that
+         * as a refusal and close.
+         */
         fun intent(context: Context, fromShade: Boolean = false): Intent =
             Intent(context, LensActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(EXTRA_FROM_SHADE, fromShade)
     }
 }

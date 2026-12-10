@@ -213,6 +213,8 @@ fun LensOverlayContent(
                 .windowInsetsPadding(insets.only(WindowInsetsSides.Bottom))
                 .padding(start = 12.dp, end = 12.dp, bottom = 14.dp, top = 8.dp)
                 .onGloballyPositioned { sheetTop = it.positionInWindow().y },
+            // Centers the short pills; full-width cards fill the row on their own.
+            contentAlignment = Alignment.BottomCenter,
         ) {
             AnimatedContent(
                 targetState = kind,
@@ -220,7 +222,6 @@ fun LensOverlayContent(
                     (slideInVertically(spring(dampingRatio = 0.72f, stiffness = 420f)) { it / 3 } + fadeIn(tween(180)))
                         .togetherWith(slideOutVertically(tween(160)) { it / 5 } + fadeOut(tween(120)))
                 },
-                modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.BottomCenter,
                 label = "lens-sheet",
             ) { target ->

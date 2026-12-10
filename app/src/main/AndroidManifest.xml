@@ -82,7 +82,7 @@
             android:name=".screen.LensActivity"
             android:excludeFromRecents="true"
             android:exported="false"
-            android:launchMode="singleTask"
+            android:launchMode="singleTop"
             android:taskAffinity=".lens"
             android:theme="@style/Theme.JishoLens.Lens" />
 
