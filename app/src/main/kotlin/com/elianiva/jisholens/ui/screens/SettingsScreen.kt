@@ -52,6 +52,8 @@ import com.elianiva.jisholens.screen.ScreenCaptureService
 import com.elianiva.jisholens.data.AppTheme
 import com.elianiva.jisholens.data.Settings
 import com.elianiva.jisholens.ui.components.SectionLabel
+import com.elianiva.jisholens.ui.components.inkSwitchColors
+import com.elianiva.jisholens.ui.components.inkToggleColors
 import com.elianiva.jisholens.ui.components.segmentedItemColors
 import com.elianiva.jisholens.ui.components.SegmentedList
 import kotlinx.coroutines.launch
@@ -160,6 +162,7 @@ fun SettingsContent(
                                     checked = settings.theme == theme,
                                     onCheckedChange = { onTheme(theme) },
                                     modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
+                                    colors = inkToggleColors(),
                                     shapes = when (index) {
                                         0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
                                         AppTheme.entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
@@ -179,7 +182,7 @@ fun SettingsContent(
                         shapes = ListItemDefaults.segmentedShapes(1, 2),
                     colors = segmentedItemColors(),
                         leadingContent = { RowIcon(Icons.Rounded.Wallpaper) },
-                        trailingContent = { Switch(checked = settings.dynamicColor, onCheckedChange = null) },
+                        trailingContent = { Switch(checked = settings.dynamicColor, onCheckedChange = null, colors = inkSwitchColors()) },
                         content = { Text("Wallpaper colors") },
                     )
                 }
@@ -192,7 +195,7 @@ fun SettingsContent(
                     shapes = ListItemDefaults.segmentedShapes(0, 1),
                     colors = segmentedItemColors(),
                     leadingContent = { RowIcon(Icons.AutoMirrored.Rounded.ManageSearch) },
-                    trailingContent = { Switch(checked = settings.fullTextSearch, onCheckedChange = null) },
+                    trailingContent = { Switch(checked = settings.fullTextSearch, onCheckedChange = null, colors = inkSwitchColors()) },
                     content = { Text("Search inside definitions") },
                 )
             }
@@ -245,5 +248,5 @@ fun SettingsContent(
 
 @Composable
 private fun RowIcon(icon: ImageVector) {
-    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }

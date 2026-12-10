@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
@@ -49,6 +50,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
+import com.elianiva.jisholens.ui.components.MonoLabel
+import com.elianiva.jisholens.ui.components.PillButton
+import com.elianiva.jisholens.ui.components.MonoStyle
+import com.elianiva.jisholens.ui.theme.palette
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -62,9 +71,12 @@ import com.elianiva.jisholens.dictionary.DictionaryRecord
 import com.elianiva.jisholens.ui.components.DictionaryShapes
 import com.elianiva.jisholens.ui.components.DictionarySourceList
 import com.elianiva.jisholens.ui.components.EmptyState
+import com.elianiva.jisholens.ui.components.MascotMood
 import com.elianiva.jisholens.ui.components.ImportProgressCard
 import com.elianiva.jisholens.ui.components.LargeActionButton
 import com.elianiva.jisholens.ui.components.ShapeBadge
+import com.elianiva.jisholens.ui.components.inkSwitchColors
+import com.elianiva.jisholens.ui.components.inkToggleColors
 import com.elianiva.jisholens.ui.components.segmentedItemColors
 import com.elianiva.jisholens.ui.components.formatBytes
 import com.elianiva.jisholens.ui.components.rememberDictionaryDownloader
@@ -202,10 +214,12 @@ fun DictionariesContent(
         floatingActionButton = {
             if (dictionaries.isNotEmpty() && !importing) {
                 Box {
-                    ExtendedFloatingActionButton(
+                    PillButton(
+                        text = "Add",
                         onClick = { addMenu = true },
-                        icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                        text = { Text("Add") },
+                        modifier = Modifier.heightIn(min = 52.dp),
+                        ink = true,
+                        icon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(20.dp)) },
                     )
                     DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
                         DropdownMenuItem(
@@ -250,8 +264,7 @@ fun DictionariesContent(
                 if (!importing) {
                     item(key = "empty") {
                         EmptyState(
-                            polygon = MaterialShapes.Cookie9Sided,
-                            icon = Icons.AutoMirrored.Rounded.LibraryBooks,
+                            mood = MascotMood.Sleepy,
                             title = "No dictionaries yet",
                             modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
                             action = { LargeActionButton("Choose a .zip file", Icons.Rounded.Add, onClick = onImport) },
@@ -290,11 +303,9 @@ fun DictionariesContent(
                     }
                 }
                 item(key = "stored") {
-                    Text(
-                        text = "${dictionaries.size} on this device · ${formatBytes(storedBytes)}",
+                    MonoLabel(
+                        text = "${dictionaries.size} on this device // ${formatBytes(storedBytes)}",
                         modifier = Modifier.padding(start = 8.dp, bottom = 12.dp),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 itemsIndexed(dictionaries, key = { _, it -> it.id }) { index, dictionary ->
@@ -331,23 +342,18 @@ private fun DictionaryRow(
         shapes = ListItemDefaults.segmentedShapes(index, count),
                     colors = segmentedItemColors(),
         leadingContent = {
-            ShapeBadge(
-                polygon = shapes[index % shapes.size],
-                containerColor = if (dictionary.enabled) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHighest
-                },
-                size = 52.dp,
+            val palette = MaterialTheme.palette
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(if (dictionary.enabled) palette.sky.wash else palette.faint),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = (index + 1).toString(),
-                    style = MaterialTheme.typography.titleMediumEmphasized,
-                    color = if (dictionary.enabled) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    text = "%02d".format(index + 1),
+                    style = MonoStyle.copy(fontSize = 13.sp),
+                    color = if (dictionary.enabled) palette.sky.strong else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
@@ -356,7 +362,7 @@ private fun DictionaryRow(
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(checked = dictionary.enabled, onCheckedChange = null)
+                Switch(checked = dictionary.enabled, onCheckedChange = null, colors = inkSwitchColors())
                 Box {
                     IconButton(onClick = { menu = true }) {
                         Icon(Icons.Rounded.MoreVert, contentDescription = "More for ${dictionary.title}")

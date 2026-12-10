@@ -1,51 +1,76 @@
 package com.elianiva.jisholens.ui.components
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.graphics.shapes.RoundedPolygon
+import com.elianiva.jisholens.ui.theme.palette
 
-/** A shape-led message for screens with nothing to show yet. */
+/**
+ * A screen with nothing to show yet: the cat in the mood that fits, floating a little over
+ * its own shadow, then a title, an optional line, and an optional action.
+ */
 @Composable
 fun EmptyState(
-    polygon: RoundedPolygon,
-    icon: ImageVector,
+    mood: MascotMood,
     title: String,
     modifier: Modifier = Modifier,
     body: String? = null,
     action: (@Composable () -> Unit)? = null,
 ) {
+    val faint = MaterialTheme.palette.faint
+    val float = if (LocalDecorativeMotion.current) {
+        val transition = rememberInfiniteTransition(label = "empty-float")
+        val value by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(1800), RepeatMode.Reverse),
+            label = "empty-float-y",
+        )
+        value
+    } else {
+        0f
+    }
     Column(
         modifier = modifier.padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ShapeBadge(
-            polygon = polygon,
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            size = 120.dp,
-            spinSeconds = 60,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(48.dp),
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+        Box(Modifier.size(110.dp, 96.dp), contentAlignment = Alignment.TopCenter) {
+            Canvas(Modifier.align(Alignment.BottomCenter).size(76.dp, 10.dp)) {
+                val shrink = 1f - float * 0.18f
+                val width = size.width * shrink
+                drawOval(faint, Offset((size.width - width) / 2, 0f), Size(width, size.height))
+            }
+            Mascot(
+                mood = mood,
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .size(88.dp, 72.dp)
+                    .graphicsLayer { translationY = -float * 6.dp.toPx() },
             )
         }
         Text(
             text = title,
-            modifier = Modifier.padding(top = 16.dp),
+            modifier = Modifier.padding(top = 12.dp),
             style = MaterialTheme.typography.headlineSmallEmphasized,
             textAlign = TextAlign.Center,
         )
@@ -58,7 +83,7 @@ fun EmptyState(
             )
         }
         if (action != null) {
-            Column(Modifier.padding(top = 8.dp)) { action() }
+            Column(Modifier.padding(top = 12.dp)) { action() }
         }
     }
 }

@@ -234,13 +234,20 @@ private fun PeekingMascot(key: Any, mood: MascotMood, modifier: Modifier = Modif
     Mascot(mood, modifier.graphicsLayer { translationY = rise.value })
 }
 
-/** The overlapping words for one tap. The chosen one is an ink pill. */
+/** Words to choose between, such as the overlapping words for one tap. The chosen one is an ink pill. */
 @Composable
-private fun CandidatePills(candidates: List<ScanWord>, selected: Int, onSelect: (Int) -> Unit) {
+fun CandidatePills(
+    candidates: List<ScanWord>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    // Room for the cat, which peeks over the card under the pills.
+    endPadding: androidx.compose.ui.unit.Dp = 84.dp,
+) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .padding(end = 84.dp)
+            .padding(end = endPadding)
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {

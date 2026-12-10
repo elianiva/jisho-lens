@@ -21,6 +21,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import com.elianiva.jisholens.ui.components.Mascot
+import com.elianiva.jisholens.ui.components.MascotMood
+import com.elianiva.jisholens.ui.components.MonoLabel
+import com.elianiva.jisholens.ui.theme.palette
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -116,21 +125,21 @@ fun OnboardingContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                ShapeBadge(
-                    polygon = MaterialShapes.Cookie12Sided,
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    size = 128.dp,
-                    spinSeconds = 40,
+                Box(
+                    Modifier.size(132.dp).clip(CircleShape).background(MaterialTheme.palette.sky.wash),
+                    contentAlignment = Alignment.BottomCenter,
                 ) {
-                    Text(
-                        text = "辞",
-                        style = MaterialTheme.typography.displayLargeEmphasized.copy(localeList = JapaneseLocale),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
+                    Mascot(MascotMood.Happy, Modifier.offset(y = 6.dp).size(96.dp, 78.dp))
                 }
                 Text(
-                    text = "Read Japanese\nfrom any picture",
-                    modifier = Modifier.padding(top = 24.dp),
+                    text = "辞書",
+                    modifier = Modifier.padding(top = 14.dp),
+                    style = MaterialTheme.typography.labelLargeEmphasized.copy(localeList = JapaneseLocale),
+                    color = MaterialTheme.palette.berry.strong,
+                )
+                Text(
+                    text = "Read Japanese\non any screen",
+                    modifier = Modifier.padding(top = 4.dp),
                     style = MaterialTheme.typography.displaySmallEmphasized,
                     textAlign = TextAlign.Center,
                 )
@@ -153,10 +162,9 @@ fun OnboardingContent(
                 TextButton(onClick = onImport, modifier = Modifier.padding(top = 4.dp)) {
                     Text("Import a downloaded file")
                 }
-                Text(
+                MonoLabel(
                     text = "Or choose your own",
-                    modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 12.dp, bottom = 8.dp),
-                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 16.dp, bottom = 8.dp),
                 )
                 DictionarySourceList(onDownload = onDownload, onOpenPage = onOpenPage)
             }

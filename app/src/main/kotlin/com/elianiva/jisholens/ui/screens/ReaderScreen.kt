@@ -57,6 +57,7 @@ import com.elianiva.jisholens.domain.ScanWord
 import com.elianiva.jisholens.ui.components.CandidateSheet
 import com.elianiva.jisholens.ui.components.sheetCard
 import com.elianiva.jisholens.ui.components.EmptyState
+import com.elianiva.jisholens.ui.components.MascotMood
 import com.elianiva.jisholens.ui.components.ExpandedEntrySheet
 import com.elianiva.jisholens.ui.components.LargeActionButton
 import com.elianiva.jisholens.ui.components.rememberTextSpeaker
@@ -170,8 +171,7 @@ fun ReaderContent(
             when {
                 state.loading -> LoadingIndicator(Modifier.align(Alignment.Center))
                 state.lines.isEmpty() -> EmptyState(
-                    polygon = MaterialShapes.Clover4Leaf,
-                    icon = Icons.AutoMirrored.Rounded.MenuBook,
+                    mood = MascotMood.Idle,
                     title = "Open something to read",
                     body = state.error ?: "Plain text, SubRip, and WebVTT stay on this device.",
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = 32.dp),

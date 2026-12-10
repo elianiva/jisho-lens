@@ -22,6 +22,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import com.elianiva.jisholens.ui.theme.palette
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.elianiva.jisholens.data.DictionaryCatalog
@@ -72,56 +76,39 @@ fun DictionaryStarterCard(
     enabled: Boolean = true,
 ) {
     val set = DictionaryCatalog.starterSet
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.largeIncreased,
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    val palette = MaterialTheme.palette
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(28.dp))
+            .background(palette.sky.wash)
+            .padding(20.dp),
     ) {
-        Column(Modifier.padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ShapeBadge(
-                    polygon = MaterialShapes.Cookie9Sided,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    size = 56.dp,
-                ) {
-                    Icon(
-                        Icons.Rounded.AutoStories,
-                        contentDescription = null,
-                        modifier = Modifier.size(28.dp),
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                    )
-                }
-                Spacer(Modifier.width(16.dp))
-                Column {
-                    Text("Starter set", style = MaterialTheme.typography.titleLargeEmphasized)
-                    Text(
-                        text = "Terms, kanji, frequency, and pitch",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-            }
-            Text(
-                text = set.joinToString(" · ") { it.title },
-                modifier = Modifier.padding(top = 14.dp),
-                style = MaterialTheme.typography.labelLarge,
-            )
-            Text(
-                text = "${formatBytes(set.sumOf { it.sizeBytes })} · each licence is listed below",
-                modifier = Modifier.padding(top = 2.dp),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-            )
-            Button(
-                onClick = onDownload,
-                modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
-                enabled = enabled,
-            ) {
-                Icon(Icons.Rounded.Download, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Download the set")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Mascot(MascotMood.Happy)
+            Spacer(Modifier.width(14.dp))
+            Column {
+                MonoLabel("Starter set", color = palette.sky.strong)
+                Text("Terms, kanji, frequency, and pitch", style = MaterialTheme.typography.titleMediumEmphasized)
             }
         }
+        Text(
+            text = set.joinToString(" · ") { it.title },
+            modifier = Modifier.padding(top = 14.dp),
+            style = MaterialTheme.typography.labelLarge,
+        )
+        MonoLabel(
+            text = "${formatBytes(set.sumOf { it.sizeBytes })} // each licence is listed below",
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        PillButton(
+            text = "Download the set",
+            onClick = onDownload,
+            modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+            ink = true,
+            enabled = enabled,
+            icon = { Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp)) },
+        )
     }
 }
 
@@ -132,13 +119,13 @@ private fun DictionarySourceCard(
     onDownload: () -> Unit,
     onOpenPage: (DictionarySource) -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.largeIncreased,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 24)
+            .padding(start = 20.dp, top = 16.dp, end = 14.dp, bottom = 14.dp),
     ) {
-        Column(Modifier.padding(start = 20.dp, top = 16.dp, end = 12.dp, bottom = 8.dp)) {
+        run {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = source.title,
@@ -147,11 +134,7 @@ private fun DictionarySourceCard(
                 )
                 KindChip(source.kind.label)
             }
-            Text(
-                text = "${formatBytes(source.sizeBytes)} · ${source.license}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            MonoLabel("${formatBytes(source.sizeBytes)} // ${source.license}", maxLines = 2)
             Text(
                 text = source.description,
                 modifier = Modifier.padding(top = 8.dp, end = 8.dp),
@@ -165,22 +148,15 @@ private fun DictionarySourceCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                FilledTonalButton(
+                PillButton(
+                    text = if (source.url != null) "Download ${formatBytes(source.sizeBytes)}" else "Get the file",
                     onClick = { if (source.url != null) onDownload() else onOpenPage(source) },
                     enabled = enabled,
-                ) {
-                    Text(
-                        if (source.url != null) {
-                            "Download ${formatBytes(source.sizeBytes)}"
-                        } else {
-                            "Get the file"
-                        },
-                    )
-                }
+                )
                 if (source.url != null) {
                     TextButton(onClick = { onOpenPage(source) }, enabled = enabled) {
                         Text("Publisher page")
@@ -193,15 +169,11 @@ private fun DictionarySourceCard(
 
 @Composable
 private fun KindChip(label: String) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    ) {
-        Text(
-            text = label,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.labelMedium,
-        )
-    }
+    MonoLabel(
+        text = label,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(MaterialTheme.palette.faint)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+    )
 }

@@ -64,7 +64,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.elianiva.jisholens.data.AppContainer
+import com.elianiva.jisholens.ui.components.CandidatePills
 import com.elianiva.jisholens.ui.components.EntryCard
+import com.elianiva.jisholens.ui.components.Mascot
+import com.elianiva.jisholens.ui.components.MascotMood
+import com.elianiva.jisholens.ui.components.MonoLabel
+import com.elianiva.jisholens.ui.components.SoftCircleButton
+import com.elianiva.jisholens.ui.components.sheetCard
+import com.elianiva.jisholens.ui.theme.palette
 import com.elianiva.jisholens.ui.components.fitOrigin
 import com.elianiva.jisholens.ui.components.fitScale
 import com.elianiva.jisholens.ui.components.rememberTextSpeaker
@@ -149,8 +156,8 @@ fun ScanContent(
         scaffoldState = scaffoldState,
         sheetPeekHeight = 132.dp,
         containerColor = Color.Black,
-        sheetContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        sheetShape = MaterialTheme.shapes.extraExtraLarge.copy(bottomStart = androidx.compose.foundation.shape.ZeroCornerSize, bottomEnd = androidx.compose.foundation.shape.ZeroCornerSize),
+        sheetContainerColor = MaterialTheme.colorScheme.surface,
+        sheetShape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         sheetContent = {
             ScanSheet(
                 state = state,
@@ -167,6 +174,7 @@ fun ScanContent(
         Box(
             modifier = Modifier.fillMaxSize().padding(padding).background(Color.Black),
         ) {
+            val sky = MaterialTheme.palette.sky.strong
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
@@ -206,7 +214,7 @@ fun ScanContent(
                     state.lines.forEachIndexed { index, line ->
                         val selected = index == state.selectedLine
                         drawRoundRect(
-                            color = if (selected) Color(0xFF8C9EFF).copy(alpha = 0.45f) else Color.White.copy(alpha = 0.22f),
+                            color = if (selected) sky.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.22f),
                             topLeft = Offset(line.rect.left - 4f, line.rect.top - 4f),
                             size = Size(line.rect.width().toFloat() + 8f, line.rect.height().toFloat() + 8f),
                             cornerRadius = CornerRadius(8f),
@@ -215,35 +223,37 @@ fun ScanContent(
                 }
             }
 
-            if (state.loading) {
-                ContainedLoadingIndicator(modifier = Modifier.align(Alignment.Center).size(72.dp))
+            val status = when {
+                state.loading -> MascotMood.Looking to "Reading the picture"
+                state.error != null -> MascotMood.Oops to state.error
+                state.lines.isEmpty() -> MascotMood.Sleepy to "No Japanese text here. Try another picture."
+                else -> null
             }
-            state.error?.let { error ->
-                Text(
-                    text = error,
-                    modifier = Modifier.align(Alignment.Center).padding(24.dp),
-                    color = Color.White,
-                )
-            }
-            if (!state.loading && state.error == null && state.lines.isEmpty()) {
-                Text(
-                    text = "No Japanese text was recognised.\nTry a different image.",
-                    modifier = Modifier.align(Alignment.Center).padding(24.dp),
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleLargeEmphasized,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
+            if (status != null) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(24.dp)
+                        .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 24)
+                        .padding(start = 12.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Mascot(status.first)
+                    Text(status.second, style = MaterialTheme.typography.titleSmallEmphasized)
+                }
             }
 
-            FilledTonalIconButton(
-                onClick = onBack,
-                modifier = Modifier.statusBarsPadding().padding(12.dp),
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = Color.Black.copy(alpha = 0.55f),
-                    contentColor = Color.White,
-                ),
+            Box(
+                Modifier
+                    .statusBarsPadding()
+                    .padding(12.dp)
+                    .size(42.dp)
+                    .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f), radius = 50),
             ) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                SoftCircleButton(onClick = onBack, contentDescription = "Back", container = Color.Transparent) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, null)
+                }
             }
         }
     }
@@ -262,23 +272,17 @@ private fun ScanSheet(
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         if (state.words.isEmpty()) {
-            Text(
-                "Tap a line",
-                modifier = Modifier.padding(vertical = 8.dp),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            MonoLabel(
+                text = "Photo // ${state.lines.size} lines · tap one",
+                modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 8.dp),
             )
         } else {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                itemsIndexed(state.words) { index, word ->
-                    FilterChip(
-                        selected = index == state.selectedWord,
-                        onClick = { onSelectWord(index) },
-                        label = { Text(word.surface, style = MaterialTheme.typography.titleMedium.copy(localeList = com.elianiva.jisholens.ui.theme.JapaneseLocale)) },
-                        shape = androidx.compose.foundation.shape.CircleShape,
-                    )
-                }
-            }
+            CandidatePills(
+                candidates = state.words,
+                selected = state.selectedWord,
+                onSelect = onSelectWord,
+                endPadding = 0.dp,
+            )
         }
 
         if (state.entries.isNotEmpty()) {
@@ -300,12 +304,14 @@ private fun ScanSheet(
                 }
             }
         } else if (state.words.isNotEmpty() && state.selectedWord >= 0) {
-            Text(
-                "No entry found for this word.",
-                modifier = Modifier.padding(top = 12.dp),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(
+                modifier = Modifier.padding(top = 14.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Mascot(MascotMood.Sleepy)
+                Text("No entry for this word", style = MaterialTheme.typography.titleSmallEmphasized)
+            }
         }
     }
 }

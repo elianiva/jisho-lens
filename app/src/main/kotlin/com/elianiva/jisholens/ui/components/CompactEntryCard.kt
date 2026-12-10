@@ -193,7 +193,7 @@ fun CompactEntryCard(
 
 /** The JLPT level when a dictionary tags it, the pitch pattern, and the frequency rank. */
 @Composable
-private fun EntryChips(entry: Entry, pitch: PitchAccent?, modifier: Modifier = Modifier) {
+internal fun EntryChips(entry: Entry, pitch: PitchAccent?, modifier: Modifier = Modifier) {
     val palette = MaterialTheme.palette
     val jlpt = remember(entry) { entry.tags.firstNotNullOfOrNull { jlptLevel(it.name) } }
     val pattern = pitch?.let { accent ->

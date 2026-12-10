@@ -423,6 +423,7 @@ fun PillButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     ink: Boolean = false,
+    enabled: Boolean = true,
     icon: (@Composable () -> Unit)? = null,
 ) {
     val source = remember { MutableInteractionSource() }
@@ -434,10 +435,11 @@ fun PillButton(
             .heightIn(min = 42.dp)
             .clip(CircleShape)
             .background(container)
-            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
+            .clickable(interactionSource = source, indication = null, role = Role.Button, enabled = enabled, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     ) {
         if (icon != null) {
             androidx.compose.runtime.CompositionLocalProvider(
@@ -447,4 +449,19 @@ fun PillButton(
         }
         Text(text, style = MaterialTheme.typography.labelLargeEmphasized, color = content)
     }
+}
+
+/** A Japanese word on a small white pill that gives when pressed, for recent words. */
+@Composable
+fun WordPill(word: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val source = remember { MutableInteractionSource() }
+    Text(
+        text = word,
+        modifier = modifier
+            .pressScale(source)
+            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 50)
+            .clickable(interactionSource = source, indication = null, onClickLabel = "Look up $word", onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        style = MaterialTheme.typography.titleSmallEmphasized.copy(localeList = JapaneseLocale),
+    )
 }

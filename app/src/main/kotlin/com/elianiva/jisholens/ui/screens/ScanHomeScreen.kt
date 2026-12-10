@@ -76,6 +76,7 @@ import com.elianiva.jisholens.ui.components.MascotMood
 import com.elianiva.jisholens.ui.components.MonoLabel
 import com.elianiva.jisholens.ui.components.MonoStyle
 import com.elianiva.jisholens.ui.components.PillButton
+import com.elianiva.jisholens.ui.components.WordPill
 import com.elianiva.jisholens.ui.components.pressScale
 import com.elianiva.jisholens.ui.components.sheetCard
 import com.elianiva.jisholens.ui.theme.Hue
@@ -271,18 +272,7 @@ fun ScanHomeContent(
         if (recent.isNotEmpty()) {
             MonoLabel("Recent // ${lookups.size}", Modifier.padding(start = 4.dp, top = 14.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                recent.forEach { word ->
-                    val source = remember { MutableInteractionSource() }
-                    Text(
-                        text = word,
-                        modifier = Modifier
-                            .pressScale(source)
-                            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 50)
-                            .clickable(interactionSource = source, indication = null, onClickLabel = "Look up $word") { onOpenWord(word) }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.titleSmallEmphasized.copy(localeList = JapaneseLocale),
-                    )
-                }
+                recent.forEach { word -> WordPill(word, onClick = { onOpenWord(word) }) }
             }
         }
     }

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -58,6 +59,10 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.elianiva.jisholens.data.AppContainer
 import com.elianiva.jisholens.ui.components.EmptyState
+import com.elianiva.jisholens.ui.components.Mascot
+import com.elianiva.jisholens.ui.components.MonoLabel
+import com.elianiva.jisholens.ui.components.WordPill
+import com.elianiva.jisholens.ui.components.MascotMood
 import com.elianiva.jisholens.ui.components.EntryCard
 import com.elianiva.jisholens.ui.components.LargeActionButton
 import com.elianiva.jisholens.ui.components.rememberTextSpeaker
@@ -250,8 +255,7 @@ private fun SearchBody(
 ) {
     when {
         status == DictionaryStatus.None -> EmptyState(
-            polygon = MaterialShapes.Cookie9Sided,
-            icon = Icons.Rounded.LibraryBooks,
+            mood = MascotMood.Sleepy,
             title = "Add a dictionary first",
             modifier = Modifier.padding(top = 32.dp),
             action = onOpenDictionaries?.let { open ->
@@ -259,8 +263,7 @@ private fun SearchBody(
             },
         )
         status == DictionaryStatus.AllOff -> EmptyState(
-            polygon = MaterialShapes.Cookie9Sided,
-            icon = Icons.Rounded.Translate,
+            mood = MascotMood.Sleepy,
             title = "No dictionary is on",
             modifier = Modifier.padding(top = 32.dp),
             action = onOpenDictionaries?.let { open ->
@@ -268,8 +271,7 @@ private fun SearchBody(
             },
         )
         state.error != null -> EmptyState(
-            polygon = MaterialShapes.SoftBurst,
-            icon = Icons.Rounded.SearchOff,
+            mood = MascotMood.Oops,
             title = "The search failed",
             body = state.error,
             modifier = Modifier.padding(top = 32.dp),
@@ -280,16 +282,15 @@ private fun SearchBody(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "count") {
-                Text(
-                    text = if (state.results.size == 1) "1 entry" else "${state.results.size} entries",
+                MonoLabel(
+                    text = "Look up // " + if (state.results.size == 1) "1 entry" else "${state.results.size} entries",
                     modifier = Modifier.padding(start = 8.dp),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             items(items = state.results, key = { "${it.termId}:${it.dictionaryId}" }) { entry ->
                 EntryCard(
                     entry = entry,
+                    modifier = Modifier.animateItem(),
                     loadMedia = loadMedia,
                     onQuery = onPickQuery,
                     onKanji = onOpenKanji,
@@ -308,43 +309,29 @@ private fun SearchBody(
             }
             if (visible) {
                 Box(Modifier.fillMaxSize().padding(top = 96.dp), contentAlignment = Alignment.TopCenter) {
-                    LoadingIndicator(Modifier.padding(16.dp))
+                    Mascot(MascotMood.Looking, Modifier.padding(16.dp).size(66.dp, 54.dp))
                 }
             }
         }
         state.hasSearched -> EmptyState(
-            polygon = MaterialShapes.Pentagon,
-            icon = Icons.Rounded.SearchOff,
+            mood = MascotMood.Oops,
             title = "No matches",
             modifier = Modifier.padding(top = 32.dp),
         )
         recents.isNotEmpty() -> Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "Recent",
-                    modifier = Modifier.weight(1f).padding(start = 8.dp, top = 16.dp, bottom = 8.dp),
-                    style = MaterialTheme.typography.titleSmallEmphasized,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                MonoLabel("Recent // ${recents.size}", Modifier.weight(1f).padding(start = 8.dp, top = 16.dp, bottom = 8.dp))
                 TextButton(onClick = onClearRecents) { Text("Clear") }
             }
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                recents.forEach { word ->
-                    AssistChip(
-                        onClick = { onPickQuery(word) },
-                        label = { Text(word, style = MaterialTheme.typography.titleMedium.copy(localeList = JapaneseLocale)) },
-                        leadingIcon = { Icon(Icons.Rounded.History, contentDescription = null) },
-                        shape = CircleShape,
-                    )
-                }
+                recents.forEach { word -> WordPill(word, onClick = { onPickQuery(word) }) }
             }
         }
         else -> EmptyState(
-            polygon = MaterialShapes.Clover4Leaf,
-            icon = Icons.Rounded.Search,
+            mood = MascotMood.Idle,
             title = "Look up a word",
             modifier = Modifier.padding(top = 32.dp),
         )

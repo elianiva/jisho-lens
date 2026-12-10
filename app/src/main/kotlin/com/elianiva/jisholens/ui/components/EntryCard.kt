@@ -56,89 +56,60 @@ fun EntryCard(
     onSpeak: (() -> Unit)? = null,
 ) {
     var selectedTag by remember { mutableStateOf<EntryTag?>(null) }
-    Surface(
-        modifier = modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+    val gloss = remember(entry) { Glossary.text(entry.glossary) }
+    val phrase = remember(entry) { deinflectionPhrase(entry.deinflectionReasons, gloss) }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        modifier
+            .fillMaxWidth()
+            .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())
+            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(start = 22.dp, top = 16.dp, end = 18.dp, bottom = 16.dp),
     ) {
-        Column(Modifier.padding(start = 24.dp, top = 20.dp, end = 24.dp, bottom = 16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                RubyText(
-                    segments = entry.ruby,
+        Column {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                MonoLabel(
+                    text = entry.deinflection?.let { surface -> listOfNotNull(surface, phrase?.chain).joinToString(" · ") }
+                        ?: entry.dictionaryTitle,
                     modifier = Modifier.weight(1f),
-                    baseStyle = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Medium),
-                    readingStyle = MaterialTheme.typography.labelLarge,
-                    onKanji = onKanji,
+                    maxLines = 2,
                 )
                 if (onSpeak != null) {
-                    IconButton(onClick = onSpeak, modifier = Modifier.size(40.dp)) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
-                            contentDescription = "Pronounce ${entry.expression}",
-                            modifier = Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
+                    SoftCircleButton(onClick = onSpeak, contentDescription = "Pronounce ${entry.expression}") {
+                        Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(20.dp))
                     }
                 }
-                if (entry.frequency != null) FrequencyPill(entry.frequency)
+            }
+            RubyText(
+                segments = entry.ruby,
+                baseStyle = MaterialTheme.typography.displaySmallEmphasized,
+                readingStyle = MaterialTheme.typography.labelLarge,
+                readingColor = muted,
+                onKanji = onKanji,
+            )
+            if (entry.ruby.isEmpty()) {
+                Text(entry.expression, style = MaterialTheme.typography.displaySmallEmphasized.copy(localeList = JapaneseLocale))
             }
             val pitch = entry.pitch.firstOrNull()
             if (pitch != null) {
-                PitchContour(
-                    accent = pitch,
-                    fallbackReading = entry.reading,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
+                PitchDots(pitch, entry.reading, Modifier.padding(top = 6.dp, bottom = 2.dp))
             } else if (entry.reading.isNotBlank() && entry.reading != entry.expression &&
                 entry.ruby.none { it.reading != null }
             ) {
                 Text(
                     text = entry.reading,
                     style = MaterialTheme.typography.titleMedium.copy(localeList = JapaneseLocale),
-                    color = MaterialTheme.colorScheme.primary,
+                    color = muted,
                 )
             }
-            if (entry.deinflection != null) {
-                val phrase = deinflectionPhrase(entry.deinflectionReasons, Glossary.text(entry.glossary))
-                Column(Modifier.padding(top = 4.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.SubdirectoryArrowRight,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = "From ${entry.deinflection}",
-                            style = MaterialTheme.typography.labelLarge.copy(localeList = JapaneseLocale),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (phrase != null) {
-                        Text(
-                            text = phrase.chain,
-                            modifier = Modifier.padding(start = 22.dp, top = 2.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        phrase.meaning?.let { meaning ->
-                            Text(
-                                text = meaning,
-                                modifier = Modifier.padding(start = 22.dp),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
+            EntryChips(entry, pitch, Modifier.padding(top = 6.dp))
+            phrase?.meaning?.let { meaning ->
+                Text(
+                    text = "“$meaning”",
+                    modifier = Modifier.padding(top = 6.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = muted,
+                )
             }
 
             if (entry.tags.isNotEmpty()) {
@@ -167,7 +138,7 @@ fun EntryCard(
                 EntryNote(note = note, onSave = onSaveNote, expression = entry.expression)
             }
 
-            if (entry.dictionaryTitle.isNotBlank()) {
+            if (entry.deinflection != null && entry.dictionaryTitle.isNotBlank()) {
                 Row(
                     modifier = Modifier.padding(top = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -200,26 +171,3 @@ fun EntryCard(
         )
     }
 }
-
-@Composable
-internal fun FrequencyPill(value: Double) {
-    val text = formatFrequency(value)
-    Surface(
-        modifier = Modifier.semantics { contentDescription = "Frequency $text" },
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Icon(Icons.AutoMirrored.Rounded.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-            Text(text = text, style = MaterialTheme.typography.labelLarge)
-        }
-    }
-}
-
-private fun formatFrequency(value: Double): String =
-    if (value % 1.0 == 0.0) value.toLong().toString() else value.toString()

@@ -47,6 +47,7 @@ import com.elianiva.jisholens.domain.KanjiDetail
 import com.elianiva.jisholens.domain.KanjiStats
 import com.elianiva.jisholens.ui.components.CompactEntryCard
 import com.elianiva.jisholens.ui.components.EmptyState
+import com.elianiva.jisholens.ui.components.MascotMood
 import com.elianiva.jisholens.ui.components.NoteEditorDialog
 import com.elianiva.jisholens.ui.components.TagChip
 import com.elianiva.jisholens.ui.components.rememberTextSpeaker
@@ -112,8 +113,7 @@ fun KanjiContent(
                 LoadingIndicator()
             }
             detail == null -> EmptyState(
-                polygon = MaterialShapes.Cookie9Sided,
-                icon = Icons.Rounded.SearchOff,
+                mood = MascotMood.Oops,
                 title = "No kanji entry",
                 body = state.error ?: "Import KANJIDIC in Dictionaries to see readings, meanings, and statistics.",
                 modifier = Modifier.padding(padding).padding(top = 32.dp),
