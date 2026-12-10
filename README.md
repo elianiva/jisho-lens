@@ -19,9 +19,10 @@ The native app does not read the 1.x database. Import a Yomitan `.zip` dictionar
 
 ## Features
 
+- Open on a home screen with the screen lens state, your known words, today's lookups with the last five days, the camera and the photo picker, and your recent words.
 - Scan from the camera or the photo picker.
-- Read the screen you are looking at: tap the Screen lens tile in any app. The lens freezes the page, finds the Japanese with OCR, and highlights it in place. Tap a word for its entry. Android asks to share your screen the first time after each unlock. On Android 13 and later the Scan screen adds the tile in one tap.
-- Turn on study mode in the lens to draw furigana over every word, tint the words you do not know, leave known words quiet, and show how much of the page you already know.
+- Read the screen you are looking at: tap the Screen lens tile in any app. The lens freezes the page, finds the Japanese with OCR, and highlights it in place. Tap a word for its entry. Android asks to share your screen the first time after each unlock. On Android 13 and later the home screen adds the tile in one tap.
+- Turn on study mode in the lens to draw furigana over every word, underline the words you do not know, leave known words quiet, and count the words and known words on the page.
 - Tap a recognized line, then a dictionary word, to open its entry.
 - Open a `.txt`, `.srt`, or `.vtt` file from the system file picker and read it as lines you can tap. A tap offers the same candidates and entry sheet as the lens.
 - Segment with Kuromoji and IPADIC, so a conjugated phrase, a compound, a katakana loanword, or a keigo phrase resolves to the entry a reader wants. A tap offers the overlapping words at that character, not only the longest one.
@@ -31,13 +32,14 @@ The native app does not read the 1.x database. Import a Yomitan `.zip` dictionar
 - Save a note or mnemonic on a headword. Notes stay on the device.
 - Hear a headword, or the selected sentence in the lens, with the device's Japanese text-to-speech voice. The control hides when the device has no offline Japanese voice.
 - Import several Yomitan dictionaries, enable them, reorder them, and remove them.
-- Show tags, glosses, cross references, images, frequency data, and the pitch accent contour from the dictionary's `pitch` metadata.
+- Show tags, glosses, cross references, images, frequency data, JLPT tags, and the pitch accent from the dictionary's `pitch` metadata as dots in the pattern's color.
 - Rank scanned words and their entries by the imported frequency data, so the common word comes first.
-- Mark words as known. The lens shows a filled check on an entry you already know.
+- Mark words as known with the 済 mark. The lens fills it for a word you already know.
 - Send a mined word to AnkiDroid with its reading, gloss, the sentence it came from, and its pitch accent.
 - Pick from a Yomitan dictionary catalogue grouped into terms, kanji, frequency, pitch, and names or specialised entries, with the size, licence, and terms of each.
 - Download the starter set, or any entry whose publisher allows it, in one tap; the rest link to the publisher page for a manual import.
-- Material 3 Expressive components with the Allo typeface. Light, dark, and system themes, warm paper and night palettes, and wallpaper colors as an option on Android 12 and later.
+- A quiet look of its own: warm paper and white cards, six hues that each mark one thing, the Allo typeface, spring motion, haptics, and a small line-drawn cat for empty and loading states. Light, dark, and system themes, and wallpaper colors as an option on Android 12 and later. Decorative motion stops when the system animator scale is off.
+- The lens works with TalkBack: each recognized line reads its text and looks up the word at its middle.
 - Share an image to the app, or select text in another app and use the Look up action.
 - No storage permission. The app uses the system file picker and a foreground service for imports.
 - Scanning, OCR, and lookup run on the device. The network is used only for a dictionary download that you start. The Japanese text model ships in the APK.
@@ -61,7 +63,7 @@ A component is a part of the app that lives outside the APK. Each one has a kind
 - The screen lens reads every app with OCR, so very small or stylized text can be misread. Lines under about 36 pixels tall are read again at twice the size. An app that blocks screen sharing, such as a banking app, shows as protected.
 - While screen sharing is on, Android 15 and later show a sharing chip in the status bar.
 - The Anki action uses AnkiDroid's `ACTION_SEND` contract, not its LGPL-3.0 library, so the note is opened in AnkiDroid for you to confirm instead of being written silently. Without AnkiDroid the note goes to the system share sheet.
-- History and bookmarks are not part of this version.
+- The app keeps the last 500 words you looked up, on the device, for the home screen. Bookmarks are not part of this version.
 - The reader opens plain text and SubRip or WebVTT subtitles. EPUB is a follow-up.
 - Text to speech uses the Japanese voice installed on the device. Without an offline Japanese voice the speak controls are hidden.
 - The app ships no dictionary and mirrors none. Every catalogue entry points at its publisher, records its licence and terms, and only offers a one-tap download where those terms allow the app to fetch the file. JPDB and BCCWJ must be downloaded and imported by hand.
