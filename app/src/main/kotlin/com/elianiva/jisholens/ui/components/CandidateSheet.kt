@@ -1,5 +1,7 @@
 package com.elianiva.jisholens.ui.components
 
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -26,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.StickyNote2
@@ -60,6 +63,7 @@ import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.ScanWord
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
 import com.elianiva.jisholens.ui.theme.palette
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
@@ -67,7 +71,9 @@ import kotlinx.coroutines.launch
  *
  * The lens and the reader show the same sheet, so a tap means the same thing in both places.
  * Pills above the card offer the overlapping words. The cat peeks over the card and smiles at
- * known words. Drag the card down to let it go, or up to open the full entry.
+ * known words. Drag the card down to let it go, or up to open the full entry. A back gesture
+ * slides it down the same way, and lets go of it when the gesture commits. A long press on the
+ * card copies the word.
  */
 @Composable
 fun CandidateSheet(
@@ -96,7 +102,19 @@ fun CandidateSheet(
     val dismissAt = with(density) { 96.dp.toPx() }
     val expandAt = with(density) { -56.dp.toPx() }
 
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    PredictiveBackHandler { progress ->
+        try {
+            progress.collect { event -> drag.snapTo(dismissAt * event.progress) }
+            drag.animateTo(dismissAt * 1.6f, tween(120))
+            onClearSelection()
+            drag.snapTo(0f)
+        } catch (cancelled: CancellationException) {
+            scope.launch { drag.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 500f)) }
+            throw cancelled
+        }
+    }
+
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(18.dp)) {
         if (candidates.size > 1) {
             CandidatePills(
                 candidates = candidates,
@@ -162,6 +180,8 @@ fun CandidateSheet(
                 note = note,
                 onEditNote = if (onSaveNote != null) ({ editingNote = true }) else null,
                 position = if (candidates.size > 1) "${selectedCandidate + 1} / ${candidates.size}" else null,
+                onLongPress = { onCopy(entry.expression) },
+                longPressLabel = "Copy ${entry.expression}",
                 actions = {
                     if (onSpeak != null) {
                         SoftCircleButton(
@@ -177,6 +197,7 @@ fun CandidateSheet(
                         sentKey = entry.expression,
                         onMine = { onMine(entry) },
                         contentDescription = "Make an Anki note for ${entry.expression}",
+                        modifier = Modifier.weight(1f),
                     )
                     if (onSaveNote != null) {
                         SoftCircleButton(
@@ -191,13 +212,6 @@ fun CandidateSheet(
                             Icon(Icons.AutoMirrored.Rounded.StickyNote2, null, Modifier.size(19.dp))
                         }
                     }
-                    SoftCircleButton(
-                        onClick = { onCopy(entry.expression) },
-                        contentDescription = "Copy ${entry.expression}",
-                    ) {
-                        Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp))
-                    }
-                    Spacer(Modifier.weight(1f))
                     KnownMark(
                         known = known,
                         onToggle = onToggleKnown,
@@ -269,8 +283,8 @@ fun CandidatePills(
                     .sheetCard(container, radius = 50)
                     .clickable(interactionSource = source, indication = null, role = Role.Tab) { onSelect(index) }
                     .semantics { this.selected = on }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                style = MaterialTheme.typography.titleSmallEmphasized.copy(localeList = JapaneseLocale),
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                style = MaterialTheme.typography.titleMediumEmphasized.copy(localeList = JapaneseLocale),
                 color = content,
             )
         }
@@ -290,10 +304,38 @@ fun ExpandedEntrySheet(
     onSaveNote: ((String, String) -> Unit)? = null,
     onSpeak: ((String) -> Unit)? = null,
 ) {
-    Surface(modifier, color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface) {
+    // The back gesture shrinks the page toward the edge it started from and rounds its
+    // corners, so what is behind shows through before the page lets go.
+    val back = remember { Animatable(0f) }
+    var fromLeft by remember { mutableStateOf(true) }
+    val scope = rememberCoroutineScope()
+    PredictiveBackHandler { progress ->
+        try {
+            progress.collect { event ->
+                fromLeft = event.swipeEdge == BackEventCompat.EDGE_LEFT
+                back.snapTo(event.progress)
+            }
+            onBack()
+        } catch (cancelled: CancellationException) {
+            scope.launch { back.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 600f)) }
+            throw cancelled
+        }
+    }
+    Surface(
+        modifier.graphicsLayer {
+            val amount = back.value
+            scaleX = 1f - 0.1f * amount
+            scaleY = 1f - 0.1f * amount
+            translationX = (if (fromLeft) 1f else -1f) * 24.dp.toPx() * amount
+            shape = RoundedCornerShape(48.dp * amount)
+            clip = amount > 0f
+        },
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -309,8 +351,8 @@ fun ExpandedEntrySheet(
                 )
             }
             LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 items(entries, key = { "${it.termId}:${it.dictionaryId}" }) { entry ->
                     EntryCard(

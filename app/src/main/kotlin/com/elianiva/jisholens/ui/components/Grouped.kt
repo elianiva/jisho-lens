@@ -4,7 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ListItemColors
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwitchColors
 import androidx.compose.material3.SwitchDefaults
@@ -15,10 +17,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-/** A contained list: segmented items separated by gaps, not dividers, as the list guidelines ask. */
+/** The gap between list rows. Rows never join; each one is its own soft card. */
+val RowGap = 8.dp
+
+/** A contained list of separate round rows. */
 @Composable
 fun SegmentedList(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) { content() }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(RowGap)) { content() }
+}
+
+/** Every row is fully round, and squishes a little rounder-cornered when pressed. */
+@Composable
+fun roundRowShapes(): ListItemShapes {
+    val rest = RoundedCornerShape(28.dp)
+    return ListItemDefaults.shapes(rest, rest, RoundedCornerShape(20.dp), rest, rest, rest)
 }
 
 @Composable
@@ -39,20 +51,20 @@ fun segmentedItemColors(): ListItemColors =
         selectedTrailingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 
-/** Switches and toggles that are on use the ink of the main pills, not the accent. */
+/** Switches and toggles that are on use the Miku teal accent. */
 @Composable
-fun inkSwitchColors(): SwitchColors = SwitchDefaults.colors(
-    checkedTrackColor = MaterialTheme.colorScheme.onSurface,
-    checkedThumbColor = MaterialTheme.colorScheme.surface,
-    checkedIconColor = MaterialTheme.colorScheme.onSurface,
+fun accentSwitchColors(): SwitchColors = SwitchDefaults.colors(
+    checkedTrackColor = MaterialTheme.colorScheme.primary,
+    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+    checkedIconColor = MaterialTheme.colorScheme.primary,
     uncheckedTrackColor = MaterialTheme.palette.faint,
     uncheckedBorderColor = MaterialTheme.colorScheme.outline,
 )
 
 @Composable
-fun inkToggleColors(): ToggleButtonColors = ToggleButtonDefaults.colors(
+fun accentToggleColors(): ToggleButtonColors = ToggleButtonDefaults.colors(
     containerColor = MaterialTheme.palette.faint,
     contentColor = MaterialTheme.colorScheme.onSurface,
-    checkedContainerColor = MaterialTheme.colorScheme.onSurface,
-    checkedContentColor = MaterialTheme.colorScheme.surface,
+    checkedContainerColor = MaterialTheme.colorScheme.primary,
+    checkedContentColor = MaterialTheme.colorScheme.onPrimary,
 )

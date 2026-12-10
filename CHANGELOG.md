@@ -20,6 +20,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - load the OCR model and the tokenizer when screen sharing starts, so the first lens of a session is as fast as the rest
 - a new app icon: the lens cat, with a themed monochrome layer
 - let TalkBack read and activate each recognized line in the lens
+- color the app with Project Sekai hues made pastel, with Miku teal as the one accent, on butter-cream paper. Switches and the theme picker turn teal when on, and the icon is teal
+- make the look flatter and softer: no card shadows, rounder corners, more space, and bigger type and buttons
+- grow the entry card into the full entry and shrink it back, in the lens and the reader. The back gesture shrinks the full entry toward the edge it starts from, and slides the entry card down before it closes
+- long press the entry card to copy the word
 
 ### Fixed
 

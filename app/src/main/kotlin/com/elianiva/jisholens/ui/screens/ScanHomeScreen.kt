@@ -49,7 +49,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -172,15 +171,15 @@ fun ScanHomeContent(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .statusBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("Jisho Lens", style = MaterialTheme.typography.headlineSmallEmphasized.copy(fontWeight = FontWeight.ExtraBold))
+            Text("Jisho Lens", style = MaterialTheme.typography.headlineMediumEmphasized.copy(fontWeight = FontWeight.ExtraBold))
             Text(
                 "辞書",
                 style = MaterialTheme.typography.labelMediumEmphasized.copy(localeList = JapaneseLocale),
@@ -193,7 +192,7 @@ fun ScanHomeContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
+                    .clip(RoundedCornerShape(32.dp))
                     .background(palette.sun.wash)
                     .padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -212,7 +211,7 @@ fun ScanHomeContent(
                 onAddTile != null && !tileAdded -> onAddTile
                 else -> null
             },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 112.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 132.dp),
             decoration = {
                 Mascot(
                     mood = when {
@@ -245,27 +244,27 @@ fun ScanHomeContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Tile(
                 index = 1,
                 hue = palette.lime,
-                modifier = Modifier.weight(1f).heightIn(min = 124.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 148.dp),
                 decoration = { TinyCalendar(month, day, Modifier.align(Alignment.TopEnd)) },
             ) {
-                CountUp(knownCount, palette.lime, Modifier.padding(top = 26.dp))
+                CountUp(knownCount, Modifier.padding(top = 26.dp))
                 Text("Known", style = MaterialTheme.typography.titleSmallEmphasized, color = palette.lime.strong)
             }
             Tile(
                 index = 2,
                 hue = palette.sun,
-                modifier = Modifier.weight(1f).heightIn(min = 124.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 148.dp),
                 decoration = { DayDots(stats.activeDays, Modifier.align(Alignment.BottomEnd).padding(bottom = 4.dp)) },
             ) {
-                CountUp(stats.today, palette.sun, Modifier.padding(top = 26.dp))
+                CountUp(stats.today, Modifier.padding(top = 26.dp))
                 Text("Today", style = MaterialTheme.typography.titleSmallEmphasized, color = palette.sun.strong)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             ActionTile(3, "Camera", Icons.Rounded.CameraAlt, if (hasDictionary) onCamera else onOpenDictionaries, Modifier.weight(1f))
             ActionTile(4, "Gallery", Icons.Rounded.PhotoLibrary, if (hasDictionary) onGallery else onOpenDictionaries, Modifier.weight(1f))
         }
@@ -295,7 +294,7 @@ private fun Tile(
         enter.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 300f))
     }
     val source = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(32.dp)
     Box(
         modifier
             .graphicsLayer {
@@ -305,7 +304,7 @@ private fun Tile(
             .then(if (onClick != null) Modifier.pressScale(source, pressed = 0.97f) else Modifier)
             .then(
                 if (hue == null) {
-                    Modifier.sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 22)
+                    Modifier.sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 32)
                 } else {
                     Modifier.clip(shape).background(hue.wash)
                 },
@@ -317,7 +316,7 @@ private fun Tile(
                     Modifier
                 },
             )
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = 18.dp),
     ) {
         Column(content = content)
         decoration?.invoke(this)
@@ -330,30 +329,23 @@ private fun ActionTile(index: Int, label: String, icon: ImageVector, onClick: ()
         index = index,
         hue = null,
         onClick = onClick,
-        modifier = modifier.heightIn(min = 92.dp),
+        modifier = modifier.heightIn(min = 108.dp),
         decoration = { Icon(icon, null, Modifier.align(Alignment.BottomEnd).size(26.dp)) },
     ) {
         Text(label, style = MaterialTheme.typography.titleSmallEmphasized)
     }
 }
 
-/** A big number that counts up from zero when the screen opens, with a soft offset shadow in its hue. */
+/** A big number that counts up from zero when the screen opens. */
 @Composable
-private fun CountUp(value: Int, hue: Hue, modifier: Modifier = Modifier) {
+private fun CountUp(value: Int, modifier: Modifier = Modifier) {
     val motion = LocalDecorativeMotion.current
     val shown = remember { Animatable(if (motion) 0f else value.toFloat()) }
     LaunchedEffect(value) { shown.animateTo(value.toFloat(), tween(700, easing = FastOutSlowInEasing)) }
-    val density = LocalDensity.current
     Text(
         text = "%,d".format(shown.value.roundToInt()),
         modifier = modifier.semantics { contentDescription = value.toString() },
-        style = MaterialTheme.typography.displaySmallEmphasized.copy(
-            fontWeight = FontWeight.ExtraBold,
-            shadow = Shadow(
-                color = hue.strong.copy(alpha = 0.22f),
-                offset = with(density) { Offset(2.dp.toPx(), 2.dp.toPx()) },
-            ),
-        ),
+        style = MaterialTheme.typography.displayMediumEmphasized.copy(fontWeight = FontWeight.ExtraBold),
     )
 }
 
@@ -365,7 +357,7 @@ private fun TinyCalendar(month: String, day: String, modifier: Modifier = Modifi
         modifier
             .graphicsLayer { rotationZ = 5f }
             .width(42.dp)
-            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 9),
+            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 12),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(

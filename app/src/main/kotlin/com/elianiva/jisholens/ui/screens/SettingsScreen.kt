@@ -37,6 +37,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import com.elianiva.jisholens.ui.theme.Hue
+import com.elianiva.jisholens.ui.theme.palette
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -52,8 +60,10 @@ import com.elianiva.jisholens.screen.ScreenCaptureService
 import com.elianiva.jisholens.data.AppTheme
 import com.elianiva.jisholens.data.Settings
 import com.elianiva.jisholens.ui.components.SectionLabel
-import com.elianiva.jisholens.ui.components.inkSwitchColors
-import com.elianiva.jisholens.ui.components.inkToggleColors
+import com.elianiva.jisholens.ui.components.accentSwitchColors
+import com.elianiva.jisholens.ui.components.accentToggleColors
+import com.elianiva.jisholens.ui.components.RowGap
+import com.elianiva.jisholens.ui.components.roundRowShapes
 import com.elianiva.jisholens.ui.components.segmentedItemColors
 import com.elianiva.jisholens.ui.components.SegmentedList
 import kotlinx.coroutines.launch
@@ -129,15 +139,15 @@ fun SettingsContent(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 20.dp),
         ) {
             SectionLabel("Dictionaries")
             SegmentedList {
                 SegmentedListItem(
                     onClick = onOpenDictionaries,
-                    shapes = ListItemDefaults.segmentedShapes(0, 1),
+                    shapes = roundRowShapes(),
                     colors = segmentedItemColors(),
-                    leadingContent = { RowIcon(Icons.AutoMirrored.Rounded.LibraryBooks) },
+                    leadingContent = { RowIcon(Icons.AutoMirrored.Rounded.LibraryBooks, MaterialTheme.palette.sky) },
                     supportingContent = { Text(dictionarySummary) },
                     trailingContent = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null) },
                     content = { Text("Manage dictionaries") },
@@ -149,9 +159,9 @@ fun SettingsContent(
             SegmentedList {
                 SegmentedListItem(
                     onClick = {},
-                    shapes = ListItemDefaults.segmentedShapes(0, appearanceCount),
+                    shapes = roundRowShapes(),
                     colors = segmentedItemColors(),
-                    leadingContent = { RowIcon(Icons.Rounded.Palette) },
+                    leadingContent = { RowIcon(Icons.Rounded.Palette, MaterialTheme.palette.berry) },
                     supportingContent = {
                         Row(
                             Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -162,7 +172,7 @@ fun SettingsContent(
                                     checked = settings.theme == theme,
                                     onCheckedChange = { onTheme(theme) },
                                     modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
-                                    colors = inkToggleColors(),
+                                    colors = accentToggleColors(),
                                     shapes = when (index) {
                                         0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
                                         AppTheme.entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
@@ -179,10 +189,10 @@ fun SettingsContent(
                 if (dynamicColorAvailable) {
                     SegmentedListItem(
                         onClick = { onDynamicColor(!settings.dynamicColor) },
-                        shapes = ListItemDefaults.segmentedShapes(1, 2),
+                        shapes = roundRowShapes(),
                     colors = segmentedItemColors(),
-                        leadingContent = { RowIcon(Icons.Rounded.Wallpaper) },
-                        trailingContent = { Switch(checked = settings.dynamicColor, onCheckedChange = null, colors = inkSwitchColors()) },
+                        leadingContent = { RowIcon(Icons.Rounded.Wallpaper, MaterialTheme.palette.lilac) },
+                        trailingContent = { Switch(checked = settings.dynamicColor, onCheckedChange = null, colors = accentSwitchColors()) },
                         content = { Text("Wallpaper colors") },
                     )
                 }
@@ -192,10 +202,10 @@ fun SettingsContent(
             SegmentedList {
                 SegmentedListItem(
                     onClick = { onFullText(!settings.fullTextSearch) },
-                    shapes = ListItemDefaults.segmentedShapes(0, 1),
+                    shapes = roundRowShapes(),
                     colors = segmentedItemColors(),
-                    leadingContent = { RowIcon(Icons.AutoMirrored.Rounded.ManageSearch) },
-                    trailingContent = { Switch(checked = settings.fullTextSearch, onCheckedChange = null, colors = inkSwitchColors()) },
+                    leadingContent = { RowIcon(Icons.AutoMirrored.Rounded.ManageSearch, MaterialTheme.palette.sun) },
+                    trailingContent = { Switch(checked = settings.fullTextSearch, onCheckedChange = null, colors = accentSwitchColors()) },
                     content = { Text("Search inside definitions") },
                 )
             }
@@ -204,9 +214,9 @@ fun SettingsContent(
             SegmentedList {
                 SegmentedListItem(
                     onClick = { if (sharing) onStopSharing() },
-                    shapes = ListItemDefaults.segmentedShapes(0, 1),
+                    shapes = roundRowShapes(),
                     colors = segmentedItemColors(),
-                    leadingContent = { RowIcon(Icons.Rounded.CenterFocusStrong) },
+                    leadingContent = { RowIcon(Icons.Rounded.CenterFocusStrong, MaterialTheme.palette.mint) },
                     supportingContent = { Text(if (sharing) "On until you lock the phone" else "Off. The tile asks when you need it") },
                     trailingContent = { if (sharing) Text("Stop", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) },
                     content = { Text("Screen sharing") },
@@ -217,7 +227,7 @@ fun SettingsContent(
             SegmentedList {
                 SegmentedListItem(
                     onClick = { onOpenLink("https://github.com/elianiva/jisho-lens") },
-                    shapes = ListItemDefaults.segmentedShapes(0, 3),
+                    shapes = roundRowShapes(),
                     colors = segmentedItemColors(),
                     leadingContent = { RowIcon(Icons.Rounded.Code) },
                     trailingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null) },
@@ -225,7 +235,7 @@ fun SettingsContent(
                 )
                 SegmentedListItem(
                     onClick = { onOpenLink("https://github.com/elianiva/jisho-lens/issues") },
-                    shapes = ListItemDefaults.segmentedShapes(1, 3),
+                    shapes = roundRowShapes(),
                     colors = segmentedItemColors(),
                     leadingContent = { RowIcon(Icons.Rounded.BugReport) },
                     trailingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null) },
@@ -233,7 +243,7 @@ fun SettingsContent(
                 )
                 SegmentedListItem(
                     onClick = { onOpenLink("https://github.com/elianiva/jisho-lens/blob/master/THIRD_PARTY_NOTICES.md") },
-                    shapes = ListItemDefaults.segmentedShapes(2, 3),
+                    shapes = roundRowShapes(),
                     colors = segmentedItemColors(),
                     leadingContent = { RowIcon(Icons.Rounded.Description) },
                     supportingContent = { Text("Jitendex and JMdict are CC BY-SA 4.0") },
@@ -247,6 +257,10 @@ fun SettingsContent(
 }
 
 @Composable
-private fun RowIcon(icon: ImageVector) {
-    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun RowIcon(icon: ImageVector, hue: Hue? = null) {
+    val fill = hue?.wash ?: MaterialTheme.palette.faint
+    val ink = hue?.strong ?: MaterialTheme.colorScheme.onSurfaceVariant
+    Box(Modifier.size(44.dp).clip(CircleShape).background(fill), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
+    }
 }

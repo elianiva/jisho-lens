@@ -43,10 +43,16 @@ val JapaneseLocale = LocaleList("ja")
 
 private val Base = Typography()
 
-private fun TextStyle.brand(weight: FontWeight, tracking: Float = 0f) =
-    copy(fontFamily = BrandFamily, fontWeight = weight, letterSpacing = tracking.em)
+/** Sizes run above the Material baseline: the app is read at arm's length, often on the go. */
+private const val TITLE_SCALE = 1.12f
+private const val BODY_SCALE = 1.1f
 
-private fun TextStyle.plain(weight: FontWeight) = copy(fontFamily = PlainFamily, fontWeight = weight)
+private fun TextStyle.scaled(by: Float) = copy(fontSize = fontSize * by, lineHeight = lineHeight * by)
+
+private fun TextStyle.brand(weight: FontWeight, tracking: Float = 0f) =
+    scaled(TITLE_SCALE).copy(fontFamily = BrandFamily, fontWeight = weight, letterSpacing = tracking.em)
+
+private fun TextStyle.plain(weight: FontWeight) = scaled(BODY_SCALE).copy(fontFamily = PlainFamily, fontWeight = weight)
 
 /**
  * Baseline styles plus the emphasized set. Emphasized styles carry heavier weight and are

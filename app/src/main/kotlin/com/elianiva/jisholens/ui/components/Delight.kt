@@ -89,7 +89,7 @@ import kotlin.math.sin
 val MonoStyle = TextStyle(
     fontFamily = FontFamily.Monospace,
     fontWeight = FontWeight.Medium,
-    fontSize = 10.sp,
+    fontSize = 11.5.sp,
     letterSpacing = 0.08.em,
 )
 
@@ -277,8 +277,8 @@ fun KnownMark(
         label = "known-ink",
     )
     val dots = listOf(palette.lime, palette.sun, palette.sky, palette.berry, palette.mint, palette.lilac)
-    Box(modifier.size(44.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(44.dp)) {
+    Box(modifier.size(52.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(52.dp)) {
             val progress = burst.value
             if (progress >= 1f) return@Canvas
             val center = Offset(size.width / 2, size.height / 2)
@@ -295,7 +295,7 @@ fun KnownMark(
         val faint = palette.faint
         Box(
             Modifier
-                .size(42.dp)
+                .size(48.dp)
                 .graphicsLayer {
                     val value = pop.value
                     scaleX = 0.72f + 0.28f * value
@@ -348,7 +348,7 @@ fun AnkiButton(
     Box(
         modifier
             .pressScale(source)
-            .heightIn(min = 42.dp)
+            .heightIn(min = 48.dp)
             .clip(CircleShape)
             .background(container)
             .clickable(interactionSource = source, indication = null, role = Role.Button) {
@@ -362,7 +362,7 @@ fun AnkiButton(
                 role = Role.Button
                 onClick { haptic.performHapticFeedback(HapticFeedbackType.Confirm); onMine(); sent = true; true }
             }
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         AnimatedContent(
@@ -400,7 +400,7 @@ fun SoftCircleButton(
     Box(
         modifier
             .pressScale(source, pressed = 0.9f)
-            .size(42.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .background(container)
             .combinedClickable(
@@ -442,12 +442,12 @@ fun PillButton(
     Row(
         modifier
             .pressScale(source)
-            .heightIn(min = 42.dp)
+            .heightIn(min = 48.dp)
             .clip(CircleShape)
             .background(container)
             .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
             .clickable(interactionSource = source, indication = null, role = Role.Button, enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     ) {
@@ -471,7 +471,7 @@ fun WordPill(word: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
             .pressScale(source)
             .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 50)
             .clickable(interactionSource = source, indication = null, onClickLabel = "Look up $word", onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        style = MaterialTheme.typography.titleSmallEmphasized.copy(localeList = JapaneseLocale),
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        style = MaterialTheme.typography.titleMediumEmphasized.copy(localeList = JapaneseLocale),
     )
 }

@@ -6,6 +6,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import com.elianiva.jisholens.ui.components.LocalSharedEntryVisibility
+import com.elianiva.jisholens.ui.components.LocalSharedEntryLayout
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -130,26 +135,68 @@ fun ReaderContent(
     onSpeak: ((String) -> Unit)? = null,
     onOpenKanji: ((Char) -> Unit)? = null,
 ) {
-    BackHandler(enabled = state.expanded || state.selectedLine >= 0) {
-        if (state.expanded) onCollapse() else onClearSelection()
-    }
+    // Back clears a selection. The entry sheet and the full entry register their own
+    // predictive handlers on top of this one while they show.
+    BackHandler(enabled = state.selectedLine >= 0 && !state.expanded, onBack = onClearSelection)
 
-    if (state.expanded) {
-        ExpandedEntrySheet(
-            entries = state.entries,
-            loadMedia = loadMedia,
-            onBack = onCollapse,
-            onKanji = onOpenKanji,
-            noteFor = { entry -> notes[entry.expression].orEmpty() },
-            onSaveNote = onSaveNote,
-            onSpeak = onSpeak,
-            modifier = modifier.fillMaxSize(),
-        )
-        return
+    // The page stays composed under the full entry, so the entry card grows into it and the
+    // full entry shrinks back into the card, as in the lens.
+    SharedTransitionLayout(modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalSharedEntryLayout provides this) {
+            ReaderPage(
+                state = state,
+                knownWords = knownWords,
+                notes = notes,
+                onOpenFile = onOpenFile,
+                onTap = onTap,
+                onSelectCandidate = onSelectCandidate,
+                onToggleKnown = onToggleKnown,
+                onExpand = onExpand,
+                onClearSelection = onClearSelection,
+                onCopy = onCopy,
+                onMine = onMine,
+                onSaveNote = onSaveNote,
+                onSpeak = onSpeak,
+            )
+            AnimatedVisibility(
+                visible = state.expanded,
+                enter = fadeIn(tween(240)),
+                exit = fadeOut(tween(200)),
+            ) {
+                CompositionLocalProvider(LocalSharedEntryVisibility provides this) {
+                    ExpandedEntrySheet(
+                        entries = state.entries,
+                        loadMedia = loadMedia,
+                        onBack = onCollapse,
+                        onKanji = onOpenKanji,
+                        noteFor = { entry -> notes[entry.expression].orEmpty() },
+                        onSaveNote = onSaveNote,
+                        onSpeak = onSpeak,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
     }
+}
 
+@Composable
+private fun ReaderPage(
+    state: ReaderUiState,
+    knownWords: Set<String>,
+    notes: Map<String, String>,
+    onOpenFile: () -> Unit,
+    onTap: (line: Int, offset: Int) -> Unit,
+    onSelectCandidate: (Int) -> Unit,
+    onToggleKnown: () -> Unit,
+    onExpand: () -> Unit,
+    onClearSelection: () -> Unit,
+    onCopy: (String) -> Unit,
+    onMine: (Entry) -> Unit,
+    onSaveNote: ((String, String) -> Unit)?,
+    onSpeak: ((String) -> Unit)?,
+) {
     Scaffold(
-        modifier = modifier,
         topBar = {
             TopAppBar(
                 title = {
@@ -182,7 +229,7 @@ fun ReaderContent(
                 else -> Column(Modifier.fillMaxSize()) {
                     LazyColumn(
                         modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         itemsIndexed(state.lines) { index, line ->
@@ -199,25 +246,31 @@ fun ReaderContent(
                         exit = slideOutVertically(targetOffsetY = { it / 4 }) + fadeOut(),
                     ) {
                         Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp)) {
-                            if (state.candidates.isNotEmpty()) {
-                                CandidateSheet(
-                                    candidates = state.candidates,
-                                    selectedCandidate = state.selectedCandidate,
-                                    knownWords = knownWords,
-                                    note = state.entries.firstOrNull()?.let { entry -> notes[entry.expression] }.orEmpty(),
-                                    onSelectCandidate = onSelectCandidate,
-                                    onToggleKnown = onToggleKnown,
-                                    onExpand = onExpand,
-                                    onClearSelection = onClearSelection,
-                                    onCopy = onCopy,
-                                    onMine = onMine,
-                                    onSpeak = onSpeak,
-                                    onSpeakSentence = state.line
-                                        ?.takeIf { onSpeak != null }
-                                        ?.let { sentence -> { onSpeak?.invoke(sentence) } },
-                                    onSaveNote = onSaveNote,
-                                    modifier = Modifier.padding(top = 28.dp),
-                                )
+                            if (state.candidates.isNotEmpty()) androidx.compose.animation.AnimatedVisibility(
+                                visible = !state.expanded,
+                                enter = fadeIn(tween(220)),
+                                exit = fadeOut(tween(180)),
+                            ) {
+                                CompositionLocalProvider(LocalSharedEntryVisibility provides this) {
+                                    CandidateSheet(
+                                        candidates = state.candidates,
+                                        selectedCandidate = state.selectedCandidate,
+                                        knownWords = knownWords,
+                                        note = state.entries.firstOrNull()?.let { entry -> notes[entry.expression] }.orEmpty(),
+                                        onSelectCandidate = onSelectCandidate,
+                                        onToggleKnown = onToggleKnown,
+                                        onExpand = onExpand,
+                                        onClearSelection = onClearSelection,
+                                        onCopy = onCopy,
+                                        onMine = onMine,
+                                        onSpeak = onSpeak,
+                                        onSpeakSentence = state.line
+                                            ?.takeIf { onSpeak != null }
+                                            ?.let { sentence -> { onSpeak?.invoke(sentence) } },
+                                        onSaveNote = onSaveNote,
+                                        modifier = Modifier.padding(top = 28.dp),
+                                    )
+                                }
                             } else {
                                 Box(Modifier.fillMaxWidth().sheetCard(MaterialTheme.colorScheme.surfaceContainerLow)) {
                                     RowNoEntry(line = state.line.orEmpty(), onClear = onClearSelection)
@@ -239,7 +292,7 @@ private fun ReaderLine(
 ) {
     var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
     Surface(
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = MaterialTheme.shapes.large,
     ) {

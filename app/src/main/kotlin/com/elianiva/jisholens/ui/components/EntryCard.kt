@@ -62,9 +62,10 @@ fun EntryCard(
     Column(
         modifier
             .fillMaxWidth()
+            .sharedEntryCard(entry)
             .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())
             .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(start = 22.dp, top = 16.dp, end = 18.dp, bottom = 16.dp),
+            .padding(start = 24.dp, top = 20.dp, end = 22.dp, bottom = 20.dp),
     ) {
         Column {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -82,13 +83,18 @@ fun EntryCard(
             }
             RubyText(
                 segments = entry.ruby,
-                baseStyle = MaterialTheme.typography.displaySmallEmphasized,
+                baseStyle = MaterialTheme.typography.displayMediumEmphasized,
                 readingStyle = MaterialTheme.typography.labelLarge,
                 readingColor = muted,
                 onKanji = onKanji,
+                modifier = Modifier.sharedEntryWord(entry),
             )
             if (entry.ruby.isEmpty()) {
-                Text(entry.expression, style = MaterialTheme.typography.displaySmallEmphasized.copy(localeList = JapaneseLocale))
+                Text(
+                    text = entry.expression,
+                    modifier = Modifier.sharedEntryWord(entry),
+                    style = MaterialTheme.typography.displayMediumEmphasized.copy(localeList = JapaneseLocale),
+                )
             }
             val pitch = entry.pitch.firstOrNull()
             if (pitch != null) {

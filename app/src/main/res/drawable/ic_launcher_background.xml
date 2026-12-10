@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Lens blue, a little lighter at the top. Full bleed: the launcher supplies the
+<!-- Miku teal, a little lighter at the top. Full bleed: the launcher supplies the
      mask, so the corners stay square. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
@@ -15,8 +15,8 @@
                 android:endX="54"
                 android:endY="108"
                 android:type="linear">
-                <item android:color="#FF6E8FF2" android:offset="0.0" />
-                <item android:color="#FF4C74E8" android:offset="1.0" />
+                <item android:color="#FF6FDCCB" android:offset="0.0" />
+                <item android:color="#FF33BBAA" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>

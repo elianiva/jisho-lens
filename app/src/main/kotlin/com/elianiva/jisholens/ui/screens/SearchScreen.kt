@@ -278,8 +278,8 @@ private fun SearchBody(
         )
         state.results.isNotEmpty() -> LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(key = "count") {
                 MonoLabel(
@@ -318,7 +318,7 @@ private fun SearchBody(
             title = "No matches",
             modifier = Modifier.padding(top = 32.dp),
         )
-        recents.isNotEmpty() -> Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        recents.isNotEmpty() -> Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 MonoLabel("Recent // ${recents.size}", Modifier.weight(1f).padding(start = 8.dp, top = 16.dp, bottom = 8.dp))
                 TextButton(onClick = onClearRecents) { Text("Clear") }

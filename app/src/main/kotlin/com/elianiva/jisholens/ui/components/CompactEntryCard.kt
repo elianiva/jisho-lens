@@ -3,7 +3,9 @@ package com.elianiva.jisholens.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -28,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -36,12 +37,12 @@ import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.elianiva.jisholens.dictionary.Glossary
 import com.elianiva.jisholens.domain.Entry
@@ -56,12 +57,15 @@ import com.elianiva.jisholens.ui.theme.Hue
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
 import com.elianiva.jisholens.ui.theme.palette
 
-/** The white card every sheet sits on: round, with a soft ink-tinted shadow instead of a tint. */
-fun Modifier.sheetCard(color: Color, radius: Int = 28): Modifier {
+/**
+ * The flat card every sheet sits on: big round corners and no shadow. Over another app's
+ * page, where a white card can meet a white page, [outline] draws a hairline instead.
+ */
+fun Modifier.sheetCard(color: Color, radius: Int = 36, outline: Color = Color.Transparent): Modifier {
     val shape = RoundedCornerShape(radius.dp)
-    return dropShadow(shape, Shadow(radius = 24.dp, color = Color(0xFF140E1C), alpha = 0.14f, offset = DpOffset(0.dp, 8.dp)))
-        .clip(shape)
+    return clip(shape)
         .background(color)
+        .then(if (outline.alpha > 0f) Modifier.border(1.5.dp, outline, shape) else Modifier)
 }
 
 /**
@@ -69,7 +73,7 @@ fun Modifier.sheetCard(color: Color, radius: Int = 28): Modifier {
  *
  * A mono line on top tells how the word was reached. The headword follows with its reading,
  * the pitch drawn in its pattern's color, small chips, and the first two senses. Tapping the
- * card opens the full entry.
+ * card opens the full entry, and a long press runs [onLongPress], such as copying the word.
  */
 @Composable
 fun CompactEntryCard(
@@ -82,8 +86,11 @@ fun CompactEntryCard(
     onEditNote: (() -> Unit)? = null,
     expandDescription: String = "Open the full entry",
     position: String? = null,
+    onLongPress: (() -> Unit)? = null,
+    longPressLabel: String? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
+    val haptic = LocalHapticFeedback.current
     val palette = MaterialTheme.palette
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val gloss = remember(entry) { Glossary.text(entry.glossary) }
@@ -91,9 +98,20 @@ fun CompactEntryCard(
     Column(
         modifier
             .fillMaxWidth()
+            .sharedEntryCard(entry)
             .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow)
-            .clickable(onClickLabel = expandDescription, onClick = onExpand)
-            .padding(start = 20.dp, top = 16.dp, end = 18.dp, bottom = 14.dp),
+            .combinedClickable(
+                onClickLabel = expandDescription,
+                onLongClickLabel = longPressLabel,
+                onLongClick = onLongPress?.let { press ->
+                    {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        press()
+                    }
+                },
+                onClick = onExpand,
+            )
+            .padding(start = 24.dp, top = 20.dp, end = 22.dp, bottom = 18.dp),
     ) {
         val reached = entry.deinflection?.let { surface ->
             listOfNotNull(surface, phrase?.chain).joinToString(" · ")
@@ -109,19 +127,19 @@ fun CompactEntryCard(
             if (onKanji != null && hasRuby) {
                 RubyText(
                     segments = entry.ruby,
-                    baseStyle = MaterialTheme.typography.displaySmallEmphasized,
+                    baseStyle = MaterialTheme.typography.displayMediumEmphasized,
                     readingStyle = MaterialTheme.typography.labelMedium,
                     readingColor = muted,
                     onKanji = onKanji,
-                    modifier = Modifier.weight(1f, fill = false),
+                    modifier = Modifier.weight(1f, fill = false).sharedEntryWord(entry),
                 )
             } else {
                 Text(
                     text = entry.expression,
-                    style = MaterialTheme.typography.displaySmallEmphasized.copy(localeList = JapaneseLocale),
+                    style = MaterialTheme.typography.displayMediumEmphasized.copy(localeList = JapaneseLocale),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
+                    modifier = Modifier.weight(1f, fill = false).sharedEntryWord(entry),
                 )
                 if (entry.reading.isNotBlank() && entry.reading != entry.expression) {
                     Text(
@@ -158,7 +176,7 @@ fun CompactEntryCard(
             Row(
                 modifier = Modifier
                     .padding(top = 10.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(18.dp))
                     .background(palette.sun.wash)
                     .then(if (onEditNote != null) Modifier.clickable(onClickLabel = "Edit the note", onClick = onEditNote) else Modifier)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -176,7 +194,7 @@ fun CompactEntryCard(
         }
         if (actions != null || onSpeak != null) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -224,7 +242,7 @@ private fun Chip(text: String, hue: Hue) {
         modifier = Modifier
             .clip(CircleShape)
             .background(hue.wash)
-            .padding(horizontal = 9.dp, vertical = 3.dp),
+            .padding(horizontal = 11.dp, vertical = 4.dp),
         style = MaterialTheme.typography.labelMediumEmphasized,
         color = hue.strong,
     )

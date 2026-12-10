@@ -1,6 +1,9 @@
 package com.elianiva.jisholens.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -46,6 +49,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -101,6 +105,8 @@ import com.elianiva.jisholens.screen.wordRect
 import com.elianiva.jisholens.ui.components.CandidateSheet
 import com.elianiva.jisholens.ui.components.ExpandedEntrySheet
 import com.elianiva.jisholens.ui.components.LocalDecorativeMotion
+import com.elianiva.jisholens.ui.components.LocalSharedEntryLayout
+import com.elianiva.jisholens.ui.components.LocalSharedEntryVisibility
 import com.elianiva.jisholens.ui.components.Mascot
 import com.elianiva.jisholens.ui.components.MascotMood
 import com.elianiva.jisholens.ui.components.MonoStyle
@@ -145,18 +151,9 @@ fun LensOverlayContent(
     // The screen as it was when the lens opened. Without it the lens draws over the live page.
     frozen: ImageBitmap? = null,
 ) {
-    if (state.expanded) {
-        ExpandedEntrySheet(
-            entries = state.entries,
-            loadMedia = loadMedia,
-            onBack = onCollapse,
-            noteFor = { entry -> state.notes[entry.expression].orEmpty() },
-            onSaveNote = onSaveNote,
-            onSpeak = onSpeak,
-            modifier = modifier.fillMaxSize(),
-        )
-        return
-    }
+    // Back clears a selection before it closes the lens. The entry sheet and the full entry
+    // register their own predictive handlers on top of this one while they show.
+    BackHandler(enabled = state.selectedLine >= 0 && !state.expanded, onBack = onClearSelection)
 
     var sheetTop by remember { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
     var topBarBottom by remember { mutableFloatStateOf(0f) }
@@ -177,85 +174,116 @@ fun LensOverlayContent(
     val flash = remember(frozen) { Animatable(if (motion && frozen != null) 0.32f else 0f) }
     LaunchedEffect(frozen) { flash.animateTo(0f, tween(360, easing = FastOutSlowInEasing)) }
 
-    Box(modifier.fillMaxSize()) {
-        if (frozen != null) {
-            Image(
-                bitmap = frozen,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.FillBounds,
-            )
-        }
-        Box(Modifier.fillMaxSize().background(Color(0xFF140E1C).copy(alpha = dim)))
-        if (state.scanning) ScanBeam()
-        HighlightLayer(
-            state = state,
-            screenSize = screenSize,
-            onTap = { x, y -> onTap(x, y) },
-            sheetTop = sheetTop,
-            topBarBottom = topBarBottom,
-        )
-        if (flash.value > 0f) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = flash.value)))
-        LensTopBar(
-            state = state,
-            insets = insets,
-            onToggleStudy = onToggleStudy,
-            onRescan = onRescan,
-            onClose = onClose,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .onGloballyPositioned { topBarBottom = it.positionInWindow().y + it.size.height },
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .windowInsetsPadding(insets.only(WindowInsetsSides.Bottom))
-                .padding(start = 12.dp, end = 12.dp, bottom = 14.dp, top = 8.dp)
-                .onGloballyPositioned { sheetTop = it.positionInWindow().y },
-            // Centers the short pills; full-width cards fill the row on their own.
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            AnimatedContent(
-                targetState = kind,
-                transitionSpec = {
-                    (slideInVertically(spring(dampingRatio = 0.72f, stiffness = 420f)) { it / 3 } + fadeIn(tween(180)))
-                        .togetherWith(slideOutVertically(tween(160)) { it / 5 } + fadeOut(tween(120)))
-                },
-                contentAlignment = Alignment.BottomCenter,
-                label = "lens-sheet",
-            ) { target ->
-                when (target) {
-                    SheetKind.Message -> MessageCard(
-                        message = state.message ?: LensMessage.NoText,
-                        onRescan = onRescan,
-                        onClose = onClose,
+    // The page stays composed under the full entry, so coming back does not replay its
+    // entrance, and the entry card grows into the full entry and shrinks back into it.
+    SharedTransitionLayout(modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalSharedEntryLayout provides this) {
+            Box(Modifier.fillMaxSize()) {
+                if (frozen != null) {
+                    Image(
+                        bitmap = frozen,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.FillBounds,
                     )
-                    SheetKind.Loading -> StatusPill("Reading the page", MascotMood.Looking)
-                    SheetKind.Lookup -> StatusPill("Looking up", MascotMood.Looking)
-                    SheetKind.Word -> CandidateSheet(
-                        candidates = state.candidates,
-                        selectedCandidate = state.selectedCandidate,
-                        knownWords = state.knownWords,
-                        note = state.entries.firstOrNull()?.let { entry -> state.notes[entry.expression] }.orEmpty(),
-                        onSelectCandidate = onSelectCandidate,
-                        onToggleKnown = onToggleKnown,
-                        onExpand = onExpand,
-                        onClearSelection = onClearSelection,
-                        onCopy = onCopy,
-                        onMine = onMine,
-                        onSpeak = onSpeak,
-                        onSpeakSentence = state.line?.text
-                            ?.takeIf { onSpeak != null }
-                            ?.let { sentence -> { onSpeak?.invoke(sentence) } },
+                }
+                Box(Modifier.fillMaxSize().background(Color(0xFF140E1C).copy(alpha = dim)))
+                if (state.scanning) ScanBeam()
+                HighlightLayer(
+                    state = state,
+                    screenSize = screenSize,
+                    onTap = { x, y -> onTap(x, y) },
+                    sheetTop = sheetTop,
+                    topBarBottom = topBarBottom,
+                )
+                if (flash.value > 0f) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = flash.value)))
+                LensTopBar(
+                    state = state,
+                    insets = insets,
+                    onToggleStudy = onToggleStudy,
+                    onRescan = onRescan,
+                    onClose = onClose,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .onGloballyPositioned { topBarBottom = it.positionInWindow().y + it.size.height },
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .windowInsetsPadding(insets.only(WindowInsetsSides.Bottom))
+                        .padding(start = 14.dp, end = 14.dp, bottom = 18.dp, top = 8.dp)
+                        .onGloballyPositioned { sheetTop = it.positionInWindow().y },
+                    // Centers the short pills; full-width cards fill the row on their own.
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    AnimatedVisibility(
+                        visible = !state.expanded,
+                        enter = fadeIn(tween(220)),
+                        exit = fadeOut(tween(180)),
+                    ) {
+                        CompositionLocalProvider(LocalSharedEntryVisibility provides this) {
+                            AnimatedContent(
+                                targetState = kind,
+                                transitionSpec = {
+                                    (slideInVertically(spring(dampingRatio = 0.72f, stiffness = 420f)) { it / 3 } + fadeIn(tween(180)))
+                                        .togetherWith(slideOutVertically(tween(160)) { it / 5 } + fadeOut(tween(120)))
+                                },
+                                contentAlignment = Alignment.BottomCenter,
+                                label = "lens-sheet",
+                            ) { target ->
+                                when (target) {
+                                    SheetKind.Message -> MessageCard(
+                                        message = state.message ?: LensMessage.NoText,
+                                        onRescan = onRescan,
+                                        onClose = onClose,
+                                    )
+                                    SheetKind.Loading -> StatusPill("Reading the page", MascotMood.Looking)
+                                    SheetKind.Lookup -> StatusPill("Looking up", MascotMood.Looking)
+                                    SheetKind.Word -> CandidateSheet(
+                                        candidates = state.candidates,
+                                        selectedCandidate = state.selectedCandidate,
+                                        knownWords = state.knownWords,
+                                        note = state.entries.firstOrNull()?.let { entry -> state.notes[entry.expression] }.orEmpty(),
+                                        onSelectCandidate = onSelectCandidate,
+                                        onToggleKnown = onToggleKnown,
+                                        onExpand = onExpand,
+                                        onClearSelection = onClearSelection,
+                                        onCopy = onCopy,
+                                        onMine = onMine,
+                                        onSpeak = onSpeak,
+                                        onSpeakSentence = state.line?.text
+                                            ?.takeIf { onSpeak != null }
+                                            ?.let { sentence -> { onSpeak?.invoke(sentence) } },
+                                        onSaveNote = onSaveNote,
+                                    )
+                                    SheetKind.NoEntry -> NoEntryCard(
+                                        surface = state.line?.text.orEmpty(),
+                                        onCopy = onCopy,
+                                        onClearSelection = onClearSelection,
+                                    )
+                                    SheetKind.Hint -> StatusPill(if (state.lines.isEmpty()) "Nothing to read" else "Tap a word", MascotMood.Idle)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            AnimatedVisibility(
+                visible = state.expanded,
+                enter = fadeIn(tween(240)),
+                exit = fadeOut(tween(200)),
+            ) {
+                CompositionLocalProvider(LocalSharedEntryVisibility provides this) {
+                    ExpandedEntrySheet(
+                        entries = state.entries,
+                        loadMedia = loadMedia,
+                        onBack = onCollapse,
+                        noteFor = { entry -> state.notes[entry.expression].orEmpty() },
                         onSaveNote = onSaveNote,
+                        onSpeak = onSpeak,
+                        modifier = Modifier.fillMaxSize(),
                     )
-                    SheetKind.NoEntry -> NoEntryCard(
-                        surface = state.line?.text.orEmpty(),
-                        onCopy = onCopy,
-                        onClearSelection = onClearSelection,
-                    )
-                    SheetKind.Hint -> StatusPill(if (state.lines.isEmpty()) "Nothing to read" else "Tap a word", MascotMood.Idle)
                 }
             }
         }
@@ -490,7 +518,7 @@ private fun HighlightLayer(
     }
 }
 
-/** Translucent round buttons and the meta pill, each with its own soft shadow. */
+/** Round buttons and the meta pill. A hairline keeps them apart from a white page. */
 @Composable
 private fun LensTopBar(
     state: LensUiState,
@@ -506,9 +534,9 @@ private fun LensTopBar(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(insets.only(WindowInsetsSides.Top))
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         GlassButton(onClick = onClose, description = "Close the lens", container = card) {
             Icon(Icons.Rounded.Close, null, Modifier.size(20.dp))
@@ -560,9 +588,9 @@ private fun MetaPill(state: LensUiState, container: Color) {
     Text(
         text = text,
         modifier = Modifier
-            .sheetCard(container, radius = 50)
+            .sheetCard(container, radius = 50, outline = lensOutline())
             .semantics { liveRegion = LiveRegionMode.Polite }
-            .padding(horizontal = 12.dp, vertical = 9.dp),
+            .padding(horizontal = 16.dp, vertical = 13.dp),
         style = MonoStyle,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
@@ -577,7 +605,7 @@ private fun GlassButton(
     tint: Color = MaterialTheme.colorScheme.onSurface,
     content: @Composable () -> Unit,
 ) {
-    Box(Modifier.size(42.dp).sheetCard(container, radius = 50)) {
+    Box(Modifier.size(48.dp).sheetCard(container, radius = 50, outline = lensOutline()), contentAlignment = Alignment.Center) {
         SoftCircleButton(
             onClick = onClick,
             contentDescription = description,
@@ -588,6 +616,10 @@ private fun GlassButton(
     }
 }
 
+/** The hairline that stands in for a shadow on chrome over another app's page. */
+@Composable
+private fun lensOutline(): Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+
 private enum class SheetKind { Loading, Lookup, Message, Word, NoEntry, Hint }
 
 /** A small card with the cat for short states: reading, looking up, and the tap hint. */
@@ -595,13 +627,13 @@ private enum class SheetKind { Loading, Lookup, Message, Word, NoEntry, Hint }
 private fun StatusPill(text: String, mood: MascotMood) {
     Row(
         modifier = Modifier
-            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 50)
+            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 50, outline = lensOutline())
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
-            .padding(start = 10.dp, end = 18.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = 14.dp, end = 24.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Mascot(mood, Modifier.size(34.dp, 28.dp))
+        Mascot(mood, Modifier.size(40.dp, 33.dp))
         Text(text, style = MaterialTheme.typography.titleSmallEmphasized)
     }
 }
@@ -616,7 +648,7 @@ private fun NoEntryCard(
         Modifier
             .fillMaxWidth()
             .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(start = 20.dp, top = 16.dp, end = 16.dp, bottom = 14.dp),
+            .padding(start = 24.dp, top = 20.dp, end = 20.dp, bottom = 18.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Mascot(MascotMood.Sleepy)
@@ -681,7 +713,7 @@ private fun MessageCard(
             .fillMaxWidth()
             .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow)
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
-            .padding(start = 20.dp, top = 18.dp, end = 18.dp, bottom = 14.dp),
+            .padding(start = 24.dp, top = 22.dp, end = 22.dp, bottom = 18.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Mascot(mood)

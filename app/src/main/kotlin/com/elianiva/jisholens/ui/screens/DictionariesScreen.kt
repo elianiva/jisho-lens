@@ -75,8 +75,10 @@ import com.elianiva.jisholens.ui.components.MascotMood
 import com.elianiva.jisholens.ui.components.ImportProgressCard
 import com.elianiva.jisholens.ui.components.LargeActionButton
 import com.elianiva.jisholens.ui.components.ShapeBadge
-import com.elianiva.jisholens.ui.components.inkSwitchColors
-import com.elianiva.jisholens.ui.components.inkToggleColors
+import com.elianiva.jisholens.ui.components.accentSwitchColors
+import com.elianiva.jisholens.ui.components.accentToggleColors
+import com.elianiva.jisholens.ui.components.RowGap
+import com.elianiva.jisholens.ui.components.roundRowShapes
 import com.elianiva.jisholens.ui.components.segmentedItemColors
 import com.elianiva.jisholens.ui.components.formatBytes
 import com.elianiva.jisholens.ui.components.rememberDictionaryDownloader
@@ -248,8 +250,8 @@ fun DictionariesContent(
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(RowGap),
         ) {
             if (importState !is ImportState.Idle) {
                 item(key = "import") {
@@ -339,7 +341,7 @@ private fun DictionaryRow(
     SegmentedListItem(
         checked = dictionary.enabled,
         onCheckedChange = onEnabled,
-        shapes = ListItemDefaults.segmentedShapes(index, count),
+        shapes = roundRowShapes(),
                     colors = segmentedItemColors(),
         leadingContent = {
             val palette = MaterialTheme.palette
@@ -362,7 +364,7 @@ private fun DictionaryRow(
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(checked = dictionary.enabled, onCheckedChange = null, colors = inkSwitchColors())
+                Switch(checked = dictionary.enabled, onCheckedChange = null, colors = accentSwitchColors())
                 Box {
                     IconButton(onClick = { menu = true }) {
                         Icon(Icons.Rounded.MoreVert, contentDescription = "More for ${dictionary.title}")
