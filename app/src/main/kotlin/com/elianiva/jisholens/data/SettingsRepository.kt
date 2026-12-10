@@ -6,6 +6,11 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.elianiva.jisholens.domain.Lookup
+import com.elianiva.jisholens.domain.MAX_LOOKUPS
+import com.elianiva.jisholens.domain.adding
+import com.elianiva.jisholens.domain.decodeLookups
+import com.elianiva.jisholens.domain.encodeLookups
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -100,6 +105,18 @@ class SettingsRepository(context: Context) {
         }
     }
 
+    /** The last [MAX_LOOKUPS] words looked up anywhere in the app, newest first. */
+    val lookups: Flow<List<Lookup>> = dataStore.data
+        .catch { emit(emptyPreferences()) }
+        .map { preferences -> decodeLookups(preferences[LOOKUPS].orEmpty()) }
+
+    suspend fun recordLookup(expression: String, now: Long = System.currentTimeMillis()) {
+        dataStore.edit { preferences ->
+            val history = decodeLookups(preferences[LOOKUPS].orEmpty()).adding(expression, now)
+            preferences[LOOKUPS] = encodeLookups(history)
+        }
+    }
+
     suspend fun clearRecentSearches() {
         dataStore.edit { it.remove(RECENTS) }
     }
@@ -124,5 +141,6 @@ class SettingsRepository(context: Context) {
         const val MAX_RECENTS = 12
         val ONBOARDING = booleanPreferencesKey("onboarding_complete")
         val KNOWN_WORDS = stringPreferencesKey("known_words")
+        val LOOKUPS = stringPreferencesKey("lookups")
     }
 }

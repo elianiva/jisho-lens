@@ -118,7 +118,7 @@ class SearchViewModel(
                     repository.lookup(query)
                 }
                 _state.update { it.copy(isLoading = false, results = entries) }
-                if (entries.isNotEmpty()) rememberLater(query)
+                if (entries.isNotEmpty()) rememberLater(query, entries.first().expression)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -130,10 +130,11 @@ class SearchViewModel(
     }
 
     /** Saves a lookup to recents only if the person stays on it, so half-typed words are skipped. */
-    private fun rememberLater(query: String) {
+    private fun rememberLater(query: String, headword: String) {
         recentJob = viewModelScope.launch {
             delay(RECENT_DELAY_MILLIS)
             settings.addRecentSearch(query)
+            settings.recordLookup(headword)
         }
     }
 

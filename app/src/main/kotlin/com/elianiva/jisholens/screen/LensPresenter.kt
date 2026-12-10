@@ -164,6 +164,7 @@ class LensPresenter(
             _state.update {
                 it.copy(candidates = words, selectedCandidate = 0, lookingUp = false)
             }
+            words.firstOrNull()?.entries?.firstOrNull()?.let { settings.recordLookup(it.expression) }
         }
     }
 

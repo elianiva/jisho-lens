@@ -13,7 +13,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The real app on first launch, with no dictionary: onboarding, then the three tabs. */
+/** The real app on first launch, with no dictionary: onboarding, then the home screen and two tabs. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
@@ -31,12 +31,12 @@ class AppScreenshotTest {
         compose.onRoot().captureRoboImage("build/screenshots/app/1-first-run.png")
 
         compose.onNodeWithText("Skip").performClick()
-        waitFor("Add a dictionary first")
-        compose.onRoot().captureRoboImage("build/screenshots/app/2-lookup.png")
+        waitFor("No dictionary yet")
+        compose.onRoot().captureRoboImage("build/screenshots/app/2-home.png")
 
-        compose.onNodeWithText("Scan").performClick()
-        waitFor("Take a picture")
-        compose.onRoot().captureRoboImage("build/screenshots/app/3-scan.png")
+        compose.onNodeWithText("Look up").performClick()
+        waitFor("Add a dictionary first")
+        compose.onRoot().captureRoboImage("build/screenshots/app/3-lookup.png")
 
         compose.onNodeWithText("Settings").performClick()
         waitFor("Manage dictionaries")
@@ -57,13 +57,13 @@ class WideAppScreenshotTest {
         // Earlier tests in this JVM may already have finished onboarding, so skip it only if shown.
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText("Skip").fetchSemanticsNodes().isNotEmpty() ||
-                compose.onAllNodesWithText("Add a dictionary first").fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodesWithText("No dictionary yet").fetchSemanticsNodes().isNotEmpty()
         }
         if (compose.onAllNodesWithText("Skip").fetchSemanticsNodes().isNotEmpty()) {
             compose.onNodeWithText("Skip").performClick()
         }
         compose.waitUntil(10_000) {
-            compose.onAllNodesWithText("Add a dictionary first").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText("No dictionary yet").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onRoot().captureRoboImage("build/screenshots/app/5-wide.png")
     }

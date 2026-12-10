@@ -110,6 +110,7 @@ class ReaderViewModel(
             _state.update {
                 if (it.selectedLine == lineIndex) it.copy(candidates = words) else it
             }
+            words.firstOrNull()?.entries?.firstOrNull()?.let { settings.recordLookup(it.expression) }
         }
     }
 

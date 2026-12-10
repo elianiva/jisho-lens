@@ -9,6 +9,31 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.elianiva.jisholens.ui.components.MonoLabel
+import com.elianiva.jisholens.ui.components.pressScale
+import com.elianiva.jisholens.ui.theme.palette
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -25,14 +50,11 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationItemIconPosition
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ShortNavigationBar
-import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.WideNavigationRail
 import androidx.compose.material3.WideNavigationRailItem
@@ -68,7 +90,7 @@ import com.elianiva.jisholens.ui.screens.SearchScreen
 import com.elianiva.jisholens.ui.screens.SettingsScreen
 import com.elianiva.jisholens.ui.theme.JishoLensTheme
 
-/** Looking a word up is the core loop, so it opens first; scanning and settings sit beside it. */
+/** The four tabs, numbered 01 to 04 in the bar. The app opens on Scan, the home screen. */
 enum class TopLevel(
     val label: String,
     val icon: ImageVector,
@@ -90,7 +112,6 @@ private fun NavDestination?.topLevel(): TopLevel? = when {
     else -> null
 }
 
-private const val MEDIUM_BREAKPOINT_DP = 600
 private const val EXPANDED_BREAKPOINT_DP = 840
 
 @Composable
@@ -124,7 +145,6 @@ fun AppRoot(
         val current = backStackEntry?.destination.topLevel()
         val widthDp = LocalConfiguration.current.screenWidthDp
         val wide = widthDp >= EXPANDED_BREAKPOINT_DP
-        val medium = widthDp >= MEDIUM_BREAKPOINT_DP
 
         LaunchedEffect(pendingScanPath) {
             pendingScanPath?.let {
@@ -159,26 +179,7 @@ fun AppRoot(
         Scaffold(
             bottomBar = {
                 if (barVisible && !wide) {
-                    ShortNavigationBar {
-                        TopLevel.entries.forEach { item ->
-                            ShortNavigationBarItem(
-                                selected = current == item,
-                                onClick = { navController.openTopLevel(item) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (current == item) item.selectedIcon else item.icon,
-                                        contentDescription = null,
-                                    )
-                                },
-                                label = { Text(item.label) },
-                                iconPosition = if (medium) {
-                                    NavigationItemIconPosition.Start
-                                } else {
-                                    NavigationItemIconPosition.Top
-                                },
-                            )
-                        }
-                    }
+                    NumberedNavigationBar(current = current, onOpen = navController::openTopLevel)
                 }
             },
             contentWindowInsets = WindowInsets(0),
@@ -208,7 +209,7 @@ fun AppRoot(
                         startDestination = if (!loaded.onboardingComplete && dictionaries.isEmpty()) {
                             OnboardingRoute
                         } else {
-                            SearchRoute()
+                            ScanHomeRoute
                         },
                         modifier = Modifier.fillMaxSize(),
                         enterTransition = { enter() },
@@ -230,6 +231,7 @@ fun AppRoot(
                                 container = container,
                                 onScan = { path -> navController.navigate(ScanRoute(path)) },
                                 onOpenDictionaries = { navController.navigate(DictionariesRoute) },
+                                onOpenWord = { word -> navController.navigate(SearchRoute(word)) },
                             )
                         }
                         composable<ReaderRoute> {
@@ -264,7 +266,7 @@ fun AppRoot(
                             OnboardingScreen(
                                 container = container,
                                 onDone = {
-                                    navController.navigate(SearchRoute()) {
+                                    navController.navigate(ScanHomeRoute) {
                                         popUpTo(navController.graph.findStartDestination().id) { inclusive = true }
                                         launchSingleTop = true
                                     }
@@ -309,5 +311,68 @@ private fun NavHostController.openTopLevel(item: TopLevel) {
         popUpTo(graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
         restoreState = true
+    }
+}
+
+/**
+ * The bottom bar: each tab is a mono number over its name, and a berry underline springs
+ * across to the selected one.
+ */
+@Composable
+private fun NumberedNavigationBar(current: TopLevel?, onOpen: (TopLevel) -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+        HorizontalDivider(color = MaterialTheme.palette.faint)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .height(68.dp)
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.SpaceAround,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TopLevel.entries.forEachIndexed { index, item ->
+                val selected = current == item
+                val source = remember { MutableInteractionSource() }
+                val underline by animateFloatAsState(
+                    targetValue = if (selected) 1f else 0f,
+                    animationSpec = spring(dampingRatio = 0.55f, stiffness = 420f),
+                    label = "tab-underline",
+                )
+                val ink by animateColorAsState(
+                    if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    label = "tab-ink",
+                )
+                Column(
+                    modifier = Modifier
+                        .pressScale(source)
+                        .clip(RoundedCornerShape(14.dp))
+                        .selectable(
+                            selected = selected,
+                            interactionSource = source,
+                            indication = null,
+                            role = Role.Tab,
+                        ) {
+                            if (!selected) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            onOpen(item)
+                        }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .width(IntrinsicSize.Max),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    MonoLabel("%02d".format(index + 1), color = ink.copy(alpha = 0.7f), modifier = Modifier.clearAndSetSemantics { })
+                    Text(item.label, style = MaterialTheme.typography.labelLargeEmphasized, color = ink, maxLines = 1)
+                    Box(
+                        Modifier
+                            .fillMaxWidth(underline.coerceAtLeast(0f))
+                            .height(2.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.palette.berry.strong),
+                    )
+                }
+            }
+        }
     }
 }

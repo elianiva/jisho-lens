@@ -83,7 +83,7 @@ fun ScanScreen(
         key = imagePath,
         factory = viewModelFactory {
             initializer {
-                ScanViewModel(context.applicationContext, container.repository, container.notes, container.ocr, imagePath)
+                ScanViewModel(context.applicationContext, container.repository, container.notes, container.settings, container.ocr, imagePath)
             }
         },
     )

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.elianiva.jisholens.data.DictionaryRepository
 import com.elianiva.jisholens.data.ImageLoader
 import com.elianiva.jisholens.data.NotesRepository
+import com.elianiva.jisholens.data.SettingsRepository
 import com.elianiva.jisholens.data.OcrEngine
 import com.elianiva.jisholens.data.TextLineBox
 import com.elianiva.jisholens.domain.Entry
@@ -38,6 +39,7 @@ class ScanViewModel(
     private val context: Context,
     private val repository: DictionaryRepository,
     private val notes: NotesRepository,
+    private val settings: SettingsRepository,
     private val ocr: OcrEngine,
     private val imagePath: String,
 ) : ViewModel() {
@@ -102,6 +104,7 @@ class ScanViewModel(
                     entries = words.getOrNull(selected)?.entries.orEmpty(),
                 )
             }
+            words.getOrNull(selected)?.entries?.firstOrNull()?.let { settings.recordLookup(it.expression) }
         }
     }
 

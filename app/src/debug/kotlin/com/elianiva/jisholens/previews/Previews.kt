@@ -47,6 +47,7 @@ import com.elianiva.jisholens.ui.screens.ReaderContent
 import com.elianiva.jisholens.ui.screens.ReaderUiState
 import com.elianiva.jisholens.ui.screens.ScanContent
 import com.elianiva.jisholens.ui.screens.ScanHomeContent
+import com.elianiva.jisholens.domain.Lookup
 import com.elianiva.jisholens.ui.screens.ScanUiState
 import com.elianiva.jisholens.ui.screens.SearchContent
 import com.elianiva.jisholens.ui.screens.SearchUiState
@@ -176,8 +177,34 @@ fun EntryCardDark() = Frame(true) {
 
 @Preview(name = "Scan home", widthDp = W, heightDp = H)
 @Composable
-fun ScanHomeReady() = Frame(false) {
-    ScanHomeContent(hasDictionary = true, onOpenDictionaries = {}, onCamera = {}, onGallery = {})
+fun ScanHomeReady() = Frame(false) { Home(dark = false) }
+
+@Preview(name = "Scan home dark", widthDp = W, heightDp = H)
+@Composable
+fun ScanHomeDark() = Frame(true) { Home(dark = true) }
+
+/** Noon on 10 December 2026 in Tokyo, with lookups on three of the last five days. */
+@Composable
+private fun Home(dark: Boolean) {
+    val zone = java.time.ZoneId.of("Asia/Tokyo")
+    val now = java.time.ZonedDateTime.of(2026, 12, 10, 12, 0, 0, 0, zone).toInstant().toEpochMilli()
+    val hour = 3_600_000L
+    val words = listOf("食べる", "友達", "美味しい", "ラーメン", "昨日", "行く", "読む", "猫", "勉強", "辞書")
+    val lookups = words.mapIndexed { index, word -> Lookup(word, now - index * hour) } +
+        listOf(Lookup("雨", now - 26 * hour), Lookup("傘", now - 74 * hour))
+    ScanHomeContent(
+        hasDictionary = true,
+        onOpenDictionaries = {},
+        onCamera = {},
+        onGallery = {},
+        sharing = dark,
+        tileAdded = true,
+        onAddTile = {},
+        knownCount = 1284,
+        lookups = lookups,
+        now = now,
+        zone = zone,
+    )
 }
 
 @Preview(name = "Scan home no dictionary", widthDp = W, heightDp = H)
