@@ -53,8 +53,11 @@ android {
         vectorDrawables.useSupportLibrary = true
 
         // The OCR model and SQLite ship native code per ABI. Phones are 64-bit
-        // ARM, so the APK carries only that and stays small.
-        ndk { abiFilters += "arm64-v8a" }
+        // ARM, so the APK carries only that and stays small. An x86_64 emulator
+        // build passes -Pabis=arm64-v8a,x86_64.
+        ndk {
+            abiFilters += providers.gradleProperty("abis").getOrElse("arm64-v8a").split(',').map(String::trim)
+        }
     }
 
     flavorDimensions += "channel"

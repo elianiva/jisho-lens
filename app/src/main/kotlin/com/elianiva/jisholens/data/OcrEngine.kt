@@ -32,11 +32,20 @@ class OcrEngine {
                         .mapNotNull { line ->
                             val box = line.boundingBox ?: return@mapNotNull null
                             if (line.text.none { FtsText.isJapanese(it.code) }) return@mapNotNull null
-                            TextLineBox(
-                                text = line.text.trim(),
-                                rect = box,
-                                elements = line.elements.mapNotNull { it.boundingBox },
-                            )
+                            // One box per symbol, so a tap lands on the character under the
+                            // finger instead of an even share of the line.
+                            val symbols = line.elements.flatMap { it.symbols }
+                            val boxes = symbols.mapNotNull { it.boundingBox }
+                            val text = symbols.joinToString("") { it.text }
+                            if (boxes.size == symbols.size && text.length == boxes.size && text.isNotBlank()) {
+                                TextLineBox(text = text, rect = box, elements = boxes)
+                            } else {
+                                TextLineBox(
+                                    text = line.text.trim(),
+                                    rect = box,
+                                    elements = line.elements.mapNotNull { it.boundingBox },
+                                )
+                            }
                         },
                 )
             }

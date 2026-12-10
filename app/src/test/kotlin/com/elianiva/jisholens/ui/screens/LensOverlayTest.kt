@@ -13,6 +13,7 @@ import com.elianiva.jisholens.screen.LensUiState
 import com.elianiva.jisholens.ui.theme.JishoLensTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,8 +29,7 @@ class LensOverlayTest {
     val compose = createComposeRule()
 
     @Test
-    fun `a swipe scrolls the page and a tap selects a word`() {
-        var scrolled: Boolean? = null
+    fun `a swipe over the frozen page is not a tap, and a tap reports its page position`() {
         var tapped: Pair<Float, Float>? = null
         compose.setContent {
             JishoLensTheme(dynamicColor = false) {
@@ -47,8 +47,6 @@ class LensOverlayTest {
                     onCollapse = {},
                     onClearSelection = {},
                     onRescan = {},
-                    onReadImage = {},
-                    onScroll = { scrolled = it },
                     onCopy = {},
                     onMine = {},
                     onToggleStudy = {},
@@ -62,10 +60,14 @@ class LensOverlayTest {
             swipe(start = Offset(500f, 1500f), end = Offset(500f, 900f), durationMillis = 200)
         }
         compose.waitForIdle()
-        assertEquals(true, scrolled)
+        assertNull(tapped)
 
-        compose.onRoot().performTouchInput { click(Offset(500f, 1000f)) }
+        // The page is letterboxed into the window, so its center stays the window's center.
+        compose.onRoot().performTouchInput { click(center) }
         compose.waitForIdle()
         assertNotNull(tapped)
+        val (x, y) = tapped!!
+        assertEquals(500f, x, 2f)
+        assertEquals(1000f, y, 2f)
     }
 }

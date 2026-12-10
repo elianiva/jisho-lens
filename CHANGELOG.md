@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- read the screen with screen sharing instead of an accessibility service. The lens needs no accessibility grant, no restricted settings step, and no Play declaration. Android asks to share the screen the first time after each unlock, and sharing ends when the phone locks
+- read every app with OCR, with one box per character for taps, and read small UI text again at twice the size
+- add the Screen lens tile from the Scan screen in one tap on Android 13 and later
+- show screen sharing in Settings, with a Stop action, and in a notification with Read screen and Stop
+
+### Removed
+
+- the Live reading accessibility service, its disclosure screen, swipe to scroll the app, and the Read the image button
+
 ## [2.0.0-rc.6] - 2026-11-15
 
 ### Changed

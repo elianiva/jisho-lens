@@ -9,9 +9,9 @@ import android.view.WindowManager
 /**
  * The whole display in screen coordinates, including the system bars.
  *
- * Accessibility bounds are screen coordinates from (0, 0), and the lens overlay covers
- * the whole display, so the app's usable area is the wrong frame: it would scale the
- * highlights and leave them off the text.
+ * Screen sharing mirrors the whole display, system bars included, so the virtual
+ * display must match it. The app's usable area would be the wrong size and would
+ * scale the page.
  */
 internal fun Context.displayBounds(): Rect {
     val manager = getSystemService(WindowManager::class.java)

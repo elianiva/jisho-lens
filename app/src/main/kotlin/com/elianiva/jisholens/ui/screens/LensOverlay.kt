@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.ContainedLoadingIndicator
@@ -87,16 +86,14 @@ import com.elianiva.jisholens.ui.components.ExpandedEntrySheet
 import com.elianiva.jisholens.ui.components.fitOrigin
 import com.elianiva.jisholens.ui.components.fitScale
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
-import kotlin.math.abs
 
 /**
- * The live lens over another app.
+ * The lens over a frozen copy of the page.
  *
- * The page stays where it is: the overlay is transparent and only draws a soft highlight
- * under Japanese lines plus the selected word's box. Tapping a word slides its entry
- * up from the bottom; the page is not replaced by a screenshot at any point.
+ * The page is drawn where it was, with a soft highlight under each Japanese line and the
+ * selected word's box. Tapping a word slides its entry up from the bottom.
  *
- * [screenSize] is the display the accessibility bounds are in. It normally equals the
+ * [screenSize] is the size of the frame the line boxes are in. It normally equals the
  * window, and the fit transform only matters in previews and on a mismatched surface.
  */
 @Composable
@@ -111,8 +108,6 @@ fun LensOverlayContent(
     onCollapse: () -> Unit,
     onClearSelection: () -> Unit,
     onRescan: () -> Unit,
-    onReadImage: () -> Unit,
-    onScroll: (forward: Boolean) -> Unit,
     onCopy: (String) -> Unit,
     onMine: (Entry) -> Unit,
     onClose: () -> Unit,
@@ -120,8 +115,6 @@ fun LensOverlayContent(
     onSaveNote: ((String, String) -> Unit)? = null,
     onSpeak: ((String) -> Unit)? = null,
     onToggleStudy: () -> Unit = {},
-    // The overlay window gets no system insets from Android, so the host measures
-    // them and passes them in.
     insets: WindowInsets = WindowInsets.systemBars,
     // The screen as it was when the lens opened. Without it the lens draws over the live page.
     frozen: ImageBitmap? = null,
@@ -171,7 +164,6 @@ fun LensOverlayContent(
             onTap = { x, y ->
                 if (y < sheetTop && y > topBarBottom) onTap(x, y)
             },
-            onScroll = onScroll,
             sheetTop = sheetTop,
             topBarBottom = topBarBottom,
         )
@@ -194,12 +186,9 @@ fun LensOverlayContent(
         }
         LensTopBar(
             insets = insets,
-            canReadImage = state.canReadImage,
-            busy = state.scanning || state.recognizing,
-            recognizing = state.recognizing,
+            busy = state.scanning,
             study = state.study,
             onToggleStudy = onToggleStudy,
-            onReadImage = onReadImage,
             onRescan = onRescan,
             onClose = onClose,
             modifier = Modifier
@@ -224,8 +213,6 @@ fun LensOverlayContent(
                 when (target) {
                     SheetKind.Message -> MessageCard(
                         message = state.message ?: LensMessage.NoText,
-                        canReadImage = state.canReadImage,
-                        onReadImage = onReadImage,
                         onRescan = onRescan,
                         onClose = onClose,
                     )
@@ -267,7 +254,6 @@ private fun HighlightLayer(
     state: LensUiState,
     screenSize: IntSize,
     onTap: (Float, Float) -> Unit,
-    onScroll: (Boolean) -> Unit,
     sheetTop: Float,
     topBarBottom: Float,
 ) {
@@ -305,8 +291,6 @@ private fun HighlightLayer(
                         if (x in 0f..screenSize.width.toFloat() && y in 0f..screenSize.height.toFloat()) {
                             onTap(x, y)
                         }
-                    } else if (abs(total.y) > abs(total.x)) {
-                        onScroll(total.y < 0f)
                     }
                 }
             },
@@ -400,12 +384,9 @@ private fun HighlightLayer(
 @Composable
 private fun LensTopBar(
     insets: WindowInsets,
-    canReadImage: Boolean,
     busy: Boolean,
-    recognizing: Boolean,
     study: Boolean,
     onToggleStudy: () -> Unit,
-    onReadImage: () -> Unit,
     onRescan: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -429,25 +410,12 @@ private fun LensTopBar(
         FilledTonalIconButton(onClick = onClose, colors = colors) {
             Icon(Icons.Rounded.Close, contentDescription = "Close the lens")
         }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (recognizing) {
-                ContainedLoadingIndicator(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .semantics { contentDescription = "Looking for more text" },
-                )
-            }
-        }
+        Spacer(Modifier.weight(1f))
         FilledTonalIconButton(onClick = onToggleStudy, colors = studyColors) {
             Icon(
                 imageVector = Icons.Rounded.Translate,
                 contentDescription = if (study) "Hide furigana and word difficulty" else "Show furigana and word difficulty",
             )
-        }
-        if (canReadImage) {
-            FilledTonalIconButton(onClick = onReadImage, enabled = !busy, colors = colors) {
-                Icon(Icons.Rounded.DocumentScanner, contentDescription = "Read the image instead")
-            }
         }
         FilledTonalIconButton(onClick = onRescan, enabled = !busy, colors = colors) {
             Icon(Icons.Rounded.Refresh, contentDescription = "Read the screen again")
@@ -495,8 +463,6 @@ private fun NoEntryCard(
 @Composable
 private fun MessageCard(
     message: LensMessage,
-    canReadImage: Boolean,
-    onReadImage: () -> Unit,
     onRescan: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -505,22 +471,14 @@ private fun MessageCard(
     when (message) {
         LensMessage.NoText -> {
             title = "No Japanese text here"
-            body = if (canReadImage) {
-                "This app exposes no text. Read the image instead, or try another app."
-            } else {
-                "This app exposes no text. Try another app, or update to Android 11 to read images."
-            }
+            body = "Scroll to some Japanese, then rescan. Very small or stylized text can be hard to read."
         }
         LensMessage.Protected -> {
             title = "This app hides its screen"
-            body = "A protected window cannot be read. Copy the text and look it up instead."
-        }
-        LensMessage.OcrUnavailable -> {
-            title = "Image reading is not available"
-            body = "Reading an image needs Android 11 and the Japanese text model from Google Play. Text from the app still works."
+            body = "This app blocks screen sharing. Copy the text and look it up instead."
         }
         LensMessage.Failed -> {
-            title = "The screen was not read"
+            title = "The screen was not captured"
             body = "Try again, or copy the text and look it up."
         }
     }
@@ -541,9 +499,6 @@ private fun MessageCard(
                 modifier = Modifier.padding(top = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (message == LensMessage.NoText && canReadImage) {
-                    TextButton(onClick = onReadImage) { Text("Read the image") }
-                }
                 TextButton(onClick = onRescan) { Text("Rescan") }
                 TextButton(onClick = onClose) { Text("Close") }
             }

@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.screen
 
+import android.graphics.Bitmap
 import android.graphics.Rect
 import com.elianiva.jisholens.data.DictionaryRepository
 import com.elianiva.jisholens.data.NotesRepository
@@ -24,24 +25,19 @@ import kotlinx.coroutines.launch
 
 /** Why the lens has nothing to show. Each one has a way forward. */
 enum class LensMessage {
-    /** No Japanese in the accessibility tree and none found in the image. */
+    /** No Japanese found on the page. */
     NoText,
 
-    /** The active window hides its pixels from screenshots. */
+    /** The app hides its window from screen sharing. */
     Protected,
 
-    /** This Android version cannot screenshot from an accessibility service. */
-    OcrUnavailable,
-
-    /** Reading the screen failed. */
+    /** The screen could not be captured or read. */
     Failed,
 }
 
 data class LensUiState(
     val lines: List<LensLine> = emptyList(),
     val scanning: Boolean = true,
-    /** The tree's lines are on screen and recognition is still looking for more. Taps work. */
-    val recognizing: Boolean = false,
     val message: LensMessage? = null,
     val selectedLine: Int = -1,
     val candidates: List<ScanWord> = emptyList(),
@@ -51,8 +47,6 @@ data class LensUiState(
     val knownWords: Set<String> = emptySet(),
     /** Notes keyed by headword, so the selected entry can show and edit its own. */
     val notes: Map<String, String> = emptyMap(),
-    val canReadImage: Boolean = false,
-    val fromImage: Boolean = false,
     /** True when the lens draws furigana and marks the words the reader does not know. */
     val study: Boolean = false,
     /** The dictionary words of each line, filled while study mode is on. */
@@ -74,22 +68,19 @@ data class LensUiState(
 }
 
 /**
- * Holds the live lens: the text currently on screen, the word being looked up, and
- * the ten-minute idle stop. It reads the tree again on every rescan and whenever the
- * app under the lens changes, so the page stays the source of truth instead of a
- * frozen frame.
+ * Holds the lens over one frozen page: the lines recognition found, the word being looked
+ * up, and the ten-minute idle stop. The page itself belongs to the caller, which hands a
+ * new one to [read] on every rescan.
  */
 class LensPresenter(
     private val repository: DictionaryRepository,
     private val settings: SettingsRepository,
     private val notes: NotesRepository,
-    private val reader: LensNodeReader,
+    private val reader: LensPageReader,
     private val onDismiss: () -> Unit,
-    /** A frozen lens shows a screenshot, so the page underneath no longer drives it. */
-    private val frozen: Boolean = false,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val _state = MutableStateFlow(LensUiState(canReadImage = reader.canReadImages))
+    private val _state = MutableStateFlow(LensUiState())
     val state: StateFlow<LensUiState> = _state.asStateFlow()
 
     private var readJob: Job? = null
@@ -107,9 +98,18 @@ class LensPresenter(
         }
     }
 
-    fun start() {
+    /** Clears the page while a new one is captured. */
+    fun capturing() {
         touch()
-        read(forceImage = false)
+        readJob?.cancel()
+        clearSelection()
+        _state.update { it.copy(lines = emptyList(), scanning = true, message = null, lineWords = emptyMap()) }
+    }
+
+    /** The capture failed, so there is no page to read. */
+    fun failed() {
+        readJob?.cancel()
+        _state.update { it.copy(lines = emptyList(), scanning = false, message = LensMessage.Failed) }
     }
 
     fun close() {
@@ -118,17 +118,6 @@ class LensPresenter(
         studyJob?.cancel()
         idleJob?.cancel()
         scope.cancel()
-    }
-
-    fun rescan() {
-        touch()
-        read(forceImage = false)
-    }
-
-    fun readImage() {
-        touch()
-        if (!_state.value.canReadImage) return
-        read(forceImage = true)
     }
 
     /**
@@ -140,32 +129,6 @@ class LensPresenter(
         val on = !_state.value.study
         _state.update { it.copy(study = on, lineWords = if (on) it.lineWords else emptyMap()) }
         if (on) scanStudyLines() else studyJob?.cancel()
-    }
-
-    /** A window change: re-read the tree when no entry is open, so highlights follow the page. */
-    fun refresh() {
-        if (frozen) return
-        val current = _state.value
-        if (current.scanning || current.recognizing || current.expanded || current.selectedLine >= 0) return
-        read(forceImage = false, keepLines = true)
-    }
-
-    /** The app under the lens changed: the old selection belongs to another window. */
-    fun onWindowChanged() {
-        if (frozen) return
-        clearSelection()
-        refresh()
-    }
-
-    fun scroll(forward: Boolean) {
-        if (frozen || _state.value.expanded) return
-        touch()
-        scope.launch {
-            if (reader.scroll(forward)) {
-                delay(SCROLL_SETTLE_MILLIS)
-                read(forceImage = false, keepLines = true)
-            }
-        }
     }
 
     fun onTap(imageX: Float, imageY: Float) {
@@ -247,62 +210,31 @@ class LensPresenter(
         _state.update { it.copy(expanded = false) }
     }
 
-    private fun read(forceImage: Boolean, keepLines: Boolean = false) {
+    /** Reads [page] and shows its lines. */
+    fun read(page: Bitmap) {
+        touch()
         readJob?.cancel()
         selectionToken++
         _state.update {
             it.copy(
                 scanning = true,
-                recognizing = false,
                 message = null,
                 selectedLine = -1,
                 candidates = emptyList(),
                 selectedCandidate = 0,
                 expanded = false,
                 lookingUp = false,
-                lines = if (keepLines) it.lines else emptyList(),
+                lines = emptyList(),
             )
         }
         readJob = scope.launch {
-            when (val reading = reader.read(
-                forceImage,
-                fillGaps = !keepLines,
-                onTreeLines = { early -> _state.update { it.copy(lines = early, scanning = false, recognizing = true, fromImage = false) } },
-            )) {
-                is LensReading.Lines -> _state.update {
-                    // Recognition can add lines above the selected one, so keep the selection
-                    // on the same line instead of the same position in the list.
-                    val moved = it.line?.let { chosen -> reading.lines.indexOfFirst { line -> line.sameAs(chosen) } } ?: -1
-                    it.copy(
-                        lines = reading.lines,
-                        selectedLine = moved,
-                        candidates = if (moved >= 0) it.candidates else emptyList(),
-                        selectedCandidate = if (moved >= 0) it.selectedCandidate else 0,
-                        lookingUp = if (moved >= 0) it.lookingUp else false,
-                        recognizing = false,
-                        scanning = false,
-                        message = null,
-                        fromImage = reading.fromImage,
-                        canReadImage = reader.canReadImages,
-                    )
-                }
-                LensReading.NoText -> _state.update {
-                    it.copy(
-                        lines = emptyList(),
-                        scanning = false,
-                        recognizing = false,
-                        lookingUp = false,
-                        message = LensMessage.NoText,
-                    )
-                }
-                LensReading.Protected -> _state.update {
-                    it.copy(lines = emptyList(), scanning = false, recognizing = false, lookingUp = false, message = LensMessage.Protected)
-                }
-                LensReading.OcrUnavailable -> _state.update {
-                    it.copy(lines = emptyList(), scanning = false, recognizing = false, lookingUp = false, message = LensMessage.OcrUnavailable)
-                }
-                LensReading.Failed -> _state.update {
-                    it.copy(lines = emptyList(), scanning = false, recognizing = false, lookingUp = false, message = LensMessage.Failed)
+            val reading = reader.read(page)
+            _state.update {
+                when (reading) {
+                    is LensReading.Lines -> it.copy(lines = reading.lines, scanning = false, message = null)
+                    LensReading.NoText -> it.copy(scanning = false, message = LensMessage.NoText)
+                    LensReading.Protected -> it.copy(scanning = false, message = LensMessage.Protected)
+                    LensReading.Failed -> it.copy(scanning = false, message = LensMessage.Failed)
                 }
             }
             if (_state.value.study) scanStudyLines()
@@ -340,6 +272,5 @@ class LensPresenter(
 
     private companion object {
         const val IDLE_TIMEOUT_MILLIS = 10 * 60 * 1000L
-        const val SCROLL_SETTLE_MILLIS = 250L
     }
 }

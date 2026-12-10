@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
 
     <application
         android:name=".JishoLensApp"
@@ -59,20 +60,12 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
-        <!-- The screen lens: the tile opens a transparent trigger, and the accessibility
-             service reads the live window and draws the overlay. No MediaProjection. -->
+        <!-- The screen lens: one screen-sharing session per unlock, read only when the
+             lens opens. No accessibility service and no overlay permission. -->
         <service
-            android:name=".screen.LensAccessibilityService"
-            android:exported="true"
-            android:label="@string/screen_lens_service_label"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/accessibility_service_config" />
-        </service>
+            android:name=".screen.ScreenCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
 
         <service
             android:name=".screen.LensTileService"
@@ -86,18 +79,12 @@
         </service>
 
         <activity
-            android:name=".screen.LensSetupActivity"
+            android:name=".screen.LensActivity"
             android:excludeFromRecents="true"
             android:exported="false"
-            android:label="@string/screen_lens_tile"
-            android:theme="@style/Theme.JishoLens" />
-
-        <activity
-            android:name=".screen.LensTriggerActivity"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:noHistory="true"
-            android:theme="@style/Theme.JishoLens.Translucent" />
+            android:launchMode="singleTask"
+            android:taskAffinity=".lens"
+            android:theme="@style/Theme.JishoLens.Lens" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

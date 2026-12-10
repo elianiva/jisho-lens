@@ -20,7 +20,7 @@ The native app does not read the 1.x database. Import a Yomitan `.zip` dictionar
 ## Features
 
 - Scan from the camera or the photo picker.
-- Read the screen you are looking at live: turn on Live reading once, tap the Screen lens tile in any app, and Japanese words highlight in place. Tap a word for its entry. The results sheet slides up and the page stays visible. A vertical swipe scrolls the app through its accessibility scroll action.
+- Read the screen you are looking at: tap the Screen lens tile in any app. The lens freezes the page, finds the Japanese with OCR, and highlights it in place. Tap a word for its entry. Android asks to share your screen the first time after each unlock. On Android 13 and later the Scan screen adds the tile in one tap.
 - Turn on study mode in the lens to draw furigana over every word, tint the words you do not know, leave known words quiet, and show how much of the page you already know.
 - Tap a recognized line, then a dictionary word, to open its entry.
 - Open a `.txt`, `.srt`, or `.vtt` file from the system file picker and read it as lines you can tap. A tap offers the same candidates and entry sheet as the lens.
@@ -41,7 +41,7 @@ The native app does not read the 1.x database. Import a Yomitan `.zip` dictionar
 - Share an image to the app, or select text in another app and use the Look up action.
 - No storage permission. The app uses the system file picker and a foreground service for imports.
 - Scanning, OCR, and lookup run on the device. The network is used only for a dictionary download that you start. The Japanese text model ships in the APK.
-- Live reading reads text and window bounds from the active app on the device. The OCR fallback keeps one bitmap in memory and recycles it. Nothing is written to disk or sent. The lens closes when you close it, when the screen turns off, or after ten idle minutes.
+- The screen lens keeps one frame of the screen in memory while it is open and recycles it when it closes. Nothing is written to disk or sent. The lens closes when you close it, when you switch apps, or after ten idle minutes. Screen sharing ends when the screen turns off, or from Settings or the notification.
 
 ## Components
 
@@ -58,19 +58,17 @@ A component is a part of the app that lives outside the APK. Each one has a kind
 - Segmentation loads the IPADIC model once per process (about 36 MB of heap) and adds about 13 MB to the APK.
 - Vertical manga text and stylized fonts are harder for ML Kit. Crop and zoom the image when recognition is poor.
 - The text recognition model ships in the APK, so the image fallback needs no Play services. The APK carries native code for `arm64-v8a` only, so it does not install on 32-bit ARM or x86 devices.
-- Live reading uses Android's `AccessibilityService`. It only sees text an app exposes in its accessibility tree. Manga, images, and custom-drawn text use an in-memory screenshot and ML Kit on Android 11 and later, and a protected window refuses the screenshot. While the lens is open it takes touches. Swipe to scroll the app, or close the lens to interact with the page.
-- Google Play requires a Permissions Declaration for the `AccessibilityService` API. The app declares `isAccessibilityTool=false` because it is a language-learning aid, not a screen reader for people with disabilities, and shows the disclosure before the system grant. A Play release needs that declaration.
+- The screen lens reads every app with OCR, so very small or stylized text can be misread. Lines under about 36 pixels tall are read again at twice the size. An app that blocks screen sharing, such as a banking app, shows as protected.
+- While screen sharing is on, Android 15 and later show a sharing chip in the status bar.
 - The Anki action uses AnkiDroid's `ACTION_SEND` contract, not its LGPL-3.0 library, so the note is opened in AnkiDroid for you to confirm instead of being written silently. Without AnkiDroid the note goes to the system share sheet.
 - History and bookmarks are not part of this version.
 - The reader opens plain text and SubRip or WebVTT subtitles. EPUB is a follow-up.
 - Text to speech uses the Japanese voice installed on the device. Without an offline Japanese voice the speak controls are hidden.
 - The app ships no dictionary and mirrors none. Every catalogue entry points at its publisher, records its licence and terms, and only offers a one-tap download where those terms allow the app to fetch the file. JPDB and BCCWJ must be downloaded and imported by hand.
 
-### Live reading and Google Play
+### Screen lens
 
-Live reading uses `AccessibilityService`, not MediaProjection. There is no screen-share consent dialog per lookup and no capture notification. The trade-off is a Play policy declaration. The service is not an accessibility tool for people with disabilities, so a Play release must complete the AccessibilityService declaration and the app shows an in-app disclosure before sending the user to Accessibility settings.
-
-The disclosure is in `app/src/main/kotlin/com/elianiva/jisholens/ui/screens/LensSetupScreen.kt`. The service configuration is `app/src/main/res/xml/accessibility_service_config.xml`. The service reads the active window only while the lens is open, skips password fields, and keeps all text on the device.
+The lens uses MediaProjection, not an accessibility service, so it needs no special grant, no Play policy declaration, and no Allow restricted settings step on a sideloaded APK. `ScreenCaptureService` holds one session per unlock as a `mediaProjection` foreground service. Its virtual display mirrors the screen only while a lens is opening, then detaches its surface, so nothing is composed between lenses. `LensActivity` waits until the shade has left, takes one frame, and draws the lens over it.
 
 ## Tech stack
 
@@ -80,7 +78,7 @@ The disclosure is in `app/src/main/kotlin/com/elianiva/jisholens/ui/screens/Lens
 - DataStore for settings and per-word notes
 - `androidx.sqlite` bundled SQLite behind the `:dictionary` interface
 - FTS4 with `unicode61` for search
-- AccessibilityService with a `TYPE_ACCESSIBILITY_OVERLAY` Compose window, and ML Kit Japanese text recognition for images, with the bundled model
+- MediaProjection for the screen lens, and ML Kit Japanese text recognition with the bundled model
 - Android `TextToSpeech`, using the installed offline Japanese voice
 - Kuromoji 0.9.0 with the IPADIC model for segmentation (Apache-2.0)
 - Gradle 9.9.1 and AGP 9.5.1

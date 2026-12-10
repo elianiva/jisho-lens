@@ -7,17 +7,19 @@ import android.graphics.Bitmap
  * comes back as one flat, usually black, color. OCR would report no text, which is true
  * but misleading, so the lens says the screen is protected instead.
  *
- * Accessibility screenshots already fail with a secure-window error in most of these
- * cases; this catches the ones that return a blank bitmap instead.
+ * Screen sharing paints a secure window black but keeps the status bar and navigation bar,
+ * so only the band between them is sampled.
  */
 internal fun Bitmap.isProtected(): Boolean {
     if (width <= 0 || height <= 0) return true
     val stepX = (width / SAMPLE_COLUMNS).coerceAtLeast(1)
-    val stepY = (height / SAMPLE_COLUMNS).coerceAtLeast(1)
+    val top = (height * BAR_SHARE).toInt()
+    val bottom = height - top
+    val stepY = ((bottom - top) / SAMPLE_COLUMNS).coerceAtLeast(1)
     var first = 0
     var sampled = 0
-    var y = 0
-    while (y < height) {
+    var y = top
+    while (y < bottom) {
         var x = 0
         while (x < width) {
             val pixel = getPixel(x, y)
@@ -35,3 +37,6 @@ internal fun Bitmap.isProtected(): Boolean {
 
 private const val SAMPLE_COLUMNS = 16
 private const val DARK_THRESHOLD = 16
+
+/** The share of the height at the top and at the bottom that system bars can cover. */
+private const val BAR_SHARE = 0.1f

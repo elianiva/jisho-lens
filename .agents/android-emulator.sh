@@ -86,10 +86,11 @@ start_emulator() {
   create_avd
   adb start-server >/dev/null 2>&1 || true
   echo "==> starting $SERVICE_NAME (software emulation, no KVM)"
-  local env_prefix=""
+  # Emulator 37.3 and later refuse -accel off unless this is set.
+  local env_prefix="ANDROID_I_WANT_MY_TCG=yes "
   if [ "${WINDOW:-0}" = "1" ]; then
     amp orb desktop ensure >/dev/null 2>&1 || true
-    env_prefix="DISPLAY=${DISPLAY:-:0} QT_QPA_PLATFORM=xcb XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-$HOME/.cache/amp/desktop/runtime} WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-wayland-0} "
+    env_prefix+="DISPLAY=${DISPLAY:-:0} QT_QPA_PLATFORM=xcb XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-$HOME/.cache/amp/desktop/runtime} WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-wayland-0} "
   fi
   amp orb service start "$SERVICE_NAME" \
     --command "${env_prefix}exec '$ANDROID_HOME/emulator/emulator' $(emulator_args)" >/dev/null

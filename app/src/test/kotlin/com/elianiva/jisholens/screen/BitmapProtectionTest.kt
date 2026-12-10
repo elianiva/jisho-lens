@@ -23,6 +23,16 @@ class BitmapProtectionTest {
     }
 
     @Test
+    fun `a black app under a drawn status bar is still protected`() {
+        val shared = Bitmap.createBitmap(64, 128, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(shared)
+        canvas.drawColor(Color.BLACK)
+        // Screen sharing keeps the clock and icons of the status bar over a secure window.
+        canvas.drawRect(4f, 0f, 30f, 6f, Paint().apply { color = Color.WHITE })
+        assertTrue(shared.isProtected())
+    }
+
+    @Test
     fun `a page with edges is not protected`() {
         val page = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(page)

@@ -45,7 +45,6 @@ import com.elianiva.jisholens.ui.screens.KanjiUiState
 import com.elianiva.jisholens.ui.screens.LensOverlayContent
 import com.elianiva.jisholens.ui.screens.ReaderContent
 import com.elianiva.jisholens.ui.screens.ReaderUiState
-import com.elianiva.jisholens.ui.screens.LensSetupScreen
 import com.elianiva.jisholens.ui.screens.ScanContent
 import com.elianiva.jisholens.ui.screens.ScanHomeContent
 import com.elianiva.jisholens.ui.screens.ScanUiState
@@ -338,8 +337,6 @@ private fun Lens(state: LensUiState, dark: Boolean = false, showPage: Boolean = 
             onCollapse = {},
             onClearSelection = {},
             onRescan = {},
-            onReadImage = {},
-            onScroll = {},
             onCopy = {},
             onMine = {},
             onToggleStudy = {},
@@ -376,7 +373,6 @@ private fun lensState(
     scanning: Boolean = false,
     expanded: Boolean = false,
     knownWords: Set<String> = emptySet(),
-    canReadImage: Boolean = true,
     study: Boolean = false,
     lineWords: Map<Int, List<ScanWord>> = emptyMap(),
 ): LensUiState = LensUiState(
@@ -387,7 +383,6 @@ private fun lensState(
     candidates = candidates,
     expanded = expanded,
     knownWords = knownWords,
-    canReadImage = canReadImage,
     study = study,
     lineWords = lineWords,
 )
@@ -497,18 +492,6 @@ fun LensKnownWords() = Lens(
         knownWords = setOf("食べる"),
     ),
 )
-
-@Preview(name = "Live reading setup", widthDp = W, heightDp = H)
-@Composable
-fun LensSetup() = Frame(false) {
-    LensSetupScreen(enabled = false, onOpenSettings = {}, onDone = {})
-}
-
-@Preview(name = "Live reading setup on", widthDp = W, heightDp = H)
-@Composable
-fun LensSetupOn() = Frame(false) {
-    LensSetupScreen(enabled = true, onOpenSettings = {}, onDone = {})
-}
 
 @Composable
 private fun Kanji(state: KanjiUiState) = Frame(false) {

@@ -6,6 +6,11 @@
     <string name="import_notification_cancel">Cancel</string>
     <string name="lookup_label">Look up in Jisho Lens</string>
     <string name="screen_lens_tile">Screen lens</string>
-    <string name="screen_lens_service_label">Live reading</string>
-    <string name="accessibility_service_description">Reads Japanese text from the app on your screen so you can look up words without leaving the page. Text is read on this device and is never stored, sent, or shared.</string>
+    <string name="screen_lens_tile_sharing">Sharing</string>
+    <string name="capture_channel_name">Screen lens</string>
+    <string name="capture_channel_description">Shown while the screen lens can read your screen</string>
+    <string name="capture_notification_title">Screen lens is ready</string>
+    <string name="capture_notification_text">Tap to read the screen. Sharing ends when you lock the phone.</string>
+    <string name="capture_notification_scan">Read screen</string>
+    <string name="capture_notification_stop">Stop</string>
 </resources>
