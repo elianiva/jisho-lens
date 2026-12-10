@@ -59,7 +59,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -271,15 +277,7 @@ fun KnownMark(
         label = "known-ink",
     )
     val dots = listOf(palette.lime, palette.sun, palette.sky, palette.berry, palette.mint, palette.lilac)
-    Box(
-        modifier
-            .size(44.dp)
-            .semantics {
-                this.contentDescription = contentDescription
-                stateDescription = if (known) "Known" else "Not known"
-            },
-        contentAlignment = Alignment.Center,
-    ) {
+    Box(modifier.size(44.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(44.dp)) {
             val progress = burst.value
             if (progress >= 1f) return@Canvas
@@ -307,11 +305,18 @@ fun KnownMark(
                 .clip(CircleShape)
                 .background(fill)
                 .then(if (known) Modifier else Modifier.border(1.5.dp, faint, CircleShape))
-                .clickable(role = Role.Checkbox) {
+                .toggleable(value = known, role = Role.Checkbox) {
                     marking = !known
                     haptic.performHapticFeedback(if (marking) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
                     presses++
                     onToggle()
+                }
+                .clearAndSetSemantics {
+                    this.contentDescription = contentDescription
+                    stateDescription = if (known) "Known" else "Not known"
+                    toggleableState = ToggleableState(known)
+                    role = Role.Checkbox
+                    onClick { onToggle(); true }
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -351,7 +356,12 @@ fun AnkiButton(
                 onMine()
                 sent = true
             }
-            .semantics { this.contentDescription = contentDescription }
+            .clearAndSetSemantics {
+                this.contentDescription = contentDescription
+                if (sent) stateDescription = "In Anki"
+                role = Role.Button
+                onClick { haptic.performHapticFeedback(HapticFeedbackType.Confirm); onMine(); sent = true; true }
+            }
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {

@@ -52,6 +52,16 @@ class OcrEngine {
             .addOnFailureListener { continuation.resumeWithException(it) }
     }
 
+    /** Loads the recognition model with a blank image, so the first real page does not pay for it. */
+    suspend fun warmUp() {
+        val blank = Bitmap.createBitmap(64, 32, Bitmap.Config.ARGB_8888)
+        try {
+            runCatching { recognize(blank) }
+        } finally {
+            blank.recycle()
+        }
+    }
+
     fun close() {
         client.close()
     }

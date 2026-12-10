@@ -336,6 +336,19 @@ fun AppIcon() {
     }
 }
 
+@Preview(name = "App icon themed", widthDp = 216, heightDp = 216)
+@Composable
+fun AppIconThemed() {
+    Box(Modifier.fillMaxSize().background(Color(0xFF2E3A59))) {
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(com.elianiva.jisholens.R.drawable.ic_launcher_monochrome),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color(0xFFD6E0FF)),
+        )
+    }
+}
+
 @Composable
 private fun Lens(state: LensUiState, dark: Boolean = false, showPage: Boolean = true) = Frame(dark) {
     val (bitmap, _) = Samples.screenPage

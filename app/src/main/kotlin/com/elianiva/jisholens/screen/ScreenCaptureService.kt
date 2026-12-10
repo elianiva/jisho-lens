@@ -30,6 +30,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import com.elianiva.jisholens.JishoLensApp
 import com.elianiva.jisholens.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -134,6 +135,7 @@ class ScreenCaptureService : Service() {
         instance = this
         _active.value = true
         requestTileUpdate(this)
+        (application as JishoLensApp).container.warmUpLens()
     }
 
     private fun newReader(width: Int, height: Int): ImageReader =

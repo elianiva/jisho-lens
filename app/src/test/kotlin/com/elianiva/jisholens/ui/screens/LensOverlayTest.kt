@@ -2,7 +2,10 @@ package com.elianiva.jisholens.ui.screens
 
 import android.graphics.Rect
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
@@ -69,5 +72,35 @@ class LensOverlayTest {
         val (x, y) = tapped!!
         assertEquals(500f, x, 2f)
         assertEquals(1000f, y, 2f)
+    }
+
+    @Test
+    fun `TalkBack can activate a line, which looks up the word at its middle`() {
+        var tapped: Pair<Float, Float>? = null
+        compose.setContent {
+            JishoLensTheme(dynamicColor = false) {
+                LensOverlayContent(
+                    state = LensUiState(
+                        lines = listOf(LensLine("日本語を読む", Rect(100, 600, 900, 900))),
+                        scanning = false,
+                    ),
+                    screenSize = IntSize(1000, 2000),
+                    loadMedia = { _, _ -> null },
+                    onTap = { x, y -> tapped = x to y },
+                    onSelectCandidate = {},
+                    onToggleKnown = {},
+                    onExpand = {},
+                    onCollapse = {},
+                    onClearSelection = {},
+                    onRescan = {},
+                    onCopy = {},
+                    onMine = {},
+                    onClose = {},
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("日本語を読む").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(500f to 750f, tapped)
     }
 }

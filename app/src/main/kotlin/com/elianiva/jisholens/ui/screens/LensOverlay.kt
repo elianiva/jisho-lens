@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -75,6 +76,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
@@ -86,6 +88,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.elianiva.jisholens.dictionary.Furigana
@@ -339,6 +342,31 @@ private fun HighlightLayer(
         pop.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 600f))
     }
 
+    // The page is one canvas, so each line also gets an invisible node that TalkBack can
+    // read and activate. Activating a line looks up the word at its middle.
+    Box(Modifier.fillMaxSize()) {
+        if (canvas.width > 0 && screenSize.width > 0 && screenSize.height > 0) {
+            val base = fitScale(canvas, screenSize.width, screenSize.height)
+            val origin = fitOrigin(canvas, screenSize.width, screenSize.height, base)
+            state.lines.forEach { line ->
+                if (line.rect.width() <= 0) return@forEach
+                with(density) {
+                    Box(
+                        Modifier
+                            .offset { IntOffset((origin.x + line.rect.left * base).toInt(), (origin.y + line.rect.top * base).toInt()) }
+                            .size((line.rect.width() * base).toDp(), (line.rect.height() * base).toDp())
+                            .semantics {
+                                contentDescription = line.text
+                                onClick(label = "Look up a word") {
+                                    onTap(line.rect.exactCenterX(), line.rect.exactCenterY())
+                                    true
+                                }
+                            },
+                    )
+                }
+            }
+        }
+    }
     Canvas(
         modifier = Modifier
             .fillMaxSize()

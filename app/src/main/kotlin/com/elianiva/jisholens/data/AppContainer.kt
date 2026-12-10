@@ -6,6 +6,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -25,6 +27,20 @@ class AppContainer(context: Context) {
         // Every part the app needs but does not ship downloads now, in the background,
         // while the reader is still on the first screen.
         components.start()
+    }
+
+    private val warmed = AtomicBoolean(false)
+
+    /**
+     * Loads the OCR model and opens the dictionary and the tokenizer once per process, when
+     * screen sharing starts, so the first lens of a session reads as fast as the rest.
+     */
+    fun warmUpLens() {
+        if (!warmed.compareAndSet(false, true)) return
+        scope.launch {
+            launch { ocr.warmUp() }
+            runCatching { repository.scanAt("日本語を読む", 0) }
+        }
     }
 
     suspend fun refreshDictionaries() {

@@ -8,6 +8,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -31,6 +33,7 @@ import com.elianiva.jisholens.ui.screens.LensOverlayContent
 import com.elianiva.jisholens.ui.theme.JishoLensTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -45,6 +48,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class LensActivity : ComponentActivity() {
     private val container by lazy { (application as JishoLensApp).container }
     private val focused = CompletableDeferred<Unit>()
+    private val started = SystemClock.uptimeMillis()
     private var page by mutableStateOf<Bitmap?>(null)
     private var presenter: LensPresenter? = null
     private var speaker: TextSpeaker? = null
@@ -135,15 +139,18 @@ class LensActivity : ComponentActivity() {
     }
 
     private suspend fun open() {
-        container.refreshDictionaries()
+        // The app keeps the list current while it runs, so only a cold process asks the database.
+        if (container.dictionaries.value.isEmpty()) container.refreshDictionaries()
         if (container.dictionaries.value.none { it.enabled }) {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             finish()
             return
         }
-        if (ScreenCaptureService.instance == null) {
+        val session = ScreenCaptureService.instance
+        if (session == null) {
             consent.launch(ScreenCaptureService.consentIntent(this))
         } else {
+            container.warmUpLens()
             capture(afterConsent = false)
         }
     }
@@ -179,7 +186,14 @@ class LensActivity : ComponentActivity() {
         val old = page
         page = frame
         old?.recycle()
-        presenter?.read(frame)
+        val lens = presenter ?: return
+        val shown = SystemClock.uptimeMillis()
+        Log.i(TAG, "frame ${shown - started} ms after open")
+        lens.read(frame)
+        lifecycleScope.launch {
+            lens.state.first { !it.scanning }
+            Log.i(TAG, "words ${SystemClock.uptimeMillis() - started} ms after open, OCR ${SystemClock.uptimeMillis() - shown} ms")
+        }
     }
 
     private fun showFailure() {
@@ -227,6 +241,7 @@ class LensActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val TAG = "JishoLens"
         private const val EXTRA_FROM_SHADE = "fromShade"
         private const val SERVICE_TIMEOUT_MILLIS = 3_000L
         private const val FOCUS_TIMEOUT_MILLIS = 1_500L
