@@ -10,28 +10,28 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.systemBarsPadding
+import com.elianiva.jisholens.ui.theme.JapaneseLocale
 import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import com.elianiva.jisholens.ui.components.MonoLabel
+import com.elianiva.jisholens.ui.components.TabGlyph
+import com.elianiva.jisholens.ui.components.TabIcon
 import com.elianiva.jisholens.ui.components.pressScale
 import com.elianiva.jisholens.ui.theme.palette
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -40,30 +40,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.WideNavigationRail
-import androidx.compose.material3.WideNavigationRailItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -90,17 +77,12 @@ import com.elianiva.jisholens.ui.screens.SearchScreen
 import com.elianiva.jisholens.ui.screens.SettingsScreen
 import com.elianiva.jisholens.ui.theme.JishoLensTheme
 
-/** The four tabs, numbered 01 to 04 in the bar. The app opens on Scan, the home screen. */
-enum class TopLevel(
-    val label: String,
-    val icon: ImageVector,
-    val selectedIcon: ImageVector,
-    val route: Any,
-) {
-    Lookup("Look up", Icons.Outlined.Search, Icons.Rounded.Search, SearchRoute()),
-    Scan("Scan", Icons.Outlined.CameraAlt, Icons.Rounded.CameraAlt, ScanHomeRoute),
-    Read("Read", Icons.AutoMirrored.Outlined.MenuBook, Icons.AutoMirrored.Rounded.MenuBook, ReaderRoute),
-    Settings("Settings", Icons.Outlined.Settings, Icons.Rounded.Settings, SettingsRoute),
+/** The four tabs, each with its drawn icon. The app opens on Scan, the home screen. */
+enum class TopLevel(val label: String, val glyph: TabGlyph, val route: Any) {
+    Lookup("Look up", TabGlyph.Lookup, SearchRoute()),
+    Scan("Scan", TabGlyph.Scan, ScanHomeRoute),
+    Read("Read", TabGlyph.Read, ReaderRoute),
+    Settings("Settings", TabGlyph.Settings, SettingsRoute),
 }
 
 private fun NavDestination?.topLevel(): TopLevel? = when {
@@ -181,29 +163,14 @@ fun AppRoot(
         Scaffold(
             bottomBar = {
                 if (barVisible && !wide) {
-                    NumberedNavigationBar(current = current, onOpen = navController::openTopLevel)
+                    AppNavigationBar(current = current, onOpen = navController::openTopLevel)
                 }
             },
             contentWindowInsets = WindowInsets(0),
         ) { padding ->
             Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                 if (barVisible && wide) {
-                    WideNavigationRail {
-                        TopLevel.entries.forEach { item ->
-                            WideNavigationRailItem(
-                                selected = current == item,
-                                onClick = { navController.openTopLevel(item) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (current == item) item.selectedIcon else item.icon,
-                                        contentDescription = null,
-                                    )
-                                },
-                                label = { Text(item.label) },
-                                railExpanded = false,
-                            )
-                        }
-                    }
+                    AppNavigationRail(current = current, onOpen = navController::openTopLevel)
                 }
                 Box(Modifier.weight(1f)) {
                     NavHost(
@@ -316,65 +283,81 @@ private fun NavHostController.openTopLevel(item: TopLevel) {
     }
 }
 
-/**
- * The bottom bar: each tab is a mono number over its name, and a berry underline springs
- * across to the selected one.
- */
+/** The bottom bar: the tabs in a row over a hairline. */
 @Composable
-private fun NumberedNavigationBar(current: TopLevel?, onOpen: (TopLevel) -> Unit) {
-    val haptic = LocalHapticFeedback.current
+internal fun AppNavigationBar(current: TopLevel?, onOpen: (TopLevel) -> Unit) {
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
         HorizontalDivider(color = MaterialTheme.palette.faint)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .height(68.dp)
+                .height(80.dp)
                 .selectableGroup(),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TopLevel.entries.forEachIndexed { index, item ->
-                val selected = current == item
-                val source = remember { MutableInteractionSource() }
-                val underline by animateFloatAsState(
-                    targetValue = if (selected) 1f else 0f,
-                    animationSpec = spring(dampingRatio = 0.55f, stiffness = 420f),
-                    label = "tab-underline",
-                )
-                val ink by animateColorAsState(
-                    if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    label = "tab-ink",
-                )
-                Column(
-                    modifier = Modifier
-                        .pressScale(source)
-                        .clip(RoundedCornerShape(14.dp))
-                        .selectable(
-                            selected = selected,
-                            interactionSource = source,
-                            indication = null,
-                            role = Role.Tab,
-                        ) {
-                            if (!selected) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                            onOpen(item)
-                        }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                        .width(IntrinsicSize.Max),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    MonoLabel("%02d".format(index + 1), color = ink.copy(alpha = 0.7f), modifier = Modifier.clearAndSetSemantics { })
-                    Text(item.label, style = MaterialTheme.typography.labelLargeEmphasized, color = ink, maxLines = 1)
-                    Box(
-                        Modifier
-                            .fillMaxWidth(underline.coerceAtLeast(0f))
-                            .height(2.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.palette.berry.strong),
-                    )
-                }
-            }
+            TopLevel.entries.forEach { item -> NavigationTab(item, current == item, onOpen) }
         }
+    }
+}
+
+/**
+ * The wide-screen rail: the same tabs stacked down the left edge, beside a hairline,
+ * with 辞書 from the logo on top.
+ */
+@Composable
+internal fun AppNavigationRail(current: TopLevel?, onOpen: (TopLevel) -> Unit) {
+    Row(Modifier.fillMaxHeight().background(MaterialTheme.colorScheme.surface)) {
+        Column(
+            modifier = Modifier
+                .fillMaxHeight()
+                .systemBarsPadding()
+                .width(104.dp)
+                .padding(top = 28.dp)
+                .selectableGroup(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            Text(
+                "辞書",
+                style = MaterialTheme.typography.titleMediumEmphasized.copy(localeList = JapaneseLocale),
+                color = MaterialTheme.palette.berry.strong,
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+            TopLevel.entries.forEach { item -> NavigationTab(item, current == item, onOpen) }
+        }
+        VerticalDivider(color = MaterialTheme.palette.faint)
+    }
+}
+
+/** One tab: its icon over its name. The selected icon fills mint and smiles, and its name turns to ink. */
+@Composable
+private fun NavigationTab(item: TopLevel, selected: Boolean, onOpen: (TopLevel) -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    val source = remember { MutableInteractionSource() }
+    val ink by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        label = "tab-ink",
+    )
+    Column(
+        modifier = Modifier
+            .pressScale(source)
+            .clip(RoundedCornerShape(14.dp))
+            .selectable(
+                selected = selected,
+                interactionSource = source,
+                indication = null,
+                role = Role.Tab,
+            ) {
+                if (!selected) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                onOpen(item)
+            }
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        TabIcon(item.glyph, selected)
+        Text(item.label, style = MaterialTheme.typography.labelLargeEmphasized, color = ink, maxLines = 1)
     }
 }

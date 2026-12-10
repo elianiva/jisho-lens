@@ -15,7 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - give the app its own look: warm paper and white cards, six hues that each mark one thing, the Allo typeface, ink pills for main actions, mono labels for counts and meta, and a line-drawn cat that peeks over the entry and fills empty, loading, and error states
 - rebuild the lens: the page flashes once as it freezes, a beam sweeps it while it is read, lines fade in from the top, and the selection springs from word to word. Study mode underlines unknown words with dots
 - rebuild the entry sheet: the deinflection and candidate position in a mono line, a bold headword, pitch dots in the pattern's color, JLPT and pattern chips, the frequency rank, Add to Anki that turns into In Anki, and a 済 mark that pops when you mark a word known. Drag the card down to close it or up to open the full entry
-- open on a bento home screen with the screen lens state, known words, today's lookups, the camera and photo picker, and recent words, and number the tabs 01 to 04
+- open on a bento home screen with the screen lens state, known words, today's lookups, the camera and photo picker, and recent words
 - keep the last 500 lookups on the device for the home screen
 - load the OCR model and the tokenizer when screen sharing starts, so the first lens of a session is as fast as the rest
 - a new app icon: the lens cat, with a themed monochrome layer
@@ -25,6 +25,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - grow the entry card into the full entry and shrink it back, in the lens and the reader. The back gesture shrinks the full entry toward the edge it starts from, and slides the entry card down before it closes
 - long press the entry card to copy the word
 - set Japanese headwords in Zen Maru Gothic. The font downloads once on first start, and headwords use the system font until it arrives
+- restyle the Kanji screen: the character on a white card, readings as pills, and the numbers as small tiles with JLPT in lime
+- restyle the Read screen: a large title with the file name and line count, bigger text, and the selected line in lilac
+- replace the wide-screen rail with the tabs from the bottom bar
+- give the tabs drawn kawaii icons: a cat-faced magnifier, a camera with ears, a cat reading a book, and a gear with a face. The selected one fills mint and smiles
 
 ### Fixed
 

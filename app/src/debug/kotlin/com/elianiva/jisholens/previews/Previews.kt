@@ -4,6 +4,9 @@ import android.graphics.Rect
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +56,11 @@ import com.elianiva.jisholens.ui.screens.SearchContent
 import com.elianiva.jisholens.ui.screens.SearchUiState
 import com.elianiva.jisholens.ui.screens.SettingsContent
 import com.elianiva.jisholens.ui.theme.JishoLensTheme
+import com.elianiva.jisholens.ui.navigation.AppNavigationRail
+import com.elianiva.jisholens.ui.navigation.TopLevel
+import com.elianiva.jisholens.ui.navigation.AppNavigationBar
+import com.elianiva.jisholens.ui.components.TabGlyph
+import com.elianiva.jisholens.ui.components.TabIcon
 import kotlin.math.roundToInt
 
 private const val W = 411
@@ -622,6 +630,60 @@ fun ReaderUnsupported() = Reader(
     ReaderUiState(error = "Choose a .txt, .srt, or .vtt file."),
 )
 
+@Preview(name = "Wide rail", widthDp = 960, heightDp = 600)
+@Composable
+fun WideRail() = Frame(false) {
+    Row {
+        AppNavigationRail(current = TopLevel.Read, onOpen = {})
+        ReaderContent(
+            state = ReaderUiState(fileName = "chapter-01.txt", lines = Samples.readerLines, selectedLine = 1),
+            knownWords = emptySet(),
+            notes = emptyMap(),
+            loadMedia = noMedia,
+            onOpenFile = {},
+            onTap = { _, _ -> },
+            onSelectCandidate = {},
+            onToggleKnown = {},
+            onExpand = {},
+            onCollapse = {},
+            onClearSelection = {},
+            onCopy = {},
+            onMine = {},
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun TabIcons(dark: Boolean) = Frame(dark) {
+    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        listOf(false, true).forEach { selected ->
+            Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                TabGlyph.entries.forEach { glyph -> TabIcon(glyph, selected, size = 64.dp) }
+            }
+        }
+    }
+}
+
+@Preview(name = "Tab icons", widthDp = W, heightDp = 220)
+@Composable
+fun TabIconsLight() = TabIcons(false)
+
+@Preview(name = "Tab icons dark", widthDp = W, heightDp = 220)
+@Composable
+fun TabIconsDark() = TabIcons(true)
+
+@Preview(name = "Tab bar", widthDp = W, heightDp = 120)
+@Composable
+fun TabBarLight() = Frame(false) {
+    Box(contentAlignment = Alignment.BottomCenter) { AppNavigationBar(current = TopLevel.Scan, onOpen = {}) }
+}
+
+@Preview(name = "Tab bar dark", widthDp = W, heightDp = 120)
+@Composable
+fun TabBarDark() = Frame(true) {
+    Box(contentAlignment = Alignment.BottomCenter) { AppNavigationBar(current = TopLevel.Read, onOpen = {}) }
+}
 
 @Preview(name = "Component downloading", widthDp = W, heightDp = 240)
 @Composable

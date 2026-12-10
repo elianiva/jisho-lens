@@ -29,14 +29,25 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import com.elianiva.jisholens.ui.components.MonoLabel
+import com.elianiva.jisholens.ui.components.PillButton
+import com.elianiva.jisholens.ui.components.SoftCircleButton
+import com.elianiva.jisholens.ui.theme.palette
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -196,19 +207,23 @@ private fun ReaderPage(
     onSaveNote: ((String, String) -> Unit)?,
     onSpeak: ((String) -> Unit)?,
 ) {
+    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
+        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = state.fileName ?: "Read",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+            LargeFlexibleTopAppBar(
+                scrollBehavior = scroll,
+                title = { Text("Read") },
+                subtitle = state.fileName?.let { name ->
+                    { MonoLabel("$name // ${state.lines.size} lines") }
                 },
                 actions = {
-                    IconButton(onClick = onOpenFile) {
-                        Icon(Icons.Rounded.FileOpen, contentDescription = "Open a text or subtitle file")
+                    SoftCircleButton(
+                        onClick = onOpenFile,
+                        contentDescription = "Open a text or subtitle file",
+                        modifier = Modifier.padding(end = 12.dp),
+                    ) {
+                        Icon(Icons.Rounded.FileOpen, contentDescription = null, modifier = Modifier.size(22.dp))
                     }
                 },
             )
@@ -291,39 +306,39 @@ private fun ReaderLine(
     onTap: (Int) -> Unit,
 ) {
     var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
-    Surface(
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = MaterialTheme.shapes.large,
-    ) {
-        Text(
-            text = text,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
-                .pointerInput(text) {
-                    detectTapGestures { position ->
-                        layout?.let { onTap(it.getOffsetForPosition(position)) }
-                    }
-                },
-            style = MaterialTheme.typography.bodyLarge.copy(localeList = JapaneseLocale, lineHeight = 28.sp),
-            onTextLayout = { layout = it },
-        )
-    }
+    // The reader's own lilac marks the line in use, the way the lens marks its word.
+    val wash by animateColorAsState(
+        if (selected) MaterialTheme.palette.lilac.wash else Color.Transparent,
+        label = "reader-line",
+    )
+    Text(
+        text = text,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(wash)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .pointerInput(text) {
+                detectTapGestures { position ->
+                    layout?.let { onTap(it.getOffsetForPosition(position)) }
+                }
+            },
+        style = MaterialTheme.typography.bodyLarge.copy(localeList = JapaneseLocale, fontSize = 20.sp, lineHeight = 34.sp),
+        onTextLayout = { layout = it },
+    )
 }
 
 @Composable
 private fun RowNoEntry(line: String, onClear: () -> Unit) {
-    Column(Modifier.padding(20.dp)) {
+    Column(Modifier.padding(horizontal = 22.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("No entry for this line", style = MaterialTheme.typography.titleMediumEmphasized)
         Text(
             text = line,
-            modifier = Modifier.padding(top = 4.dp),
             style = MaterialTheme.typography.bodyMedium.copy(localeList = JapaneseLocale),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        androidx.compose.material3.TextButton(onClick = onClear) { Text("Clear") }
+        PillButton("Clear", onClick = onClear, modifier = Modifier.padding(top = 8.dp))
     }
 }
