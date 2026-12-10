@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.sp
 import com.elianiva.jisholens.domain.PitchShape
 import com.elianiva.jisholens.ui.theme.Hue
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
+import com.elianiva.jisholens.ui.theme.headword
 import com.elianiva.jisholens.ui.theme.JishoPalette
 import com.elianiva.jisholens.ui.theme.palette
 import kotlinx.coroutines.coroutineScope
@@ -472,6 +473,6 @@ fun WordPill(word: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
             .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 50)
             .clickable(interactionSource = source, indication = null, onClickLabel = "Look up $word", onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 10.dp),
-        style = MaterialTheme.typography.titleMediumEmphasized.copy(localeList = JapaneseLocale),
+        style = MaterialTheme.typography.titleMediumEmphasized.headword,
     )
 }

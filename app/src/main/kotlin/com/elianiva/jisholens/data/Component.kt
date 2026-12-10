@@ -7,6 +7,9 @@ enum class ComponentKind(val label: String) {
 
     /** Models that turn a picture or a sentence into words. */
     ENGINE("Engine"),
+
+    /** Typefaces too large to ship in the APK. */
+    FONT("Font"),
 }
 
 /**

@@ -31,7 +31,12 @@ class LookupActivity : ComponentActivity() {
         setContent {
             val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
             val dark = settings?.theme?.isDark(androidx.compose.foundation.isSystemInDarkTheme()) ?: false
-            JishoLensTheme(darkTheme = dark, dynamicColor = settings?.dynamicColor ?: false) {
+            val headwordTypeface by container.headwordFont.typeface.collectAsStateWithLifecycle()
+            JishoLensTheme(
+                darkTheme = dark,
+                dynamicColor = settings?.dynamicColor ?: false,
+                headwordTypeface = headwordTypeface,
+            ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.surface,

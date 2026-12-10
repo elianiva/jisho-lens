@@ -1,6 +1,9 @@
 package com.elianiva.jisholens.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -40,6 +43,14 @@ val PlainFamily = allo(roundness = 40f, opticalSize = 14f)
  * language's glyph variants for the same kanji.
  */
 val JapaneseLocale = LocaleList("ja")
+
+/** Zen Maru Gothic once it has downloaded, or null while headwords use the system font. */
+val LocalHeadwordFamily = staticCompositionLocalOf<FontFamily?> { null }
+
+/** This style set in the rounded headword face, with Japanese glyph variants. */
+val TextStyle.headword: TextStyle
+    @Composable @ReadOnlyComposable
+    get() = copy(fontFamily = LocalHeadwordFamily.current ?: fontFamily, localeList = JapaneseLocale)
 
 private val Base = Typography()
 

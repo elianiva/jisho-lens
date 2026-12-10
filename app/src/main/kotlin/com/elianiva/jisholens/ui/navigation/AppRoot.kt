@@ -123,6 +123,7 @@ fun AppRoot(
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
     val dictionaries by container.dictionaries.collectAsStateWithLifecycle()
     val components by container.components.statuses.collectAsStateWithLifecycle()
+    val headwordTypeface by container.headwordFont.typeface.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
         container.refreshDictionaries()
@@ -139,6 +140,7 @@ fun AppRoot(
     JishoLensTheme(
         darkTheme = loaded.theme.isDark(isSystemInDarkTheme()),
         dynamicColor = loaded.dynamicColor,
+        headwordTypeface = headwordTypeface,
     ) {
         val navController = rememberNavController()
         val backStackEntry by navController.currentBackStackEntryAsState()

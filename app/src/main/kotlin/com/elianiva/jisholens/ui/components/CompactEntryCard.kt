@@ -55,6 +55,7 @@ import com.elianiva.jisholens.domain.morae
 import com.elianiva.jisholens.domain.shape
 import com.elianiva.jisholens.ui.theme.Hue
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
+import com.elianiva.jisholens.ui.theme.headword
 import com.elianiva.jisholens.ui.theme.palette
 
 /**
@@ -127,7 +128,7 @@ fun CompactEntryCard(
             if (onKanji != null && hasRuby) {
                 RubyText(
                     segments = entry.ruby,
-                    baseStyle = MaterialTheme.typography.displayMediumEmphasized,
+                    baseStyle = MaterialTheme.typography.displayMediumEmphasized.headword,
                     readingStyle = MaterialTheme.typography.labelMedium,
                     readingColor = muted,
                     onKanji = onKanji,
@@ -136,7 +137,7 @@ fun CompactEntryCard(
             } else {
                 Text(
                     text = entry.expression,
-                    style = MaterialTheme.typography.displayMediumEmphasized.copy(localeList = JapaneseLocale),
+                    style = MaterialTheme.typography.displayMediumEmphasized.headword,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false).sharedEntryWord(entry),

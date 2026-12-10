@@ -87,6 +87,7 @@ class LensActivity : ComponentActivity() {
             val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
             val state by lens.state.collectAsStateWithLifecycle()
             val voiceAvailable by voice.available.collectAsStateWithLifecycle()
+            val headwordTypeface by container.headwordFont.typeface.collectAsStateWithLifecycle()
             val frozen = page
             // Nothing is drawn until the frame is taken, so the frame shows only the page.
             if (frozen == null || frozen.isRecycled) return@setContent
@@ -94,6 +95,7 @@ class LensActivity : ComponentActivity() {
             JishoLensTheme(
                 darkTheme = settings?.theme?.isDark(isSystemInDarkTheme()) ?: false,
                 dynamicColor = settings?.dynamicColor ?: false,
+                headwordTypeface = headwordTypeface,
             ) {
                 LensOverlayContent(
                     state = state,

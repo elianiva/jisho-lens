@@ -37,6 +37,7 @@ import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.EntryTag
 import com.elianiva.jisholens.domain.deinflectionPhrase
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
+import com.elianiva.jisholens.ui.theme.headword
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 
@@ -83,7 +84,7 @@ fun EntryCard(
             }
             RubyText(
                 segments = entry.ruby,
-                baseStyle = MaterialTheme.typography.displayMediumEmphasized,
+                baseStyle = MaterialTheme.typography.displayMediumEmphasized.headword,
                 readingStyle = MaterialTheme.typography.labelLarge,
                 readingColor = muted,
                 onKanji = onKanji,
@@ -93,7 +94,7 @@ fun EntryCard(
                 Text(
                     text = entry.expression,
                     modifier = Modifier.sharedEntryWord(entry),
-                    style = MaterialTheme.typography.displayMediumEmphasized.copy(localeList = JapaneseLocale),
+                    style = MaterialTheme.typography.displayMediumEmphasized.headword,
                 )
             }
             val pitch = entry.pitch.firstOrNull()

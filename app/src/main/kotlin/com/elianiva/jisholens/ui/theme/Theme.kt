@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.ui.theme
 
+import android.graphics.Typeface
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -14,17 +15,20 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import com.elianiva.jisholens.ui.components.LocalDecorativeMotion
 
 /**
  * The paper and night themes, with spring motion and the Allo type scale. Wallpaper colors
  * replace the neutral roles when the reader turns them on, on Android 12 and later; the job
  * hues in [JishoPalette] stay the same either way, so their meaning does not change.
+ * [headwordTypeface] is the downloaded headword face, read through [headword].
  */
 @Composable
 fun JishoLensTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
+    headwordTypeface: Typeface? = null,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -38,9 +42,11 @@ fun JishoLensTheme(
     val motion = remember(context) {
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
     }
+    val headwordFamily = remember(headwordTypeface) { headwordTypeface?.let { FontFamily(it) } }
     CompositionLocalProvider(
         LocalJishoPalette provides if (darkTheme) NightPalette else PaperPalette,
         LocalDecorativeMotion provides motion,
+        LocalHeadwordFamily provides headwordFamily,
     ) {
         MaterialExpressiveTheme(
             colorScheme = colors,

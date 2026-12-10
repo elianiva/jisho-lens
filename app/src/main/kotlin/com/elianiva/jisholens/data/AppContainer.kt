@@ -19,7 +19,8 @@ class AppContainer(context: Context) {
     val notes = NotesRepository(appContext)
     val importController = ImportController()
     val ocr = OcrEngine()
-    val components = ComponentManager(emptyList(), scope)
+    val headwordFont = HeadwordFont(appContext)
+    val components = ComponentManager(listOf(headwordFont), scope)
 
     val dictionaries = MutableStateFlow<List<DictionaryRecord>>(emptyList())
 

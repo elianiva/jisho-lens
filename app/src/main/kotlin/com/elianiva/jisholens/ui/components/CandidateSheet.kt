@@ -61,7 +61,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.ScanWord
-import com.elianiva.jisholens.ui.theme.JapaneseLocale
+import com.elianiva.jisholens.ui.theme.headword
 import com.elianiva.jisholens.ui.theme.palette
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -284,7 +284,7 @@ fun CandidatePills(
                     .clickable(interactionSource = source, indication = null, role = Role.Tab) { onSelect(index) }
                     .semantics { this.selected = on }
                     .padding(horizontal = 18.dp, vertical = 10.dp),
-                style = MaterialTheme.typography.titleMediumEmphasized.copy(localeList = JapaneseLocale),
+                style = MaterialTheme.typography.titleMediumEmphasized.headword,
                 color = content,
             )
         }

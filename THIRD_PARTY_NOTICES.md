@@ -116,6 +116,14 @@ licensed under the Creative Commons Attribution-ShareAlike 4.0 International
 License (CC BY-SA 4.0), <https://creativecommons.org/licenses/by-sa/4.0/>. The
 fixture data remains under that license; the code that reads it stays MIT.
 
+## Zen Maru Gothic
+
+The app downloads Zen Maru Gothic Bold on first start from the Google Fonts repository (https://github.com/google/fonts/tree/main/ofl/zenmarugothic) and uses it for Japanese headwords. It does not ship in the APK.
+
+Copyright 2021 The Zen Maru Gothic Project Authors (https://github.com/googlefonts/zen-marugothic).
+
+It is licensed under the SIL Open Font License, Version 1.1, available at https://openfontlicense.org.
+
 ## Allo
 
 The app bundles a Latin and symbols subset of Allo (optical size, weight, and roundness axes) in `app/src/main/res/font/allo.ttf`.

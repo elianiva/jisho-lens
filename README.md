@@ -38,11 +38,11 @@ The native app does not read the 1.x database. Import a Yomitan `.zip` dictionar
 - Send a mined word to AnkiDroid with its reading, gloss, the sentence it came from, and its pitch accent.
 - Pick from a Yomitan dictionary catalogue grouped into terms, kanji, frequency, pitch, and names or specialised entries, with the size, licence, and terms of each.
 - Download the starter set, or any entry whose publisher allows it, in one tap; the rest link to the publisher page for a manual import.
-- A quiet look of its own: warm paper and white cards, six hues that each mark one thing, the Allo typeface, spring motion, haptics, and a small line-drawn cat for empty and loading states. Light, dark, and system themes, and wallpaper colors as an option on Android 12 and later. Decorative motion stops when the system animator scale is off.
+- A quiet look of its own: warm paper and white cards, six hues that each mark one thing, the Allo typeface with Zen Maru Gothic for Japanese headwords, spring motion, haptics, and a small line-drawn cat for empty and loading states. Light, dark, and system themes, and wallpaper colors as an option on Android 12 and later. Decorative motion stops when the system animator scale is off.
 - The lens works with TalkBack: each recognized line reads its text and looks up the word at its middle.
 - Share an image to the app, or select text in another app and use the Look up action.
 - No storage permission. The app uses the system file picker and a foreground service for imports.
-- Scanning, OCR, and lookup run on the device. The network is used only for a dictionary download that you start. The Japanese text model ships in the APK.
+- Scanning, OCR, and lookup run on the device. The network is used for a dictionary download that you start, and once, on first start, to fetch the headword font. The Japanese text model ships in the APK.
 - The screen lens keeps one frame of the screen in memory while it is open and recycles it when it closes. Nothing is written to disk or sent. The lens closes when you close it, when you switch apps, or after ten idle minutes. Screen sharing ends when the screen turns off, or from Settings or the notification.
 
 ## Components
@@ -51,6 +51,7 @@ A component is a part of the app that lives outside the APK. Each one has a kind
 
 - `Engine` runs a feature. No engine is a component today: the Japanese text model ships in the APK.
 - `Entries` holds dictionary data that lookups read from.
+- `Font` is a typeface too large for the APK. Zen Maru Gothic Bold (3.8 MB) comes from a pinned Google Fonts commit and is checked against its SHA-256. Headwords use the system font until it arrives.
 
 `ComponentManager` checks every component when the app opens and downloads what is missing in the background. A pill above the navigation bar shows each download with its percentage, offers Retry when one fails, and disappears once the parts are ready. Dictionaries keep their own flow, because the reader chooses which ones to add.
 

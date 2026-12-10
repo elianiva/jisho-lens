@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - make the look flatter and softer: no card shadows, rounder corners, more space, and bigger type and buttons
 - grow the entry card into the full entry and shrink it back, in the lens and the reader. The back gesture shrinks the full entry toward the edge it starts from, and slides the entry card down before it closes
 - long press the entry card to copy the word
+- set Japanese headwords in Zen Maru Gothic. The font downloads once on first start, and headwords use the system font until it arrives
 
 ### Fixed
 
