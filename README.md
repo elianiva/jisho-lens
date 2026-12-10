@@ -37,7 +37,7 @@ The native app does not read the 1.x database. Import a Yomitan `.zip` dictionar
 - Send a mined word to AnkiDroid with its reading, gloss, the sentence it came from, and its pitch accent.
 - Pick from a Yomitan dictionary catalogue grouped into terms, kanji, frequency, pitch, and names or specialised entries, with the size, licence, and terms of each.
 - Download the starter set, or any entry whose publisher allows it, in one tap; the rest link to the publisher page for a manual import.
-- Material 3 Expressive design with Google Sans Flex. Light, dark, and system themes, with dynamic color on Android 12 and later and a blue fallback.
+- Material 3 Expressive components with the Allo typeface. Light, dark, and system themes, warm paper and night palettes, and wallpaper colors as an option on Android 12 and later.
 - Share an image to the app, or select text in another app and use the Look up action.
 - No storage permission. The app uses the system file picker and a foreground service for imports.
 - Scanning, OCR, and lookup run on the device. The network is used only for a dictionary download that you start. The Japanese text model ships in the APK.

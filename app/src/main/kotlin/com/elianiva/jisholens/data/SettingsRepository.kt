@@ -32,7 +32,7 @@ enum class AppTheme {
 data class Settings(
     val theme: AppTheme = AppTheme.SYSTEM,
     val fullTextSearch: Boolean = false,
-    val dynamicColor: Boolean = true,
+    val dynamicColor: Boolean = false,
     val onboardingComplete: Boolean = false,
 )
 
@@ -49,7 +49,7 @@ class SettingsRepository(context: Context) {
                     AppTheme.valueOf(preferences[THEME].orEmpty())
                 }.getOrDefault(AppTheme.SYSTEM),
                 fullTextSearch = preferences[FULL_TEXT] ?: false,
-                dynamicColor = preferences[DYNAMIC_COLOR] ?: true,
+                dynamicColor = preferences[DYNAMIC_COLOR] ?: false,
                 onboardingComplete = preferences[ONBOARDING] ?: false,
             )
         }

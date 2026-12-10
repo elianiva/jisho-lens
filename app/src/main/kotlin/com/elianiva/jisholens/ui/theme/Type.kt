@@ -11,27 +11,29 @@ import androidx.compose.ui.unit.em
 import com.elianiva.jisholens.R
 
 /**
- * Google Sans Flex, the Material 3 Expressive typeface, subset to Latin with the weight and
- * roundness axes kept. Japanese falls through to the system CJK font.
+ * Allo, subset to Latin and symbols with all three axes kept: weight, roundness, and
+ * optical size. Android does not pick the optical size on its own, so each family sets
+ * it for the sizes it is used at. Japanese falls through to the system CJK font.
  */
-private fun flex(roundness: Float): FontFamily = FontFamily(
-    listOf(300, 400, 500, 600, 700, 800).map { weight ->
+private fun allo(roundness: Float, opticalSize: Float): FontFamily = FontFamily(
+    listOf(300, 400, 500, 600, 700, 800, 900).map { weight ->
         Font(
-            resId = R.font.google_sans_flex,
+            resId = R.font.allo,
             weight = FontWeight(weight),
             variationSettings = FontVariation.Settings(
                 FontVariation.weight(weight),
                 FontVariation.Setting("ROND", roundness),
+                FontVariation.Setting("opsz", opticalSize),
             ),
         )
     },
 )
 
-/** Brand typeface for display, headline and title styles: rounder, for expression. */
-val BrandFamily = flex(roundness = 60f)
+/** Display, headline, and title styles, and the big numbers: fully round, cut for large sizes. */
+val BrandFamily = allo(roundness = 100f, opticalSize = 32f)
 
-/** Plain typeface for body and label styles: square, for reading. */
-val PlainFamily = flex(roundness = 0f)
+/** Body and label styles: half round, cut for reading at small sizes. */
+val PlainFamily = allo(roundness = 40f, opticalSize = 14f)
 
 /**
  * Pins Han unification to Japanese. Without it a phone set to another language picks that
@@ -47,32 +49,32 @@ private fun TextStyle.brand(weight: FontWeight, tracking: Float = 0f) =
 private fun TextStyle.plain(weight: FontWeight) = copy(fontFamily = PlainFamily, fontWeight = weight)
 
 /**
- * Baseline styles plus the emphasized set from the expressive type scale. Emphasized styles
- * carry heavier weight and are used for headlines, selection and actions.
+ * Baseline styles plus the emphasized set. Emphasized styles carry heavier weight and are
+ * used for headwords, numbers, selection, and actions.
  */
 val AppTypography = Typography(
-    displayLarge = Base.displayLarge.brand(FontWeight.Normal, -0.045f),
-    displayMedium = Base.displayMedium.brand(FontWeight.Normal, -0.045f),
-    displaySmall = Base.displaySmall.brand(FontWeight.Normal, -0.045f),
-    headlineLarge = Base.headlineLarge.brand(FontWeight.Normal, -0.03f),
-    headlineMedium = Base.headlineMedium.brand(FontWeight.Normal, -0.03f),
-    headlineSmall = Base.headlineSmall.brand(FontWeight.Normal, -0.03f),
-    titleLarge = Base.titleLarge.brand(FontWeight.Normal, -0.02f),
-    titleMedium = Base.titleMedium.brand(FontWeight.Medium),
-    titleSmall = Base.titleSmall.brand(FontWeight.Medium),
+    displayLarge = Base.displayLarge.brand(FontWeight.SemiBold, -0.035f),
+    displayMedium = Base.displayMedium.brand(FontWeight.SemiBold, -0.035f),
+    displaySmall = Base.displaySmall.brand(FontWeight.SemiBold, -0.03f),
+    headlineLarge = Base.headlineLarge.brand(FontWeight.SemiBold, -0.025f),
+    headlineMedium = Base.headlineMedium.brand(FontWeight.SemiBold, -0.02f),
+    headlineSmall = Base.headlineSmall.brand(FontWeight.SemiBold, -0.015f),
+    titleLarge = Base.titleLarge.brand(FontWeight.SemiBold, -0.01f),
+    titleMedium = Base.titleMedium.brand(FontWeight.SemiBold),
+    titleSmall = Base.titleSmall.brand(FontWeight.SemiBold),
     bodyLarge = Base.bodyLarge.plain(FontWeight.Normal),
     bodyMedium = Base.bodyMedium.plain(FontWeight.Normal),
     bodySmall = Base.bodySmall.plain(FontWeight.Normal),
-    labelLarge = Base.labelLarge.plain(FontWeight.Medium),
-    labelMedium = Base.labelMedium.plain(FontWeight.Medium),
+    labelLarge = Base.labelLarge.plain(FontWeight.SemiBold),
+    labelMedium = Base.labelMedium.plain(FontWeight.SemiBold),
     labelSmall = Base.labelSmall.plain(FontWeight.Medium),
-    displayLargeEmphasized = Base.displayLargeEmphasized.brand(FontWeight.Bold, -0.045f),
-    displayMediumEmphasized = Base.displayMediumEmphasized.brand(FontWeight.Bold, -0.045f),
-    displaySmallEmphasized = Base.displaySmallEmphasized.brand(FontWeight.Bold, -0.045f),
+    displayLargeEmphasized = Base.displayLargeEmphasized.brand(FontWeight.ExtraBold, -0.04f),
+    displayMediumEmphasized = Base.displayMediumEmphasized.brand(FontWeight.ExtraBold, -0.04f),
+    displaySmallEmphasized = Base.displaySmallEmphasized.brand(FontWeight.ExtraBold, -0.035f),
     headlineLargeEmphasized = Base.headlineLargeEmphasized.brand(FontWeight.Bold, -0.03f),
-    headlineMediumEmphasized = Base.headlineMediumEmphasized.brand(FontWeight.Bold, -0.03f),
-    headlineSmallEmphasized = Base.headlineSmallEmphasized.brand(FontWeight.Bold, -0.03f),
-    titleLargeEmphasized = Base.titleLargeEmphasized.brand(FontWeight.Bold, -0.02f),
+    headlineMediumEmphasized = Base.headlineMediumEmphasized.brand(FontWeight.Bold, -0.025f),
+    headlineSmallEmphasized = Base.headlineSmallEmphasized.brand(FontWeight.Bold, -0.02f),
+    titleLargeEmphasized = Base.titleLargeEmphasized.brand(FontWeight.Bold, -0.015f),
     titleMediumEmphasized = Base.titleMediumEmphasized.brand(FontWeight.Bold),
     titleSmallEmphasized = Base.titleSmallEmphasized.brand(FontWeight.Bold),
     bodyLargeEmphasized = Base.bodyLargeEmphasized.plain(FontWeight.SemiBold),

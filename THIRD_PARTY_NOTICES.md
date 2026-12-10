@@ -116,10 +116,10 @@ licensed under the Creative Commons Attribution-ShareAlike 4.0 International
 License (CC BY-SA 4.0), <https://creativecommons.org/licenses/by-sa/4.0/>. The
 fixture data remains under that license; the code that reads it stays MIT.
 
-## Google Sans Flex
+## Allo
 
-The app bundles a Latin subset of Google Sans Flex (weight and roundness axes) in `app/src/main/res/font/google_sans_flex.ttf`.
+The app bundles a Latin and symbols subset of Allo (optical size, weight, and roundness axes) in `app/src/main/res/font/allo.ttf`.
 
-Copyright 2015 The Google Sans Flex Authors (https://github.com/googlefonts/googlesans-flex)
+Copyright 2026 Josh Puckett (https://joshpuckett.me). Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter).
 
-It is licensed under the SIL Open Font License, Version 1.1, available at https://openfontlicense.org. The full text is in the upstream repository: https://github.com/google/fonts/blob/main/ofl/googlesansflex/OFL.txt
+It is licensed under the SIL Open Font License, Version 1.1, available at https://openfontlicense.org. The full text is in the upstream repository: https://github.com/joshpuckett/allo/blob/main/OFL.txt
