@@ -55,6 +55,7 @@ import com.elianiva.jisholens.data.mineToAnki
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.ScanWord
 import com.elianiva.jisholens.ui.components.CandidateSheet
+import com.elianiva.jisholens.ui.components.sheetCard
 import com.elianiva.jisholens.ui.components.EmptyState
 import com.elianiva.jisholens.ui.components.ExpandedEntrySheet
 import com.elianiva.jisholens.ui.components.LargeActionButton
@@ -197,12 +198,7 @@ fun ReaderContent(
                         enter = slideInVertically(initialOffsetY = { it / 4 }) + fadeIn(),
                         exit = slideOutVertically(targetOffsetY = { it / 4 }) + fadeOut(),
                     ) {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            shape = MaterialTheme.shapes.extraLarge,
-                            tonalElevation = 3.dp,
-                        ) {
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp)) {
                             if (state.candidates.isNotEmpty()) {
                                 CandidateSheet(
                                     candidates = state.candidates,
@@ -220,10 +216,12 @@ fun ReaderContent(
                                         ?.takeIf { onSpeak != null }
                                         ?.let { sentence -> { onSpeak?.invoke(sentence) } },
                                     onSaveNote = onSaveNote,
-                                    modifier = Modifier.padding(12.dp),
+                                    modifier = Modifier.padding(top = 28.dp),
                                 )
                             } else {
-                                RowNoEntry(line = state.line.orEmpty(), onClear = onClearSelection)
+                                Box(Modifier.fillMaxWidth().sheetCard(MaterialTheme.colorScheme.surfaceContainerLow)) {
+                                    RowNoEntry(line = state.line.orEmpty(), onClear = onClearSelection)
+                                }
                             }
                         }
                     }

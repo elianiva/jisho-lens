@@ -1,6 +1,7 @@
 package com.elianiva.jisholens.ui.theme
 
 import android.os.Build
+import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
@@ -11,7 +12,9 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import com.elianiva.jisholens.ui.components.LocalDecorativeMotion
 
 /**
  * The paper and night themes, with spring motion and the Allo type scale. Wallpaper colors
@@ -31,7 +34,14 @@ fun JishoLensTheme(
         darkTheme -> DarkColors
         else -> LightColors
     }
-    CompositionLocalProvider(LocalJishoPalette provides if (darkTheme) NightPalette else PaperPalette) {
+    // Looping decoration stops when the system animator scale is off.
+    val motion = remember(context) {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+    }
+    CompositionLocalProvider(
+        LocalJishoPalette provides if (darkTheme) NightPalette else PaperPalette,
+        LocalDecorativeMotion provides motion,
+    ) {
         MaterialExpressiveTheme(
             colorScheme = colors,
             motionScheme = MotionScheme.expressive(),

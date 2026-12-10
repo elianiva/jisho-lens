@@ -1,50 +1,73 @@
 package com.elianiva.jisholens.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.NoteAdd
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.automirrored.rounded.StickyNote2
-import androidx.compose.material.icons.rounded.RecordVoiceOver
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.elianiva.jisholens.domain.Coverage
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.ScanWord
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
+import com.elianiva.jisholens.ui.theme.palette
+import kotlinx.coroutines.launch
 
 /**
  * The candidates for one tapped word and the compact entry for the chosen one.
  *
- * The lens and the reader show the same sheet so a tap means the same thing in
- * both places: the chips offer the overlapping words, the card explains the
- * choice, and every action lives on one row.
+ * The lens and the reader show the same sheet, so a tap means the same thing in both places.
+ * Pills above the card offer the overlapping words. The cat peeks over the card and smiles at
+ * known words. Drag the card down to let it go, or up to open the full entry.
  */
 @Composable
 fun CandidateSheet(
@@ -62,115 +85,125 @@ fun CandidateSheet(
     onSpeak: ((String) -> Unit)? = null,
     onSpeakSentence: (() -> Unit)? = null,
     onSaveNote: ((String, String) -> Unit)? = null,
-    coverage: Coverage? = null,
 ) {
     val entry = candidates.getOrNull(selectedCandidate)?.entries?.firstOrNull() ?: return
     val known = entry.expression in knownWords
     var editingNote by remember(entry.expression) { mutableStateOf(false) }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val drag = remember { Animatable(0f) }
+    val dismissAt = with(density) { 96.dp.toPx() }
+    val expandAt = with(density) { -56.dp.toPx() }
+
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (candidates.size > 1) {
-            Surface(
-                shape = MaterialTheme.shapes.extraLarge,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                tonalElevation = 3.dp,
-            ) {
-                Row(
-                    modifier = Modifier.padding(start = 12.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    FlowRow(
-                        modifier = Modifier.weight(1f, fill = false),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        candidates.forEachIndexed { index, candidate ->
-                            FilterChip(
-                                selected = index == selectedCandidate,
-                                onClick = { onSelectCandidate(index) },
-                                label = {
-                                    Text(
-                                        text = candidate.surface,
-                                        style = MaterialTheme.typography.titleSmall.copy(localeList = JapaneseLocale),
-                                    )
-                                },
-                            )
-                        }
-                    }
-                    Text(
-                        text = "${selectedCandidate + 1} of ${candidates.size}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-        CompactEntryCard(
-            entry = entry,
-            onExpand = onExpand,
-            note = note,
-            onEditNote = if (onSaveNote != null) ({ editingNote = true }) else null,
-            onSpeak = onSpeak?.let { speak -> { speak(entry.expression) } },
-        )
-        FlowRow(
-            modifier = Modifier.fillMaxWidth().padding(start = 8.dp),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            if (onSaveNote != null) {
-                IconButton(onClick = { editingNote = true }) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.StickyNote2,
-                        contentDescription = if (note.isBlank()) {
-                            "Add a note for ${entry.expression}"
-                        } else {
-                            "Edit the note for ${entry.expression}"
-                        },
-                        tint = if (note.isBlank()) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        },
-                    )
-                }
-            }
-            if (onSpeakSentence != null) {
-                IconButton(onClick = onSpeakSentence) {
-                    Icon(Icons.Rounded.RecordVoiceOver, contentDescription = "Read the sentence aloud")
-                }
-            }
-            IconButton(onClick = { onMine(entry) }) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.NoteAdd,
-                    contentDescription = "Make an Anki note for ${entry.expression}",
-                )
-            }
-            IconButton(onClick = onToggleKnown) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = if (known) "Unmark ${entry.expression} as known" else "Mark ${entry.expression} as known",
-                    tint = if (known) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(onClick = { onCopy(entry.expression) }) {
-                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy the word")
-            }
-            IconButton(onClick = onClearSelection) {
-                Icon(Icons.Rounded.Close, contentDescription = "Clear the selection")
-            }
-        }
-        if (candidates.size > 1) {
-            Text(
-                text = "${candidates.size} entries for ${candidates[selectedCandidate].surface}",
-                modifier = Modifier.padding(start = 8.dp),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            CandidatePills(
+                candidates = candidates,
+                selected = selectedCandidate,
+                onSelect = { index ->
+                    haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    onSelectCandidate(index)
+                },
             )
         }
-        coverage?.takeIf { it.total > 0 }?.let { page ->
-            Text(
-                text = "${page.percent}% of this page known",
-                modifier = Modifier.padding(start = 8.dp),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Box(
+            Modifier
+                .graphicsLayer {
+                    translationY = drag.value
+                    alpha = 1f - (drag.value / (dismissAt * 2.5f)).coerceIn(0f, 0.6f)
+                }
+                .pointerInput(entry.expression) {
+                    var crossed = false
+                    detectVerticalDragGestures(
+                        onDragStart = { crossed = false },
+                        onVerticalDrag = { change, amount ->
+                            change.consume()
+                            // Upward drags resist, so the card only hints that it can grow.
+                            val next = drag.value + if (drag.value + amount < 0f) amount * 0.4f else amount
+                            val beyond = next > dismissAt || next < expandAt
+                            if (beyond && !crossed) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            crossed = beyond
+                            scope.launch { drag.snapTo(next) }
+                        },
+                        onDragEnd = {
+                            scope.launch {
+                                when {
+                                    drag.value > dismissAt -> {
+                                        drag.animateTo(drag.value + dismissAt, tween(140))
+                                        onClearSelection()
+                                        drag.snapTo(0f)
+                                    }
+                                    drag.value < expandAt -> {
+                                        onExpand()
+                                        drag.snapTo(0f)
+                                    }
+                                    else -> drag.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 500f))
+                                }
+                            }
+                        },
+                        onDragCancel = { scope.launch { drag.animateTo(0f, spring()) } },
+                    )
+                }
+                .semantics {
+                    customActions = listOf(
+                        CustomAccessibilityAction("Close the entry") { onClearSelection(); true },
+                    )
+                },
+        ) {
+            PeekingMascot(
+                key = entry.expression,
+                mood = if (known) MascotMood.Happy else MascotMood.Idle,
+                modifier = Modifier.align(Alignment.TopEnd).offset(x = (-26).dp, y = (-31).dp),
+            )
+            CompactEntryCard(
+                entry = entry,
+                onExpand = onExpand,
+                note = note,
+                onEditNote = if (onSaveNote != null) ({ editingNote = true }) else null,
+                position = if (candidates.size > 1) "${selectedCandidate + 1} / ${candidates.size}" else null,
+                actions = {
+                    if (onSpeak != null) {
+                        SoftCircleButton(
+                            onClick = { onSpeak(entry.expression) },
+                            contentDescription = "Pronounce ${entry.expression}",
+                            onLongClick = onSpeakSentence,
+                            longClickLabel = if (onSpeakSentence != null) "Read the sentence aloud" else null,
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(20.dp))
+                        }
+                    }
+                    AnkiButton(
+                        sentKey = entry.expression,
+                        onMine = { onMine(entry) },
+                        contentDescription = "Make an Anki note for ${entry.expression}",
+                    )
+                    if (onSaveNote != null) {
+                        SoftCircleButton(
+                            onClick = { editingNote = true },
+                            contentDescription = if (note.isBlank()) {
+                                "Add a note for ${entry.expression}"
+                            } else {
+                                "Edit the note for ${entry.expression}"
+                            },
+                            tint = if (note.isBlank()) MaterialTheme.colorScheme.onSurface else MaterialTheme.palette.sun.strong,
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.StickyNote2, null, Modifier.size(19.dp))
+                        }
+                    }
+                    SoftCircleButton(
+                        onClick = { onCopy(entry.expression) },
+                        contentDescription = "Copy ${entry.expression}",
+                    ) {
+                        Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    KnownMark(
+                        known = known,
+                        onToggle = onToggleKnown,
+                        contentDescription = "Known word ${entry.expression}",
+                    )
+                },
             )
         }
     }
@@ -184,6 +217,56 @@ fun CandidateSheet(
                 editingNote = false
             },
         )
+    }
+}
+
+/** The cat behind the card. It ducks and pops back up each time the word changes. */
+@Composable
+private fun PeekingMascot(key: Any, mood: MascotMood, modifier: Modifier = Modifier) {
+    val motion = LocalDecorativeMotion.current
+    val density = LocalDensity.current
+    val rise = remember { Animatable(0f) }
+    LaunchedEffect(key) {
+        if (!motion) return@LaunchedEffect
+        rise.snapTo(with(density) { 24.dp.toPx() })
+        rise.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 380f))
+    }
+    Mascot(mood, modifier.graphicsLayer { translationY = rise.value })
+}
+
+/** The overlapping words for one tap. The chosen one is an ink pill. */
+@Composable
+private fun CandidatePills(candidates: List<ScanWord>, selected: Int, onSelect: (Int) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(end = 84.dp)
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        candidates.forEachIndexed { index, candidate ->
+            val on = index == selected
+            val source = remember { MutableInteractionSource() }
+            val container by animateColorAsState(
+                if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
+                label = "pill-container",
+            )
+            val content by animateColorAsState(
+                if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
+                label = "pill-content",
+            )
+            Text(
+                text = candidate.surface,
+                modifier = Modifier
+                    .pressScale(source)
+                    .sheetCard(container, radius = 50)
+                    .clickable(interactionSource = source, indication = null, role = Role.Tab) { onSelect(index) }
+                    .semantics { this.selected = on }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.titleSmallEmphasized.copy(localeList = JapaneseLocale),
+                color = content,
+            )
+        }
     }
 }
 
@@ -203,13 +286,20 @@ fun ExpandedEntrySheet(
     Surface(modifier, color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                SoftCircleButton(onClick = onBack, contentDescription = "Back") {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, null)
                 }
-                Text("Entry", style = MaterialTheme.typography.titleLargeEmphasized)
+                MonoLabel(
+                    text = "Entry // ${entries.size} ${if (entries.size == 1) "dictionary" else "dictionaries"}",
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(MaterialTheme.palette.faint)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                )
             }
             LazyColumn(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),

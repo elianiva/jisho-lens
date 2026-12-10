@@ -1,46 +1,51 @@
 package com.elianiva.jisholens.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateRectAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material3.ContainedLoadingIndicator
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,32 +55,41 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.elianiva.jisholens.dictionary.Furigana
-import com.elianiva.jisholens.domain.Coverage
 import com.elianiva.jisholens.domain.Entry
-import com.elianiva.jisholens.domain.ScanWord
 import com.elianiva.jisholens.domain.hasKanji
 import com.elianiva.jisholens.domain.isKnown
 import com.elianiva.jisholens.screen.LensMessage
@@ -83,15 +97,24 @@ import com.elianiva.jisholens.screen.LensUiState
 import com.elianiva.jisholens.screen.wordRect
 import com.elianiva.jisholens.ui.components.CandidateSheet
 import com.elianiva.jisholens.ui.components.ExpandedEntrySheet
+import com.elianiva.jisholens.ui.components.LocalDecorativeMotion
+import com.elianiva.jisholens.ui.components.Mascot
+import com.elianiva.jisholens.ui.components.MascotMood
+import com.elianiva.jisholens.ui.components.MonoStyle
+import com.elianiva.jisholens.ui.components.PillButton
+import com.elianiva.jisholens.ui.components.SoftCircleButton
 import com.elianiva.jisholens.ui.components.fitOrigin
 import com.elianiva.jisholens.ui.components.fitScale
+import com.elianiva.jisholens.ui.components.sheetCard
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
+import com.elianiva.jisholens.ui.theme.palette
 
 /**
  * The lens over a frozen copy of the page.
  *
- * The page is drawn where it was, with a soft highlight under each Japanese line and the
- * selected word's box. Tapping a word slides its entry up from the bottom.
+ * The page flashes once as it freezes, a beam sweeps it while it is read, and then its lines
+ * fade in from the top. A tapped word gets a mint wash that springs from word to word, and its
+ * entry slides up from the bottom with the cat peeking over it.
  *
  * [screenSize] is the size of the frame the line boxes are in. It normally equals the
  * window, and the fit transform only matters in previews and on a mismatched surface.
@@ -143,12 +166,15 @@ fun LensOverlayContent(
         state.selectedLine >= 0 -> SheetKind.NoEntry
         else -> SheetKind.Hint
     }
-    // Like Google Lens, the page dims while the sheet is open, so the sheet and its
-    // actions read against any app instead of floating over its text.
-    val dim by animateFloatAsState(if (kind == SheetKind.Hint) 0f else 0.32f, label = "lens-dim")
-    var rootHeight by remember { mutableFloatStateOf(0f) }
+    // A light dim while a card is open keeps the card and its actions apart from the page
+    // without hiding the word it explains.
+    val dim by animateFloatAsState(if (kind == SheetKind.Hint) 0f else 0.14f, label = "lens-dim")
+    val motion = LocalDecorativeMotion.current
+    // The page flashes once as it freezes, like a shutter.
+    val flash = remember(frozen) { Animatable(if (motion && frozen != null) 0.32f else 0f) }
+    LaunchedEffect(frozen) { flash.animateTo(0f, tween(360, easing = FastOutSlowInEasing)) }
 
-    Box(modifier.fillMaxSize().onSizeChanged { rootHeight = it.height.toFloat() }) {
+    Box(modifier.fillMaxSize()) {
         if (frozen != null) {
             Image(
                 bitmap = frozen,
@@ -157,37 +183,19 @@ fun LensOverlayContent(
                 contentScale = ContentScale.FillBounds,
             )
         }
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
+        Box(Modifier.fillMaxSize().background(Color(0xFF140E1C).copy(alpha = dim)))
+        if (state.scanning) ScanBeam()
         HighlightLayer(
             state = state,
             screenSize = screenSize,
-            onTap = { x, y ->
-                if (y < sheetTop && y > topBarBottom) onTap(x, y)
-            },
+            onTap = { x, y -> onTap(x, y) },
             sheetTop = sheetTop,
             topBarBottom = topBarBottom,
         )
-        Box(
-            Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .height(with(LocalDensity.current) { (topBarBottom.toDp() + 24.dp) })
-                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent))),
-        )
-        if (kind != SheetKind.Hint && sheetTop.isFinite() && rootHeight > 0f) {
-            val surface = MaterialTheme.colorScheme.surface
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(with(LocalDensity.current) { (rootHeight - sheetTop).toDp() + 48.dp })
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, surface.copy(alpha = 0.94f)), startY = 0f)),
-            )
-        }
+        if (flash.value > 0f) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = flash.value)))
         LensTopBar(
+            state = state,
             insets = insets,
-            busy = state.scanning,
-            study = state.study,
             onToggleStudy = onToggleStudy,
             onRescan = onRescan,
             onClose = onClose,
@@ -200,14 +208,17 @@ fun LensOverlayContent(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .windowInsetsPadding(insets.only(WindowInsetsSides.Bottom))
-                .padding(horizontal = 16.dp, vertical = 16.dp)
+                .padding(start = 12.dp, end = 12.dp, bottom = 14.dp, top = 8.dp)
                 .onGloballyPositioned { sheetTop = it.positionInWindow().y },
         ) {
             AnimatedContent(
                 targetState = kind,
                 transitionSpec = {
-                    (slideInVertically(initialOffsetY = { it / 4 }) + fadeIn()) togetherWith fadeOut()
+                    (slideInVertically(spring(dampingRatio = 0.72f, stiffness = 420f)) { it / 3 } + fadeIn(tween(180)))
+                        .togetherWith(slideOutVertically(tween(160)) { it / 5 } + fadeOut(tween(120)))
                 },
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.BottomCenter,
                 label = "lens-sheet",
             ) { target ->
                 when (target) {
@@ -216,8 +227,8 @@ fun LensOverlayContent(
                         onRescan = onRescan,
                         onClose = onClose,
                     )
-                    SheetKind.Loading -> LoadingCard("Reading the screen…")
-                    SheetKind.Lookup -> LoadingCard("Looking up…")
+                    SheetKind.Loading -> StatusPill("Reading the page", MascotMood.Looking)
+                    SheetKind.Lookup -> StatusPill("Looking up", MascotMood.Looking)
                     SheetKind.Word -> CandidateSheet(
                         candidates = state.candidates,
                         selectedCandidate = state.selectedCandidate,
@@ -234,21 +245,58 @@ fun LensOverlayContent(
                             ?.takeIf { onSpeak != null }
                             ?.let { sentence -> { onSpeak?.invoke(sentence) } },
                         onSaveNote = onSaveNote,
-                        coverage = if (state.study) state.coverage else null,
                     )
                     SheetKind.NoEntry -> NoEntryCard(
                         surface = state.line?.text.orEmpty(),
                         onCopy = onCopy,
                         onClearSelection = onClearSelection,
                     )
-                    SheetKind.Hint -> HintPill(coverage = if (state.study) state.coverage else null)
+                    SheetKind.Hint -> StatusPill(if (state.lines.isEmpty()) "Nothing to read" else "Tap a word", MascotMood.Idle)
                 }
             }
         }
     }
 }
 
-/** The transparent highlight plane: a soft fill per Japanese line, a bordered box for the active selection. */
+/** A soft band of lens blue that sweeps down the page while it is read. */
+@Composable
+private fun ScanBeam() {
+    val hue = MaterialTheme.palette.sky.strong
+    val motion = LocalDecorativeMotion.current
+    val sweep = if (motion) {
+        val transition = rememberInfiniteTransition(label = "beam")
+        val value by transition.animateFloat(
+            initialValue = -0.15f,
+            targetValue = 1.15f,
+            animationSpec = infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing), RepeatMode.Restart),
+            label = "beam-y",
+        )
+        value
+    } else {
+        0.4f
+    }
+    Canvas(Modifier.fillMaxSize()) {
+        val band = 140.dp.toPx()
+        val y = size.height * sweep
+        drawRect(
+            brush = Brush.verticalGradient(
+                0f to Color.Transparent,
+                0.85f to hue.copy(alpha = 0.16f),
+                1f to hue.copy(alpha = 0.26f),
+                startY = y - band,
+                endY = y,
+            ),
+            topLeft = Offset(0f, y - band),
+            size = Size(size.width, band),
+        )
+        drawLine(hue.copy(alpha = 0.7f), Offset(0f, y), Offset(size.width, y), 1.5.dp.toPx(), StrokeCap.Round)
+    }
+}
+
+/**
+ * The plane over the page: a soft wash per Japanese line, a mint wash that springs to the
+ * selected word, and in study mode furigana and a dotted underline under unknown words.
+ */
 @Composable
 private fun HighlightLayer(
     state: LensUiState,
@@ -257,11 +305,39 @@ private fun HighlightLayer(
     sheetTop: Float,
     topBarBottom: Float,
 ) {
-    val accent = MaterialTheme.colorScheme.primary
+    val palette = MaterialTheme.palette
     val density = LocalDensity.current
-    val border = with(density) { 2.dp.toPx() }
+    val haptic = LocalHapticFeedback.current
+    val motion = LocalDecorativeMotion.current
+    val border = with(density) { 1.5.dp.toPx() }
     val textMeasurer = rememberTextMeasurer()
     var canvas by remember { mutableStateOf(IntSize.Zero) }
+
+    // Lines fade in one after another, top to bottom.
+    val reveal = remember(state.lines) { Animatable(if (motion) 0f else state.lines.size.toFloat()) }
+    LaunchedEffect(state.lines) {
+        reveal.animateTo(state.lines.size.toFloat(), tween(260 + 60 * state.lines.size, easing = LinearEasing))
+    }
+
+    // The selection springs from word to word instead of jumping.
+    val target = state.wordBox?.let { Rect(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat()) }
+    var last by remember { mutableStateOf<Rect?>(null) }
+    if (target != null) last = target
+    val shown = last
+    val box by animateRectAsState(
+        targetValue = target ?: shown ?: Rect.Zero,
+        animationSpec = if (motion) spring(dampingRatio = 0.68f, stiffness = 520f) else spring(stiffness = 1e6f),
+        label = "word-box",
+    )
+    val boxAlpha by animateFloatAsState(if (target != null) 1f else 0f, tween(160), label = "word-alpha")
+    val pop = remember { Animatable(1f) }
+    LaunchedEffect(target) {
+        if (target == null) return@LaunchedEffect
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        if (!motion) return@LaunchedEffect
+        pop.snapTo(0.9f)
+        pop.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 600f))
+    }
 
     Canvas(
         modifier = Modifier
@@ -298,68 +374,57 @@ private fun HighlightLayer(
         if (canvas.width == 0 || canvas.height == 0 || screenSize.width == 0 || screenSize.height == 0) return@Canvas
         val base = fitScale(canvas, screenSize.width, screenSize.height)
         val origin = fitOrigin(canvas, screenSize.width, screenSize.height, base)
+        val hairline = border / base
         withTransform({
             translate(origin.x, origin.y)
             scale(scaleX = base, scaleY = base, pivot = Offset.Zero)
         }) {
-            // Every line is a soft filled highlight, like Google Lens. A border marks only the
-            // active target: the selected word, or the selected line when it has no word.
             state.lines.forEachIndexed { index, line ->
                 if (line.rect.width() <= 0) return@forEachIndexed
+                val alpha = (reveal.value - index).coerceIn(0f, 1f)
+                if (alpha <= 0f) return@forEachIndexed
                 val selected = index == state.selectedLine
-                val topLeft = Offset(line.rect.left - 4f, line.rect.top - 4f)
-                val size = Size(line.rect.width() + 8f, line.rect.height() + 8f)
-                drawRoundRect(
-                    color = accent.copy(alpha = if (selected) 0.20f else 0.18f),
-                    topLeft = topLeft,
-                    size = size,
-                    cornerRadius = CornerRadius(10f),
-                )
+                val lift = (1f - alpha) * line.rect.height() * 0.15f
+                val topLeft = Offset(line.rect.left - 6f, line.rect.top - 4f + lift)
+                val size = Size(line.rect.width() + 12f, line.rect.height() + 8f)
+                // Study mode marks words, so the lines step back to a faint wash.
+                val wash = if (state.study) 0.06f else if (selected) 0.16f else 0.12f
+                drawRoundRect(palette.sky.strong.copy(alpha = wash * alpha), topLeft, size, CornerRadius(12f))
                 if (selected && state.wordBox == null) {
                     drawRoundRect(
-                        color = accent,
+                        color = palette.sky.strong.copy(alpha = 0.6f),
                         topLeft = topLeft,
                         size = size,
-                        cornerRadius = CornerRadius(10f),
-                        style = Stroke(width = border),
+                        cornerRadius = CornerRadius(12f),
+                        style = Stroke(width = hairline),
                     )
                 }
             }
-            state.wordBox?.let { box ->
-                drawRoundRect(
-                    color = accent.copy(alpha = 0.28f),
-                    topLeft = Offset(box.left - 3f, box.top - 3f),
-                    size = Size(box.width() + 6f, box.height() + 6f),
-                    cornerRadius = CornerRadius(8f),
-                )
-                drawRoundRect(
-                    color = accent,
-                    topLeft = Offset(box.left - 3f, box.top - 3f),
-                    size = Size(box.width() + 6f, box.height() + 6f),
-                    cornerRadius = CornerRadius(8f),
-                    style = Stroke(width = border),
-                )
-            }
             if (state.study) {
+                val dash = PathEffect.dashPathEffect(floatArrayOf(5f * hairline / 1.5f, 4f * hairline / 1.5f))
                 state.lineWords.forEach { (index, words) ->
                     val line = state.lines.getOrNull(index) ?: return@forEach
+                    val alpha = (reveal.value - index).coerceIn(0f, 1f)
                     words.forEach { word ->
                         val rect = line.wordRect(word.start, word.end)
                         if (rect.width() <= 0) return@forEach
                         val known = word.isKnown(state.knownWords)
                         if (!known) {
-                            drawRoundRect(
-                                color = accent.copy(alpha = 0.16f),
-                                topLeft = Offset(rect.left - 2f, rect.top - 2f),
-                                size = Size(rect.width() + 4f, rect.height() + 4f),
-                                cornerRadius = CornerRadius(6f),
+                            val y = rect.bottom + 3f
+                            drawLine(
+                                color = palette.sun.strong.copy(alpha = alpha),
+                                start = Offset(rect.left + 2f, y),
+                                end = Offset(rect.right - 2f, y),
+                                strokeWidth = hairline * 1.4f,
+                                cap = StrokeCap.Round,
+                                pathEffect = dash,
                             )
                         }
                         val entry = word.entries.firstOrNull() ?: return@forEach
                         val reading = Furigana.surfaceReading(word.surface, entry.ruby).ifBlank { entry.reading }
                         if (reading.isBlank() || reading == word.surface || !word.surface.hasKanji()) return@forEach
                         val style = TextStyle(
-                            color = if (known) accent.copy(alpha = 0.55f) else accent,
+                            color = (if (known) palette.sky.strong.copy(alpha = 0.5f) else palette.sky.strong).copy(alpha = alpha),
                             fontSize = with(density) {
                                 (line.rect.height() * 0.30f).coerceIn(10f, 44f).toSp()
                             },
@@ -377,53 +442,140 @@ private fun HighlightLayer(
                     }
                 }
             }
+            if (shown != null && boxAlpha > 0f) {
+                val grow = 4f
+                val center = box.center
+                val half = Size((box.width / 2 + grow) * pop.value, (box.height / 2 + grow) * pop.value)
+                val topLeft = Offset(center.x - half.width, center.y - half.height)
+                val size = Size(half.width * 2, half.height * 2)
+                drawRoundRect(palette.mint.strong.copy(alpha = 0.16f * boxAlpha), topLeft, size, CornerRadius(10f))
+                drawRoundRect(
+                    color = palette.mint.strong.copy(alpha = 0.7f * boxAlpha),
+                    topLeft = topLeft,
+                    size = size,
+                    cornerRadius = CornerRadius(10f),
+                    style = Stroke(width = hairline),
+                )
+            }
         }
     }
 }
 
+/** Translucent round buttons and the meta pill, each with its own soft shadow. */
 @Composable
 private fun LensTopBar(
+    state: LensUiState,
     insets: WindowInsets,
-    busy: Boolean,
-    study: Boolean,
     onToggleStudy: () -> Unit,
     onRescan: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = IconButtonDefaults.filledTonalIconButtonColors(
-        containerColor = Color.Black.copy(alpha = 0.55f),
-        contentColor = Color.White,
-    )
-    val studyColors = IconButtonDefaults.filledTonalIconButtonColors(
-        containerColor = if (study) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.55f),
-        contentColor = if (study) MaterialTheme.colorScheme.onPrimary else Color.White,
-    )
+    val palette = MaterialTheme.palette
+    val card = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(insets.only(WindowInsetsSides.Top))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        FilledTonalIconButton(onClick = onClose, colors = colors) {
-            Icon(Icons.Rounded.Close, contentDescription = "Close the lens")
+        GlassButton(onClick = onClose, description = "Close the lens", container = card) {
+            Icon(Icons.Rounded.Close, null, Modifier.size(20.dp))
+        }
+        GlassButton(
+            onClick = onToggleStudy,
+            description = if (state.study) "Hide furigana and unknown words" else "Show furigana and unknown words",
+            container = if (state.study) palette.lilac.wash else card,
+            tint = if (state.study) palette.lilac.strong else MaterialTheme.colorScheme.onSurface,
+        ) {
+            Text("読", style = MaterialTheme.typography.titleMediumEmphasized.copy(localeList = JapaneseLocale))
         }
         Spacer(Modifier.weight(1f))
-        FilledTonalIconButton(onClick = onToggleStudy, colors = studyColors) {
-            Icon(
-                imageVector = Icons.Rounded.Translate,
-                contentDescription = if (study) "Hide furigana and word difficulty" else "Show furigana and word difficulty",
-            )
-        }
-        FilledTonalIconButton(onClick = onRescan, enabled = !busy, colors = colors) {
-            Icon(Icons.Rounded.Refresh, contentDescription = "Read the screen again")
+        MetaPill(state, card)
+        GlassButton(
+            onClick = { if (!state.scanning) onRescan() },
+            description = "Read the screen again",
+            container = card,
+        ) {
+            val motion = LocalDecorativeMotion.current
+            val turn = remember { Animatable(0f) }
+            LaunchedEffect(state.scanning) {
+                if (state.scanning && motion) {
+                    turn.snapTo(0f)
+                    turn.animateTo(360f, tween(700, easing = FastOutSlowInEasing))
+                }
+            }
+            Icon(Icons.Rounded.Refresh, null, Modifier.size(20.dp).graphicsLayer { rotationZ = turn.value })
         }
     }
 }
 
+/** `LENS // 3 LINES`, or in study mode `LENS // 12 WORDS · 4 KNOWN` with the count in lime. */
+@Composable
+private fun MetaPill(state: LensUiState, container: Color) {
+    val palette = MaterialTheme.palette
+    val coverage = state.coverage
+    val text = buildAnnotatedString {
+        append("LENS // ")
+        when {
+            state.scanning -> append("READING")
+            state.study && coverage.total > 0 -> {
+                append("${coverage.total} WORDS · ")
+                withStyle(SpanStyle(color = palette.lime.strong)) { append("${coverage.known} KNOWN") }
+            }
+            else -> append("${state.lines.size} ${if (state.lines.size == 1) "LINE" else "LINES"}")
+        }
+    }
+    Text(
+        text = text,
+        modifier = Modifier
+            .sheetCard(container, radius = 50)
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        style = MonoStyle,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+    )
+}
+
+@Composable
+private fun GlassButton(
+    onClick: () -> Unit,
+    description: String,
+    container: Color,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    content: @Composable () -> Unit,
+) {
+    Box(Modifier.size(42.dp).sheetCard(container, radius = 50)) {
+        SoftCircleButton(
+            onClick = onClick,
+            contentDescription = description,
+            tint = tint,
+            container = Color.Transparent,
+            content = content,
+        )
+    }
+}
+
 private enum class SheetKind { Loading, Lookup, Message, Word, NoEntry, Hint }
+
+/** A small card with the cat for short states: reading, looking up, and the tap hint. */
+@Composable
+private fun StatusPill(text: String, mood: MascotMood) {
+    Row(
+        modifier = Modifier
+            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 50)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+            .padding(start = 10.dp, end = 18.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Mascot(mood, Modifier.size(34.dp, 28.dp))
+        Text(text, style = MaterialTheme.typography.titleSmallEmphasized)
+    }
+}
 
 @Composable
 private fun NoEntryCard(
@@ -431,30 +583,39 @@ private fun NoEntryCard(
     onCopy: (String) -> Unit,
     onClearSelection: () -> Unit,
 ) {
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(start = 20.dp, top = 16.dp, end = 16.dp, bottom = 14.dp),
     ) {
-        Column(Modifier.padding(20.dp)) {
-            Text(
-                text = if (surface.isBlank()) "No entry" else "No entry for $surface",
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleMediumEmphasized.copy(localeList = JapaneseLocale),
-            )
-            Text(
-                text = "The dictionary has no word at this position.",
-                modifier = Modifier.padding(top = 6.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { onCopy(surface) }) { Text("Copy the line") }
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = onClearSelection) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Clear the selection")
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Mascot(MascotMood.Sleepy)
+            Column(Modifier.weight(1f)) {
+                Text("No entry here", style = MaterialTheme.typography.titleMediumEmphasized)
+                if (surface.isNotBlank()) {
+                    Text(
+                        text = surface,
+                        style = MaterialTheme.typography.bodyMedium.copy(localeList = JapaneseLocale),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PillButton(
+                text = "Copy the line",
+                onClick = { onCopy(surface) },
+                icon = { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(16.dp)) },
+            )
+            Spacer(Modifier.weight(1f))
+            SoftCircleButton(onClick = onClearSelection, contentDescription = "Clear the selection") {
+                Icon(Icons.Rounded.Close, null, Modifier.size(20.dp))
             }
         }
     }
@@ -468,80 +629,47 @@ private fun MessageCard(
 ) {
     val title: String
     val body: String
+    val mood: MascotMood
     when (message) {
         LensMessage.NoText -> {
             title = "No Japanese text here"
             body = "Scroll to some Japanese, then rescan. Very small or stylized text can be hard to read."
+            mood = MascotMood.Sleepy
         }
         LensMessage.Protected -> {
             title = "This app hides its screen"
             body = "This app blocks screen sharing. Copy the text and look it up instead."
+            mood = MascotMood.Oops
         }
         LensMessage.Failed -> {
             title = "The screen was not captured"
             body = "Try again, or copy the text and look it up."
+            mood = MascotMood.Oops
         }
     }
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+            .padding(start = 20.dp, top = 18.dp, end = 18.dp, bottom = 14.dp),
     ) {
-        Column(Modifier.padding(20.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLargeEmphasized)
-            Text(
-                text = body,
-                modifier = Modifier.padding(top = 8.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(
-                modifier = Modifier.padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                TextButton(onClick = onRescan) { Text("Rescan") }
-                TextButton(onClick = onClose) { Text("Close") }
-            }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Mascot(mood)
+            Text(title, style = MaterialTheme.typography.titleLargeEmphasized, modifier = Modifier.weight(1f))
         }
-    }
-}
-
-@Composable
-private fun LoadingCard(text: String) {
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            ContainedLoadingIndicator(modifier = Modifier.size(28.dp))
-            Text(text, style = MaterialTheme.typography.titleSmallEmphasized)
-        }
-    }
-}
-
-@Composable
-private fun HintPill(coverage: Coverage? = null) {
-    val known = coverage?.takeIf { it.total > 0 }
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 3.dp,
-        modifier = if (known != null) {
-            Modifier.semantics {
-                contentDescription = "Page coverage: ${known.percent} percent, ${known.known} of ${known.total} words known"
-            }
-        } else {
-            Modifier
-        },
-    ) {
         Text(
-            text = if (known != null) "${known.percent}% known · Tap a word" else "Tap a word",
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-            style = MaterialTheme.typography.titleSmallEmphasized,
+            text = body,
+            modifier = Modifier.padding(top = 10.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Row(
+            modifier = Modifier.padding(top = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PillButton("Rescan", onClick = onRescan, ink = true, icon = { Icon(Icons.Rounded.Refresh, null, Modifier.size(16.dp)) })
+            PillButton("Close", onClick = onClose)
+        }
     }
 }

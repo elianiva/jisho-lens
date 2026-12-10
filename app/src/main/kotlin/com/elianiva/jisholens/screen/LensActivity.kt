@@ -123,6 +123,12 @@ class LensActivity : ComponentActivity() {
         lifecycleScope.launch { open() }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // A second tap while consent or the first capture is pending must not start another.
+        if (page != null) rescan()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) focused.complete(Unit)
