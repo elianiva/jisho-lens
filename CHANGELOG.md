@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.0.0-rc.7] - 2026-12-10
+
 ### Changed
 
 - read the screen with screen sharing instead of an accessibility service. The lens needs no accessibility grant, no restricted settings step, and no Play declaration. Android asks to share the screen the first time after each unlock, and sharing ends when the phone locks
