@@ -131,3 +131,18 @@ The app bundles a Latin and symbols subset of Allo (optical size, weight, and ro
 Copyright 2026 Josh Puckett (https://joshpuckett.me). Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter).
 
 It is licensed under the SIL Open Font License, Version 1.1, available at https://openfontlicense.org. The full text is in the upstream repository: https://github.com/joshpuckett/allo/blob/main/OFL.txt
+
+## PP-OCRv5 mobile
+
+`app/src/main/assets/ocr/det.onnx`, `rec.onnx`, and `dict.txt` are the
+PP-OCRv5 mobile text detection and recognition models and the recognizer's
+character list from PaddleOCR, <https://github.com/PaddlePaddle/PaddleOCR>,
+converted from the PaddlePaddle format to ONNX with `paddlex --paddle2onnx`.
+The weights are unchanged. PaddleOCR is licensed under the Apache License,
+Version 2.0.
+
+## ONNX Runtime
+
+The app runs the OCR models with ONNX Runtime,
+<https://github.com/microsoft/onnxruntime>, Copyright (c) Microsoft
+Corporation, licensed under the MIT License.

@@ -4,9 +4,9 @@ import com.elianiva.jisholens.data.TextLineBox
 import kotlin.math.abs
 
 /**
- * The character of [line] under [x]. ML Kit gives one box per element (usually a
- * character) for Japanese, so the element under the finger wins; without boxes the
- * position is estimated from the tap ratio across the line.
+ * The character of [line] under [x]. The OCR gives one box per character, so the
+ * box under the finger wins; without boxes the position is estimated from the tap
+ * ratio across the line.
  */
 internal fun charIndexAt(line: TextLineBox, x: Float?): Int {
     if (x == null || line.rect.width() <= 0) return 0

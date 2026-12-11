@@ -22,5 +22,6 @@ dependencyResolutionManagement {
 rootProject.name = "jisho-lens"
 
 include(":dictionary")
+include(":ocr")
 include(":cli")
 include(":app")

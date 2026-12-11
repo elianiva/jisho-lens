@@ -59,9 +59,9 @@ A component is a part of the app that lives outside the APK. Each one has a kind
 
 - The native app is a release candidate. It has no final stable release yet.
 - Segmentation loads the IPADIC model once per process (about 36 MB of heap) and adds about 13 MB to the APK.
-- Vertical manga text and stylized fonts are harder for ML Kit. Crop and zoom the image when recognition is poor.
-- The text recognition model ships in the APK, so the image fallback needs no Play services. The APK carries native code for `arm64-v8a` only, so it does not install on 32-bit ARM or x86 devices.
-- The screen lens reads every app with OCR, so very small or stylized text can be misread. Lines under about 36 pixels tall are read again at twice the size. An app that blocks screenshots, such as a banking app, shows as protected.
+- Stylized fonts and hand-drawn manga text are hard for the OCR. Crop and zoom the image when recognition is poor.
+- The PP-OCRv5 mobile models (about 21 MB) ship in the APK and run with ONNX Runtime, so OCR needs no Play services. The APK carries native code for `arm64-v8a` only, so it does not install on 32-bit ARM or x86 devices.
+- The screen lens reads every app with OCR, so very small or stylized text can be misread. An app that blocks screenshots, such as a banking app, shows as protected.
 - Jisho Lens takes the assistant gesture from Gemini or Google Assistant while it is the digital assistant. Circle to Search still works. If "Use screenshot" is off in the assistant settings, or the screen is withheld on Android 17, the lens says so and offers Allow.
 - The Anki action uses AnkiDroid's `ACTION_SEND` contract, not its LGPL-3.0 library, so the note is opened in AnkiDroid for you to confirm instead of being written silently. Without AnkiDroid the note goes to the system share sheet.
 - The app keeps the last 500 words you looked up, on the device, for the home screen. Bookmarks are not part of this version.
@@ -81,7 +81,7 @@ The lens uses the Assist API, not screen sharing or an accessibility service, so
 - DataStore for settings and per-word notes
 - `androidx.sqlite` bundled SQLite behind the `:dictionary` interface
 - FTS4 with `unicode61` for search
-- The Assist API for the screen lens, and ML Kit Japanese text recognition with the bundled model
+- The Assist API for the screen lens, and PP-OCRv5 mobile on ONNX Runtime for text recognition, in the pure JVM `:ocr` module
 - Android `TextToSpeech`, using the installed offline Japanese voice
 - Kuromoji 0.9.0 with the IPADIC model for segmentation (Apache-2.0)
 - Gradle 9.9.1 and AGP 9.5.1

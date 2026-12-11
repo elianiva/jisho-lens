@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - tap any character of a word to look it up, not only its first character. Helper verbs such as くださる and しまう answer for themselves, and そう stays with the word before it, so 遅れそう finds 遅れる
 - join a sentence that wraps across rows into one line, and drop furigana above it, so a lookup and its Anki sentence see the whole sentence. Headings stay apart from smaller text, and vertical columns join right to left
 - speak and send to Anki the sentence around the word instead of the whole line
+- read Japanese with PaddleOCR PP-OCRv5 mobile instead of ML Kit. Vertical text reads better, for example 吾輩は猫である instead of 口罪は推である, and each character still gets its own box for taps. The models add about 21 MB to the APK
 
 ### Fixed
 

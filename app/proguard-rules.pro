@@ -19,3 +19,6 @@
 -keep class com.atilika.kuromoji.** { *; }
 -keeppackagenames com.atilika.kuromoji.**
 -dontwarn com.atilika.kuromoji.**
+
+# ONNX Runtime's native code finds its Java classes and fields by name over JNI.
+-keep class ai.onnxruntime.** { *; }

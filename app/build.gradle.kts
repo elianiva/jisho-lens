@@ -162,7 +162,8 @@ dependencies {
     implementation(libs.androidx.splashscreen)
     implementation(libs.androidx.exifinterface)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.mlkit.text.recognition.japanese)
+    implementation(project(":ocr"))
+    implementation(libs.onnxruntime.android)
 
     testImplementation(libs.junit4)
     testImplementation(libs.kotlinx.coroutines.test)
