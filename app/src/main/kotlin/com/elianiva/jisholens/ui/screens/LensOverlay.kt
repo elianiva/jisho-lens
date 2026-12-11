@@ -44,7 +44,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -55,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,11 +65,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -101,6 +102,7 @@ import com.elianiva.jisholens.domain.hasKanji
 import com.elianiva.jisholens.domain.isKnown
 import com.elianiva.jisholens.screen.LensMessage
 import com.elianiva.jisholens.screen.LensUiState
+import com.elianiva.jisholens.screen.lensLineAt
 import com.elianiva.jisholens.screen.wordRect
 import com.elianiva.jisholens.ui.components.CandidateSheet
 import com.elianiva.jisholens.ui.components.ExpandedEntrySheet
@@ -116,6 +118,7 @@ import com.elianiva.jisholens.ui.components.fitOrigin
 import com.elianiva.jisholens.ui.components.fitScale
 import com.elianiva.jisholens.ui.components.sheetCard
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
+import kotlin.math.roundToInt
 import com.elianiva.jisholens.ui.theme.palette
 
 /**
@@ -139,7 +142,6 @@ fun LensOverlayContent(
     onExpand: () -> Unit,
     onCollapse: () -> Unit,
     onClearSelection: () -> Unit,
-    onRescan: () -> Unit,
     onCopy: (String) -> Unit,
     onMine: (Entry) -> Unit,
     onClose: () -> Unit,
@@ -147,6 +149,9 @@ fun LensOverlayContent(
     onSaveNote: ((String, String) -> Unit)? = null,
     onSpeak: ((String) -> Unit)? = null,
     onToggleStudy: () -> Unit = {},
+    onAllowScreen: () -> Unit = {},
+    onScrub: (imageX: Float, imageY: Float) -> Unit = { _, _ -> },
+    onScrubEnd: () -> Unit = {},
     insets: WindowInsets = WindowInsets.systemBars,
     // The screen as it was when the lens opened. Without it the lens draws over the live page.
     frozen: ImageBitmap? = null,
@@ -161,8 +166,9 @@ fun LensOverlayContent(
     val kind = when {
         state.message != null -> SheetKind.Message
         state.scanning -> SheetKind.Loading
-        state.lookingUp -> SheetKind.Lookup
+        // The last word stays up while the next one loads, so sliding over a line does not flash.
         state.candidates.isNotEmpty() -> SheetKind.Word
+        state.lookingUp -> SheetKind.Lookup
         state.selectedLine >= 0 -> SheetKind.NoEntry
         else -> SheetKind.Hint
     }
@@ -192,7 +198,10 @@ fun LensOverlayContent(
                 HighlightLayer(
                     state = state,
                     screenSize = screenSize,
+                    frozen = frozen,
                     onTap = { x, y -> onTap(x, y) },
+                    onScrub = onScrub,
+                    onScrubEnd = onScrubEnd,
                     sheetTop = sheetTop,
                     topBarBottom = topBarBottom,
                 )
@@ -201,7 +210,6 @@ fun LensOverlayContent(
                     state = state,
                     insets = insets,
                     onToggleStudy = onToggleStudy,
-                    onRescan = onRescan,
                     onClose = onClose,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -235,7 +243,7 @@ fun LensOverlayContent(
                                 when (target) {
                                     SheetKind.Message -> MessageCard(
                                         message = state.message ?: LensMessage.NoText,
-                                        onRescan = onRescan,
+                                        onAllowScreen = onAllowScreen,
                                         onClose = onClose,
                                     )
                                     SheetKind.Loading -> StatusPill("Reading the page", MascotMood.Looking)
@@ -252,7 +260,7 @@ fun LensOverlayContent(
                                         onCopy = onCopy,
                                         onMine = onMine,
                                         onSpeak = onSpeak,
-                                        onSpeakSentence = state.line?.text
+                                        onSpeakSentence = state.sentence
                                             ?.takeIf { onSpeak != null }
                                             ?.let { sentence -> { onSpeak?.invoke(sentence) } },
                                         onSaveNote = onSaveNote,
@@ -262,7 +270,7 @@ fun LensOverlayContent(
                                         onCopy = onCopy,
                                         onClearSelection = onClearSelection,
                                     )
-                                    SheetKind.Hint -> StatusPill(if (state.lines.isEmpty()) "Nothing to read" else "Tap a word", MascotMood.Idle)
+                                    SheetKind.Hint -> StatusPill(if (state.lines.isEmpty()) "Nothing to read" else "Tap or slide over a word", MascotMood.Idle)
                                 }
                             }
                         }
@@ -333,7 +341,10 @@ private fun ScanBeam() {
 private fun HighlightLayer(
     state: LensUiState,
     screenSize: IntSize,
+    frozen: ImageBitmap?,
     onTap: (Float, Float) -> Unit,
+    onScrub: (Float, Float) -> Unit,
+    onScrubEnd: () -> Unit,
     sheetTop: Float,
     topBarBottom: Float,
 ) {
@@ -344,6 +355,12 @@ private fun HighlightLayer(
     val border = with(density) { 1.5.dp.toPx() }
     val textMeasurer = rememberTextMeasurer()
     var canvas by remember { mutableStateOf(IntSize.Zero) }
+    // Where a sliding finger is, for the magnifier; null while no finger slides.
+    var finger by remember { mutableStateOf<Offset?>(null) }
+    // The card rises while a finger slides, so the gesture reads the newest edges instead of
+    // restarting on them, which would drop the slide halfway.
+    val sheetEdge by rememberUpdatedState(sheetTop)
+    val barEdge by rememberUpdatedState(topBarBottom)
 
     // Lines fade in one after another, top to bottom.
     val reveal = remember(state.lines) { Animatable(if (motion) 0f else state.lines.size.toFloat()) }
@@ -378,20 +395,22 @@ private fun HighlightLayer(
             val base = fitScale(canvas, screenSize.width, screenSize.height)
             val origin = fitOrigin(canvas, screenSize.width, screenSize.height, base)
             state.lines.forEach { line ->
-                if (line.rect.width() <= 0) return@forEach
-                with(density) {
-                    Box(
-                        Modifier
-                            .offset { IntOffset((origin.x + line.rect.left * base).toInt(), (origin.y + line.rect.top * base).toInt()) }
-                            .size((line.rect.width() * base).toDp(), (line.rect.height() * base).toDp())
-                            .semantics {
-                                contentDescription = line.text
-                                onClick(label = "Look up a word") {
-                                    onTap(line.rect.exactCenterX(), line.rect.exactCenterY())
-                                    true
-                                }
-                            },
-                    )
+                line.rows.forEachIndexed { row, (_, rect) ->
+                    if (rect.width() <= 0) return@forEachIndexed
+                    with(density) {
+                        Box(
+                            Modifier
+                                .offset { IntOffset((origin.x + rect.left * base).toInt(), (origin.y + rect.top * base).toInt()) }
+                                .size((rect.width() * base).toDp(), (rect.height() * base).toDp())
+                                .semantics {
+                                    contentDescription = line.rowText(row)
+                                    onClick(label = "Look up a word") {
+                                        onTap(rect.exactCenterX(), rect.exactCenterY())
+                                        true
+                                    }
+                                },
+                        )
+                    }
                 }
             }
         }
@@ -400,30 +419,44 @@ private fun HighlightLayer(
         modifier = Modifier
             .fillMaxSize()
             .onSizeChanged { canvas = it }
-            .pointerInput(state.lines, screenSize, canvas, sheetTop, topBarBottom) {
+            .pointerInput(state.lines, screenSize) {
                 val slop = viewConfiguration.touchSlop
+                fun toImage(position: Offset): Offset? {
+                    val base = fitScale(canvas, screenSize.width, screenSize.height)
+                    val origin = fitOrigin(canvas, screenSize.width, screenSize.height, base)
+                    val x = (position.x - origin.x) / base
+                    val y = (position.y - origin.y) / base
+                    return if (x in 0f..screenSize.width.toFloat() && y in 0f..screenSize.height.toFloat()) Offset(x, y) else null
+                }
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    if (down.position.y >= sheetTop || down.position.y <= topBarBottom) {
+                    if (down.position.y >= sheetEdge || down.position.y <= barEdge) {
                         return@awaitEachGesture
                     }
+                    // A drag that starts on text slides the selection along with the finger.
+                    val onText = toImage(down.position)?.let { lensLineAt(state.lines, it.x, it.y) >= 0 } == true
                     var total = Offset.Zero
+                    var scrubbing = false
                     var change = down
                     while (change.pressed) {
                         val event = awaitPointerEvent()
                         val next = event.changes.firstOrNull { it.id == down.id } ?: break
                         total += next.positionChange()
-                        if (total.getDistance() > slop) next.consume()
+                        if (total.getDistance() > slop) {
+                            next.consume()
+                            scrubbing = scrubbing || onText
+                        }
+                        if (scrubbing && next.pressed) {
+                            finger = next.position
+                            toImage(next.position)?.let { onScrub(it.x, it.y) }
+                        }
                         change = next
                     }
-                    if (total.getDistance() <= slop) {
-                        val base = fitScale(canvas, screenSize.width, screenSize.height)
-                        val origin = fitOrigin(canvas, screenSize.width, screenSize.height, base)
-                        val x = (down.position.x - origin.x) / base
-                        val y = (down.position.y - origin.y) / base
-                        if (x in 0f..screenSize.width.toFloat() && y in 0f..screenSize.height.toFloat()) {
-                            onTap(x, y)
-                        }
+                    if (scrubbing) {
+                        finger = null
+                        onScrubEnd()
+                    } else if (total.getDistance() <= slop) {
+                        toImage(down.position)?.let { onTap(it.x, it.y) }
                     }
                 }
             },
@@ -441,20 +474,22 @@ private fun HighlightLayer(
                 val alpha = (reveal.value - index).coerceIn(0f, 1f)
                 if (alpha <= 0f) return@forEachIndexed
                 val selected = index == state.selectedLine
-                val lift = (1f - alpha) * line.rect.height() * 0.15f
-                val topLeft = Offset(line.rect.left - 6f, line.rect.top - 4f + lift)
-                val size = Size(line.rect.width() + 12f, line.rect.height() + 8f)
                 // Study mode marks words, so the lines step back to a faint wash.
                 val wash = if (state.study) 0.06f else if (selected) 0.16f else 0.12f
-                drawRoundRect(palette.sky.strong.copy(alpha = wash * alpha), topLeft, size, CornerRadius(12f))
-                if (selected && state.wordBox == null) {
-                    drawRoundRect(
-                        color = palette.sky.strong.copy(alpha = 0.6f),
-                        topLeft = topLeft,
-                        size = size,
-                        cornerRadius = CornerRadius(12f),
-                        style = Stroke(width = hairline),
-                    )
+                line.rows.forEach { (_, rect) ->
+                    val lift = (1f - alpha) * rect.height() * 0.15f
+                    val topLeft = Offset(rect.left - 6f, rect.top - 4f + lift)
+                    val size = Size(rect.width() + 12f, rect.height() + 8f)
+                    drawRoundRect(palette.sky.strong.copy(alpha = wash * alpha), topLeft, size, CornerRadius(12f))
+                    if (selected && state.wordBox == null) {
+                        drawRoundRect(
+                            color = palette.sky.strong.copy(alpha = 0.6f),
+                            topLeft = topLeft,
+                            size = size,
+                            cornerRadius = CornerRadius(12f),
+                            style = Stroke(width = hairline),
+                        )
+                    }
                 }
             }
             if (state.study) {
@@ -483,7 +518,7 @@ private fun HighlightLayer(
                         val style = TextStyle(
                             color = (if (known) palette.sky.strong.copy(alpha = 0.5f) else palette.sky.strong).copy(alpha = alpha),
                             fontSize = with(density) {
-                                (line.rect.height() * 0.30f).coerceIn(10f, 44f).toSp()
+                                (rect.height() * 0.30f).coerceIn(10f, 44f).toSp()
                             },
                             localeList = JapaneseLocale,
                         )
@@ -515,6 +550,54 @@ private fun HighlightLayer(
                 )
             }
         }
+        // The magnifier: the finger covers the text it slides over, so the text under it,
+        // and the selection, show enlarged above it.
+        val touch = finger
+        if (touch != null && frozen != null) {
+            val radius = with(density) { 54.dp.toPx() }
+            val lift = with(density) { 40.dp.toPx() }
+            val zoom = 1.6f
+            val above = touch.y - radius - lift
+            val side = radius + lift
+            val center = when {
+                above >= topBarBottom + radius -> Offset(touch.x.coerceIn(radius + 8f, size.width - radius - 8f), above)
+                // Under the top bar it goes beside the finger, behind the reading direction when it
+                // fits. Below the finger it would fall under the card.
+                touch.x - side >= radius + 8f -> Offset(touch.x - side, touch.y.coerceAtLeast(topBarBottom + radius))
+                else -> Offset(touch.x + side, touch.y.coerceAtLeast(topBarBottom + radius))
+            }
+            // The page region under the finger, in page pixels.
+            val half = radius / (base * zoom)
+            val source = Rect(
+                Offset((touch.x - origin.x) / base - half, (touch.y - origin.y) / base - half),
+                Size(half * 2, half * 2),
+            )
+            val lens = Rect(center.x - radius, center.y - radius, center.x + radius, center.y + radius)
+            fun toLens(rect: android.graphics.Rect) = Rect(
+                lens.left + (rect.left - source.left) / source.width * lens.width,
+                lens.top + (rect.top - source.top) / source.height * lens.height,
+                lens.left + (rect.right - source.left) / source.width * lens.width,
+                lens.top + (rect.bottom - source.top) / source.height * lens.height,
+            )
+            val circle = Path().apply { addOval(lens) }
+            drawCircle(Color.Black.copy(alpha = 0.18f), radius + 3f, center + Offset(0f, 4f))
+            clipPath(circle) {
+                drawRect(Color.White, lens.topLeft, lens.size)
+                drawImage(
+                    image = frozen,
+                    srcOffset = IntOffset(source.left.roundToInt(), source.top.roundToInt()),
+                    srcSize = IntSize(source.width.roundToInt(), source.height.roundToInt()),
+                    dstOffset = IntOffset(lens.left.roundToInt(), lens.top.roundToInt()),
+                    dstSize = IntSize(lens.width.roundToInt(), lens.height.roundToInt()),
+                )
+                state.wordBox?.let { word ->
+                    val box = toLens(word)
+                    drawRoundRect(palette.mint.strong.copy(alpha = 0.18f), box.topLeft, box.size, CornerRadius(12f))
+                    drawRoundRect(palette.mint.strong, box.topLeft, box.size, CornerRadius(12f), style = Stroke(width = border))
+                }
+            }
+            drawCircle(palette.mint.strong, radius, center, style = Stroke(width = border * 1.5f))
+        }
     }
 }
 
@@ -524,7 +607,6 @@ private fun LensTopBar(
     state: LensUiState,
     insets: WindowInsets,
     onToggleStudy: () -> Unit,
-    onRescan: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -551,21 +633,6 @@ private fun LensTopBar(
         }
         Spacer(Modifier.weight(1f))
         MetaPill(state, card)
-        GlassButton(
-            onClick = { if (!state.scanning) onRescan() },
-            description = "Read the screen again",
-            container = card,
-        ) {
-            val motion = LocalDecorativeMotion.current
-            val turn = remember { Animatable(0f) }
-            LaunchedEffect(state.scanning) {
-                if (state.scanning && motion) {
-                    turn.snapTo(0f)
-                    turn.animateTo(360f, tween(700, easing = FastOutSlowInEasing))
-                }
-            }
-            Icon(Icons.Rounded.Refresh, null, Modifier.size(20.dp).graphicsLayer { rotationZ = turn.value })
-        }
     }
 }
 
@@ -685,7 +752,7 @@ private fun NoEntryCard(
 @Composable
 private fun MessageCard(
     message: LensMessage,
-    onRescan: () -> Unit,
+    onAllowScreen: () -> Unit,
     onClose: () -> Unit,
 ) {
     val title: String
@@ -694,17 +761,22 @@ private fun MessageCard(
     when (message) {
         LensMessage.NoText -> {
             title = "No Japanese text here"
-            body = "Scroll to some Japanese, then rescan. Very small or stylized text can be hard to read."
+            body = "Very small or stylized text can be hard to read."
             mood = MascotMood.Sleepy
         }
         LensMessage.Protected -> {
             title = "This app hides its screen"
-            body = "This app blocks screen sharing. Copy the text and look it up instead."
+            body = "Copy the text and look it up instead."
+            mood = MascotMood.Oops
+        }
+        LensMessage.NoAccess -> {
+            title = "Jisho Lens can't see the screen"
+            body = "Let the assistant use screenshots."
             mood = MascotMood.Oops
         }
         LensMessage.Failed -> {
-            title = "The screen was not captured"
-            body = "Try again, or copy the text and look it up."
+            title = "The page could not be read"
+            body = "Close the lens and open it again."
             mood = MascotMood.Oops
         }
     }
@@ -729,7 +801,7 @@ private fun MessageCard(
             modifier = Modifier.padding(top = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            PillButton("Rescan", onClick = onRescan, ink = true, icon = { Icon(Icons.Rounded.Refresh, null, Modifier.size(16.dp)) })
+            if (message == LensMessage.NoAccess) PillButton("Allow", onClick = onAllowScreen, ink = true)
             PillButton("Close", onClick = onClose)
         }
     }

@@ -43,7 +43,7 @@ class LensPageReader(private val ocr: OcrEngine) {
                     bigger.recycle()
                 }
             }
-            val lines = boxes.mapNotNull { it.toLensLine() }.sortedWith(compareBy({ it.rect.top }, { it.rect.left }))
+            val lines = mergeWrappedLines(boxes.mapNotNull { it.toLensLine() })
             if (lines.isEmpty()) LensReading.NoText else LensReading.Lines(lines)
         } catch (cancelled: CancellationException) {
             throw cancelled

@@ -5,7 +5,6 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
 
     <application
         android:name=".JishoLensApp"
@@ -60,23 +59,25 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
-        <!-- The screen lens: one screen-sharing session per unlock, read only when the
-             lens opens. No accessibility service and no overlay permission. -->
+        <!-- The screen lens: Jisho Lens as the digital assistant gets Android's screenshot
+             on the assistant gesture. No accessibility service, no screen sharing, and no
+             overlay permission. -->
         <service
-            android:name=".screen.ScreenCaptureService"
-            android:exported="false"
-            android:foregroundServiceType="mediaProjection" />
-
-        <service
-            android:name=".screen.LensTileService"
+            android:name=".screen.LensInteractionService"
             android:exported="true"
-            android:icon="@drawable/ic_screen_lens"
-            android:label="@string/screen_lens_tile"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/voice_interaction_service" />
             <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE" />
+                <action android:name="android.service.voice.VoiceInteractionService" />
             </intent-filter>
         </service>
+
+        <service
+            android:name=".screen.LensSessionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
 
         <activity
             android:name=".screen.LensActivity"

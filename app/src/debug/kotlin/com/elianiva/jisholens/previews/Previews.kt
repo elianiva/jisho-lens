@@ -205,9 +205,7 @@ private fun Home(dark: Boolean) {
         onOpenDictionaries = {},
         onCamera = {},
         onGallery = {},
-        sharing = dark,
-        tileAdded = true,
-        onAddTile = {},
+        assistant = true,
         knownCount = 1284,
         lookups = lookups,
         now = now,
@@ -219,6 +217,12 @@ private fun Home(dark: Boolean) {
 @Composable
 fun ScanHomeNoDictionary() = Frame(false) {
     ScanHomeContent(hasDictionary = false, onOpenDictionaries = {}, onCamera = {}, onGallery = {})
+}
+
+@Preview(name = "Scan home not assistant", widthDp = W, heightDp = H)
+@Composable
+fun ScanHomeNotAssistant() = Frame(false) {
+    ScanHomeContent(hasDictionary = true, onOpenDictionaries = {}, onCamera = {}, onGallery = {})
 }
 
 @Composable
@@ -384,7 +388,6 @@ private fun Lens(state: LensUiState, dark: Boolean = false, showPage: Boolean = 
             onExpand = {},
             onCollapse = {},
             onClearSelection = {},
-            onRescan = {},
             onCopy = {},
             onMine = {},
             onToggleStudy = {},
@@ -524,6 +527,10 @@ fun LensNoText() = Lens(lensState(lines = emptyList(), message = LensMessage.NoT
 @Preview(name = "Lens protected", widthDp = W, heightDp = H)
 @Composable
 fun LensProtected() = Lens(lensState(lines = emptyList(), message = LensMessage.Protected), showPage = false)
+
+@Preview(name = "Lens no access", widthDp = W, heightDp = H)
+@Composable
+fun LensNoAccess() = Lens(lensState(lines = emptyList(), message = LensMessage.NoAccess), showPage = false)
 
 @Preview(name = "Lens full entry", widthDp = W, heightDp = H)
 @Composable

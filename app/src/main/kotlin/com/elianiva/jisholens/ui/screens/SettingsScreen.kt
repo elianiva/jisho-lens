@@ -56,7 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.elianiva.jisholens.BuildConfig
 import com.elianiva.jisholens.data.AppContainer
-import com.elianiva.jisholens.screen.ScreenCaptureService
+import com.elianiva.jisholens.screen.openAssistantSettings
+import com.elianiva.jisholens.screen.rememberIsLensAssistant
 import com.elianiva.jisholens.data.AppTheme
 import com.elianiva.jisholens.data.Settings
 import com.elianiva.jisholens.ui.components.SectionLabel
@@ -78,7 +79,7 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
-    val sharing by ScreenCaptureService.active.collectAsStateWithLifecycle()
+    val assistant = rememberIsLensAssistant()
 
     fun open(url: String) {
         try {
@@ -104,8 +105,8 @@ fun SettingsScreen(
         onFullText = { scope.launch { container.settings.setFullTextSearch(it) } },
         onOpenDictionaries = onOpenDictionaries,
         onOpenLink = ::open,
-        sharing = sharing,
-        onStopSharing = { ScreenCaptureService.stop(context) },
+        assistant = assistant,
+        onOpenAssistant = { context.openAssistantSettings() },
     )
 }
 
@@ -121,8 +122,8 @@ fun SettingsContent(
     onOpenDictionaries: () -> Unit,
     onOpenLink: (String) -> Unit,
     modifier: Modifier = Modifier,
-    sharing: Boolean = false,
-    onStopSharing: () -> Unit = {},
+    assistant: Boolean = false,
+    onOpenAssistant: () -> Unit = {},
 ) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
@@ -213,13 +214,13 @@ fun SettingsContent(
             SectionLabel("Screen lens")
             SegmentedList {
                 SegmentedListItem(
-                    onClick = { if (sharing) onStopSharing() },
+                    onClick = onOpenAssistant,
                     shapes = roundRowShapes(),
                     colors = segmentedItemColors(),
                     leadingContent = { RowIcon(Icons.Rounded.CenterFocusStrong, MaterialTheme.palette.mint) },
-                    supportingContent = { Text(if (sharing) "On until you lock the phone" else "Off. The tile asks when you need it") },
-                    trailingContent = { if (sharing) Text("Stop", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) },
-                    content = { Text("Screen sharing") },
+                    supportingContent = { Text(if (assistant) "Jisho Lens" else "Another app") },
+                    trailingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null) },
+                    content = { Text("Digital assistant") },
                 )
             }
 

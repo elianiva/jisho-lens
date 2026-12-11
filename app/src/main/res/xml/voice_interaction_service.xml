@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android requires a recognition service name but never binds it for the assist gesture,
+     so it names the interaction service, as other screenshot assistants do. -->
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:recognitionService="com.elianiva.jisholens.screen.LensInteractionService"
+    android:sessionService="com.elianiva.jisholens.screen.LensSessionService"
+    android:supportsAssist="true"
+    android:usesAssistData="true"
+    android:usesAssistScreenshots="true" />

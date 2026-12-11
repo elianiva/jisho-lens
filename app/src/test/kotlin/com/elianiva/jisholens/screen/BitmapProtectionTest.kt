@@ -27,7 +27,7 @@ class BitmapProtectionTest {
         val shared = Bitmap.createBitmap(64, 128, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(shared)
         canvas.drawColor(Color.BLACK)
-        // Screen sharing keeps the clock and icons of the status bar over a secure window.
+        // A screenshot keeps the clock and icons of the status bar over a secure window.
         canvas.drawRect(4f, 0f, 30f, 6f, Paint().apply { color = Color.WHITE })
         assertTrue(shared.isProtected())
     }

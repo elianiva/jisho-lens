@@ -62,6 +62,78 @@ class LensTextTest {
         assertTrue(!line.text[line.nearestWordOffset(space)].isWhitespace())
     }
 
+    /** A row of [text] with even character boxes, [size] pixels per character. */
+    private fun row(text: String, left: Int, top: Int, size: Int = 40): LensLine {
+        val characters = text.indices.map { Rect(left + it * size, top, left + (it + 1) * size, top + size) }
+        return LensLine(text, Rect(left, top, left + text.length * size, top + size), characters)
+    }
+
+    /** A column of [text] read top to bottom. */
+    private fun column(text: String, left: Int, top: Int, size: Int = 40): LensLine {
+        val characters = text.indices.map { Rect(left, top + it * size, left + size, top + (it + 1) * size) }
+        return LensLine(text, Rect(left, top, left + size, top + text.length * size), characters)
+    }
+
+    @Test
+    fun `a sentence that wraps reads as one line, past the furigana between its rows`() {
+        val first = row("今日は友達とラーメンを食べに行っ", 40, 100)
+        val furigana = row("ともだち", 240, 148, size = 14)
+        val second = row("た。美味しかった", 40, 166)
+        val merged = mergeWrappedLines(listOf(second, furigana, first))
+
+        // The furigana is dropped: the lens draws its own, and it would catch taps aimed at the word.
+        assertEquals(listOf("今日は友達とラーメンを食べに行った。美味しかった"), merged.map { it.text })
+        val sentence = merged.single()
+        // A tap on where the furigana was finds the text, not nothing.
+        assertEquals(0, lensLineAt(merged, 250f, 155f))
+        // A tap on the second row lands on its own character, after the first row's.
+        val ta = sentence.characterAt(60f, 186f)
+        assertEquals('た', sentence.text[ta])
+        assertEquals(first.text.length, ta)
+        assertEquals(0, lensLineAt(merged, 60f, 186f))
+        // The word cut by the wrap is boxed on the row where it starts.
+        val go = sentence.text.indexOf("行った")
+        assertEquals(first.rect.bottom, sentence.wordRect(go, go + 3).bottom)
+    }
+
+    @Test
+    fun `a heading does not join the smaller text under it, and a short row does not join a longer one`() {
+        val heading = row("設定", 40, 100, size = 60)
+        val body = row("ネットワークとインターネット", 40, 170)
+        val title = row("通知", 40, 300)
+        val subtitle = row("履歴、会話、アラーム", 40, 345)
+        // A settings title over its slightly smaller, shorter summary.
+        val setting = row("ネットワークとインターネット", 40, 500, size = 48)
+        val summary = row("モバイル、アクセスポイント", 40, 552, size = 39)
+        assertEquals(6, mergeWrappedLines(listOf(heading, body, title, subtitle, setting, summary)).size)
+    }
+
+    @Test
+    fun `a column that OCR split in two is one column again`() {
+        val head = column("吾輩", 500, 100)
+        val rest = column("はここで始めて人間というものを見た。", 500, 185)
+        val merged = mergeWrappedLines(listOf(rest, head))
+        assertEquals(listOf("吾輩はここで始めて人間というものを見た。"), merged.map { it.text })
+        assertEquals(1, merged.single().rows.size)
+    }
+
+    @Test
+    fun `vertical columns wrap right to left`() {
+        val right = column("吾輩は猫である。名前", 500, 100)
+        val left = column("はまだ無い。", 440, 100)
+        val merged = mergeWrappedLines(listOf(left, right))
+        assertEquals(listOf("吾輩は猫である。名前はまだ無い。"), merged.map { it.text })
+        assertTrue(merged.single().vertical)
+    }
+
+    @Test
+    fun `the sentence around a word stops at the sentence ends and keeps its closing quote`() {
+        val line = LensLine("雨だった。彼は「もう帰る」と言った。また明日。", Rect(0, 0, 100, 10))
+        val word = line.text.indexOf("帰る")
+        assertEquals("彼は「もう帰る」と言った。", line.sentenceAround(word, word + 2))
+        assertEquals("また明日。", line.sentenceAround(line.text.indexOf("明日"), line.text.indexOf("明日") + 2))
+    }
+
     @Test
     fun `a line is the same line after others are added above it`() {
         val before = LensLine("日本語", Rect(40, 700, 300, 760))

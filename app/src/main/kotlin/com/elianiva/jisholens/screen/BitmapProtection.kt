@@ -7,7 +7,7 @@ import android.graphics.Bitmap
  * comes back as one flat, usually black, color. OCR would report no text, which is true
  * but misleading, so the lens says the screen is protected instead.
  *
- * Screen sharing paints a secure window black but keeps the status bar and navigation bar,
+ * A screenshot paints a secure window black but can keep the status bar and navigation bar,
  * so only the band between them is sampled.
  */
 internal fun Bitmap.isProtected(): Boolean {

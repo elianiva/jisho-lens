@@ -66,9 +66,8 @@ import com.elianiva.jisholens.data.AppContainer
 import com.elianiva.jisholens.domain.Lookup
 import com.elianiva.jisholens.domain.calendarLabel
 import com.elianiva.jisholens.domain.lookupStats
-import com.elianiva.jisholens.screen.ScreenCaptureService
-import com.elianiva.jisholens.screen.addLensTile
-import com.elianiva.jisholens.screen.canAddLensTile
+import com.elianiva.jisholens.screen.openAssistantSettings
+import com.elianiva.jisholens.screen.rememberIsLensAssistant
 import com.elianiva.jisholens.ui.components.LocalDecorativeMotion
 import com.elianiva.jisholens.ui.components.Mascot
 import com.elianiva.jisholens.ui.components.MascotMood
@@ -102,8 +101,7 @@ fun ScanHomeScreen(
     val dictionaries by container.dictionaries.collectAsStateWithLifecycle()
     val hasDictionary = dictionaries.any { it.enabled }
     var cameraPath by remember { mutableStateOf<String?>(null) }
-    val sharing by ScreenCaptureService.active.collectAsStateWithLifecycle()
-    var tileAdded by remember { mutableStateOf(false) }
+    val assistant = rememberIsLensAssistant()
     val known by container.settings.knownWords.collectAsStateWithLifecycle(initialValue = emptySet())
     val lookups by container.settings.lookups.collectAsStateWithLifecycle(initialValue = emptyList())
 
@@ -132,9 +130,8 @@ fun ScanHomeScreen(
         onGallery = {
             gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         },
-        sharing = sharing,
-        tileAdded = tileAdded,
-        onAddTile = if (canAddLensTile) ({ context.addLensTile { tileAdded = it } }) else null,
+        assistant = assistant,
+        onSetAssistant = { context.openAssistantSettings() },
         knownCount = known.size,
         lookups = lookups,
         onOpenWord = onOpenWord,
@@ -152,9 +149,8 @@ fun ScanHomeContent(
     onCamera: () -> Unit,
     onGallery: () -> Unit,
     modifier: Modifier = Modifier,
-    sharing: Boolean = false,
-    tileAdded: Boolean = false,
-    onAddTile: (() -> Unit)? = null,
+    assistant: Boolean = false,
+    onSetAssistant: () -> Unit = {},
     knownCount: Int = 0,
     lookups: List<Lookup> = emptyList(),
     onOpenWord: (String) -> Unit = {},
@@ -208,7 +204,7 @@ fun ScanHomeContent(
             hue = palette.sky,
             onClick = when {
                 !hasDictionary -> onOpenDictionaries
-                onAddTile != null && !tileAdded -> onAddTile
+                !assistant -> onSetAssistant
                 else -> null
             },
             modifier = Modifier.fillMaxWidth().heightIn(min = 132.dp),
@@ -216,7 +212,7 @@ fun ScanHomeContent(
                 Mascot(
                     mood = when {
                         !hasDictionary -> MascotMood.Sleepy
-                        sharing -> MascotMood.Happy
+                        assistant -> MascotMood.Happy
                         else -> MascotMood.Idle
                     },
                     modifier = Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 18.dp).size(70.dp, 57.dp),
@@ -225,21 +221,12 @@ fun ScanHomeContent(
         ) {
             MonoLabel("Screen lens", color = palette.sky.strong)
             Text(
-                text = when {
-                    sharing -> "Sharing"
-                    onAddTile != null && !tileAdded -> "Add the tile"
-                    else -> "Ready"
-                },
+                text = if (assistant) "Ready" else "Set as assistant",
                 modifier = Modifier.padding(top = 10.dp),
                 style = MaterialTheme.typography.headlineMediumEmphasized.copy(fontWeight = FontWeight.ExtraBold),
             )
             Text(
-                text = when {
-                    sharing -> "Shared until you lock"
-                    onAddTile != null && !tileAdded -> "Puts Screen lens in Quick Settings"
-                    onAddTile == null -> "Quick Settings › Edit › Screen lens"
-                    else -> "Tap the tile over any app"
-                },
+                text = if (assistant) "Call the assistant over any app" else "Takes the assistant gesture",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

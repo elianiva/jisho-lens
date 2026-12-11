@@ -23,15 +23,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Why the lens has nothing to show. Each one has a way forward. */
+/** Why the lens has nothing to show. */
 enum class LensMessage {
     /** No Japanese found on the page. */
     NoText,
 
-    /** The app hides its window from screen sharing. */
+    /** The app on screen hides its window from screenshots. */
     Protected,
 
-    /** The screen could not be captured or read. */
+    /** The reader kept the screen from the assistant, so Android sent no screenshot. */
+    NoAccess,
+
+    /** Recognition failed on the page. */
     Failed,
 }
 
@@ -56,6 +59,9 @@ data class LensUiState(
     val word: ScanWord? get() = candidates.getOrNull(selectedCandidate)
     val entries: List<Entry> get() = word?.entries.orEmpty()
 
+    /** The sentence around the selected word, for the card and for speech. */
+    val sentence: String? get() = line?.let { line -> word?.let { line.sentenceAround(it.start, it.end) } ?: line.text }
+
     /** How much of the page the reader already knows, counted once per headword. */
     val coverage: Coverage get() = pageCoverage(lineWords.values.flatten(), knownWords)
 
@@ -69,8 +75,8 @@ data class LensUiState(
 
 /**
  * Holds the lens over one frozen page: the lines recognition found, the word being looked
- * up, and the ten-minute idle stop. The page itself belongs to the caller, which hands a
- * new one to [read] on every rescan.
+ * up, and the ten-minute idle stop. The page itself belongs to the caller, which hands it
+ * to [read].
  */
 class LensPresenter(
     private val repository: DictionaryRepository,
@@ -88,6 +94,9 @@ class LensPresenter(
     private var studyJob: Job? = null
     private var idleJob: Job? = null
     private var selectionToken = 0
+    private var pendingLine = -1
+    private var pendingOffset = -1
+    private var recordPending = false
 
     init {
         scope.launch {
@@ -98,18 +107,10 @@ class LensPresenter(
         }
     }
 
-    /** Clears the page while a new one is captured. */
-    fun capturing() {
-        touch()
+    /** There is no page to read, for the reason [message] gives. */
+    fun unavailable(message: LensMessage) {
         readJob?.cancel()
-        clearSelection()
-        _state.update { it.copy(lines = emptyList(), scanning = true, message = null, lineWords = emptyMap()) }
-    }
-
-    /** The capture failed, so there is no page to read. */
-    fun failed() {
-        readJob?.cancel()
-        _state.update { it.copy(lines = emptyList(), scanning = false, message = LensMessage.Failed) }
+        _state.update { it.copy(lines = emptyList(), scanning = false, message = message) }
     }
 
     fun close() {
@@ -131,41 +132,84 @@ class LensPresenter(
         if (on) scanStudyLines() else studyJob?.cancel()
     }
 
-    fun onTap(imageX: Float, imageY: Float) {
+    fun onTap(imageX: Float, imageY: Float) = select(imageX, imageY, record = true)
+
+    /**
+     * A finger sliding across the page selects the word under it as it goes, like hovering
+     * with a pop-up dictionary. Only the word it lifts on counts as a lookup.
+     */
+    fun onScrub(imageX: Float, imageY: Float) = select(imageX, imageY, record = false)
+
+    /** The finger lifted: the word it ended on counts as a lookup. */
+    fun onScrubEnd() {
+        val word = _state.value.word
+        if (_state.value.lookingUp || word == null) {
+            recordPending = true
+        } else {
+            record(word)
+        }
+    }
+
+    private fun select(imageX: Float, imageY: Float, record: Boolean) {
         touch()
-        val lines = _state.value.lines
+        val current = _state.value
+        val lines = current.lines
         val index = lensLineAt(lines, imageX, imageY)
         if (index < 0) {
-            clearSelection()
+            if (record) clearSelection()
             return
         }
         val line = lines[index]
         val offset = line.nearestWordOffset(line.characterAt(imageX, imageY))
-        val token = ++selectionToken
-        selectionJob?.cancel()
-        _state.update {
-            it.copy(
-                selectedLine = index,
-                candidates = emptyList(),
-                selectedCandidate = 0,
-                expanded = false,
-                lookingUp = true,
-            )
+        // A finger still on the selected word, or on the character being looked up, changes nothing.
+        val onShownWord = index == current.selectedLine && current.word?.let { offset >= it.start && offset < it.end } == true
+        if (onShownWord && !record && !current.lookingUp) return
+        if (index == pendingLine && offset == pendingOffset && current.lookingUp) return
+        pendingLine = index
+        pendingOffset = offset
+        selectionToken++
+        // The card keeps the last word until the next one is ready, so sliding across the
+        // page does not flash the loading pill between words.
+        if (current.candidates.isEmpty()) {
+            _state.update { it.copy(selectedLine = index, expanded = false, lookingUp = true) }
+        } else {
+            _state.update { it.copy(lookingUp = true) }
         }
-        selectionJob = scope.launch {
+        // A sliding finger lets the running lookup finish and show its word, then that lookup
+        // goes on to where the finger is now. Cancelling it instead would show nothing at all
+        // while the finger moves faster than a lookup.
+        if (!record && selectionJob?.isActive == true) return
+        selectionJob?.cancel()
+        selectionJob = scope.launch { lookUpPending(record) }
+    }
+
+    /** Looks up the pending word until the finger has stopped moving to new words. */
+    private suspend fun lookUpPending(record: Boolean) {
+        while (true) {
+            val token = selectionToken
+            val index = pendingLine
+            val line = _state.value.lines.getOrNull(index) ?: return
             val words = try {
-                repository.scanAt(line.text, offset)
+                repository.scanAt(line.text, pendingOffset)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 emptyList()
             }
-            if (token != selectionToken) return@launch
+            val settled = token == selectionToken
             _state.update {
-                it.copy(candidates = words, selectedCandidate = 0, lookingUp = false)
+                it.copy(selectedLine = index, candidates = words, selectedCandidate = 0, expanded = false, lookingUp = !settled)
             }
-            words.firstOrNull()?.entries?.firstOrNull()?.let { settings.recordLookup(it.expression) }
+            if (!settled) continue
+            val word = words.firstOrNull() ?: return
+            if (record || recordPending) record(word)
+            return
         }
+    }
+
+    private fun record(word: ScanWord) {
+        recordPending = false
+        word.entries.firstOrNull()?.let { entry -> scope.launch { settings.recordLookup(entry.expression) } }
     }
 
     fun selectCandidate(index: Int) {
@@ -177,6 +221,9 @@ class LensPresenter(
     fun clearSelection() {
         selectionToken++
         selectionJob?.cancel()
+        pendingLine = -1
+        pendingOffset = -1
+        recordPending = false
         _state.update {
             it.copy(
                 selectedLine = -1,
