@@ -17,6 +17,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -71,15 +73,20 @@ fun GlossaryContent(
     when (element) {
         JsonNull -> Unit
         is JsonArray -> {
-            if (element.any(::isBlock)) {
+            // Both walk the whole subtree, so they run once per glossary, not on every
+            // recomposition of a card that scrolls back into view.
+            val block = remember(element) { element.any(::isBlock) }
+            if (block) {
                 Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     element.forEach { child ->
                         GlossaryContent(child, dictionaryId, loadMedia, onQuery)
                     }
                 }
             } else {
+                val query by rememberUpdatedState(onQuery)
+                val linkColor = MaterialTheme.colorScheme.primary
                 Text(
-                    text = inline(element, onQuery, MaterialTheme.colorScheme.primary),
+                    text = remember(element, linkColor) { inline(element, { query(it) }, linkColor) },
                     modifier = modifier,
                     style = glossaryStyle(),
                     color = MaterialTheme.colorScheme.onSurface,
@@ -199,9 +206,7 @@ private fun DictionaryImage(
     val path = (element["path"] as? JsonPrimitive)?.contentOrNull ?: return
     val bitmap by produceState<ImageBitmap?>(initialValue = null, dictionaryId, path) {
         value = withContext(Dispatchers.IO) {
-            loadMedia(dictionaryId, path)
-                ?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-                ?.asImageBitmap()
+            loadMedia(dictionaryId, path)?.let(::decodeForGlossary)?.asImageBitmap()
         }
     }
     bitmap?.let { image ->
@@ -217,6 +222,20 @@ private fun DictionaryImage(
         )
     }
 }
+
+/**
+ * Decodes a dictionary image no larger than the glossary shows it: a full-width image at
+ * most 220 dp tall never needs more than [MAX_IMAGE_SIDE] pixels on a side.
+ */
+private fun decodeForGlossary(bytes: ByteArray): android.graphics.Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    var sample = 1
+    while (bounds.outWidth / (sample * 2) >= MAX_IMAGE_SIDE || bounds.outHeight / (sample * 2) >= MAX_IMAGE_SIDE) sample *= 2
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+}
+
+private const val MAX_IMAGE_SIDE = 1080
 
 private fun isBlock(element: JsonElement): Boolean = when (element) {
     is JsonArray -> element.any(::isBlock)

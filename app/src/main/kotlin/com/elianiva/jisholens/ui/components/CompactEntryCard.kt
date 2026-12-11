@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -37,7 +38,7 @@ import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
@@ -252,7 +253,9 @@ private fun Chip(text: String, hue: Hue) {
 
 /** `jlpt-n4`, `JLPT N4`, or `N4` as a level, and anything else as null. */
 internal fun jlptLevel(tag: String): Int? =
-    Regex("""(?i)^(?:jlpt[\s_-]?)?n([1-5])$""").find(tag.trim())?.groupValues?.get(1)?.toInt()
+    JlptTag.find(tag.trim())?.groupValues?.get(1)?.toInt()
+
+private val JlptTag = Regex("""(?i)^(?:jlpt[\s_-]?)?n([1-5])$""")
 
 /**
  * The pitch as a line through one dot per mora, high or low, in the pattern's color. The
@@ -272,40 +275,54 @@ fun PitchDots(accent: PitchAccent, fallbackReading: String, modifier: Modifier =
     val draw = remember(accent, reading) { Animatable(if (motion) 0f else 1f) }
     LaunchedEffect(accent, reading) { draw.animateTo(1f, tween(520)) }
     val step = 18.dp
-    Canvas(
+    // The dots and the line are built once per size and accent; each frame of the draw-in
+    // only cuts the line to length.
+    Spacer(
         modifier
             .width(step * (points - 1) + 10.dp)
             .height(18.dp)
-            .semantics { contentDescription = "Pitch accent ${accent.label(count)}" },
-    ) {
-        val pad = 5.dp.toPx()
-        val stepPx = step.toPx()
-        val highY = 4.dp.toPx()
-        val lowY = size.height - 4.dp.toPx()
-        val dots = (1..points).map { index ->
-            val high = if (index > count) shape == PitchShape.Heiban else accent.isHigh(index, count)
-            Offset(pad + (index - 1) * stepPx, if (high) highY else lowY)
-        }
-        val path = Path().apply {
-            moveTo(dots.first().x, dots.first().y)
-            dots.drop(1).forEach { lineTo(it.x, it.y) }
-        }
-        val measure = PathMeasure().apply { setPath(path, false) }
-        val partial = Path()
-        measure.getSegment(0f, measure.length * draw.value, partial, true)
-        drawPath(partial, hue.strong, style = Stroke(1.75.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        dots.forEachIndexed { index, dot ->
-            val shown = ((draw.value * points) - index).coerceIn(0f, 1f)
-            if (shown <= 0f) return@forEachIndexed
-            val radius = 2.8.dp.toPx() * shown
-            if (index == count) {
-                drawCircle(hue.wash, radius, dot)
-                drawCircle(hue.strong, radius, dot, style = Stroke(1.4.dp.toPx()))
-            } else {
-                drawCircle(hue.strong, radius, dot)
-            }
-        }
-    }
+            .semantics { contentDescription = "Pitch accent ${accent.label(count)}" }
+            .drawWithCache {
+                val pad = 5.dp.toPx()
+                val stepPx = step.toPx()
+                val highY = 4.dp.toPx()
+                val lowY = size.height - 4.dp.toPx()
+                val dots = (1..points).map { index ->
+                    val high = if (index > count) shape == PitchShape.Heiban else accent.isHigh(index, count)
+                    Offset(pad + (index - 1) * stepPx, if (high) highY else lowY)
+                }
+                val path = Path().apply {
+                    moveTo(dots.first().x, dots.first().y)
+                    dots.drop(1).forEach { lineTo(it.x, it.y) }
+                }
+                val measure = PathMeasure().apply { setPath(path, false) }
+                val partial = Path()
+                val line = Stroke(1.75.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val ring = Stroke(1.4.dp.toPx())
+                onDrawBehind {
+                    val progress = draw.value
+                    val shownPath = if (progress >= 1f) {
+                        path
+                    } else {
+                        partial.rewind()
+                        measure.getSegment(0f, measure.length * progress, partial, true)
+                        partial
+                    }
+                    drawPath(shownPath, hue.strong, style = line)
+                    dots.forEachIndexed { index, dot ->
+                        val shown = ((progress * points) - index).coerceIn(0f, 1f)
+                        if (shown <= 0f) return@forEachIndexed
+                        val radius = 2.8.dp.toPx() * shown
+                        if (index == count) {
+                            drawCircle(hue.wash, radius, dot)
+                            drawCircle(hue.strong, radius, dot, style = ring)
+                        } else {
+                            drawCircle(hue.strong, radius, dot)
+                        }
+                    }
+                }
+            },
+    )
 }
 
 /** The first two senses as one paragraph; the full entry has the rest. */

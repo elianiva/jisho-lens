@@ -158,8 +158,9 @@ fun ScanHomeContent(
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
     val palette = MaterialTheme.palette
-    val stats = remember(lookups, now, zone) { lookupStats(lookups, now, zone) }
-    val date = remember(now, zone) { Instant.ofEpochMilli(now).atZone(zone).toLocalDate() }
+    // now changes on every recomposition, but the stats only change with the day.
+    val date = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    val stats = remember(lookups, date, zone) { lookupStats(lookups, now, zone) }
     val (month, day) = calendarLabel(date)
     val recent = remember(lookups) { lookups.map { it.expression }.distinct().take(12) }
     Column(

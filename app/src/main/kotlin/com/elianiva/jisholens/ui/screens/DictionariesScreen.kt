@@ -122,7 +122,8 @@ fun DictionariesScreen(
     DictionariesContent(
         dictionaries = dictionaries,
         importState = importState,
-        storedBytes = container.fileSize(),
+        // Read when the list changes, not on every import progress update.
+        storedBytes = remember(dictionaries) { container.fileSize() },
         snackbar = snackbar,
         onBack = onBack,
         onImport = importDictionary,

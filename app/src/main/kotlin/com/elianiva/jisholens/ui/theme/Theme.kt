@@ -32,11 +32,15 @@ fun JishoLensTheme(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val colors = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        darkTheme -> DarkColors
-        else -> LightColors
+    // A wallpaper scheme reads about 60 system colors and is a new object each time, which
+    // would invalidate every reader of the theme, so it is built once per setting.
+    val colors = remember(context, darkTheme, dynamicColor) {
+        when {
+            dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+                if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            darkTheme -> DarkColors
+            else -> LightColors
+        }
     }
     // Looping decoration stops when the system animator scale is off.
     val motion = remember(context) {
@@ -51,7 +55,7 @@ fun JishoLensTheme(
         MaterialExpressiveTheme(
             colorScheme = colors,
             motionScheme = MotionScheme.expressive(),
-            shapes = Shapes(),
+            shapes = AppShapes,
             typography = AppTypography,
             content = content,
         )
@@ -62,3 +66,5 @@ fun JishoLensTheme(
 @Suppress("UnusedReceiverParameter")
 val MaterialTheme.palette: JishoPalette
     @Composable @ReadOnlyComposable get() = LocalJishoPalette.current
+
+private val AppShapes = Shapes()

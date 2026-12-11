@@ -70,11 +70,12 @@ class ReaderViewModel(
                 val name = displayName(uri) ?: "Untitled"
                 val format = readerFormat(name)
                     ?: error("Choose a .txt, .srt, or .vtt file.")
-                val bytes = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                // Decoding and splitting a whole novel takes long enough to freeze the screen.
+                val lines = withContext(Dispatchers.IO) {
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: error("The file could not be opened.")
+                    readerLines(decodeReaderText(bytes), format)
                 }
-                val lines = readerLines(decodeReaderText(bytes), format)
                 if (lines.isEmpty()) error("The file has no lines to read.")
                 _state.value = ReaderUiState(fileName = name, lines = lines)
             } catch (cancelled: CancellationException) {

@@ -28,6 +28,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,13 +49,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -167,7 +169,9 @@ fun Mascot(
     val blush = MaterialTheme.palette.berry.strong
     val motion = LocalDecorativeMotion.current
     val transition = rememberInfiniteTransition(label = "mascot")
-    val blink by if (motion && mood == MascotMood.Idle) {
+    // Both are read only while drawing, so the cat blinks and looks around without
+    // recomposing, and its paths are built once per size and mood.
+    val blink = if (motion && mood == MascotMood.Idle) {
         transition.animateFloat(
             initialValue = 1f,
             targetValue = 1f,
@@ -182,9 +186,9 @@ fun Mascot(
             label = "blink",
         )
     } else {
-        remember { mutableStateOf(1f) }
+        remember { mutableFloatStateOf(1f) }
     }
-    val look by if (motion && mood == MascotMood.Looking) {
+    val look = if (motion && mood == MascotMood.Looking) {
         transition.animateFloat(
             initialValue = -1f,
             targetValue = 1f,
@@ -192,58 +196,60 @@ fun Mascot(
             label = "look",
         )
     } else {
-        remember { mutableStateOf(0f) }
+        remember { mutableFloatStateOf(0f) }
     }
-    Canvas(modifier.size(44.dp, 36.dp)) {
-        val unit = size.width / 44f
-        fun p(x: Float, y: Float) = Offset(x * unit, y * unit)
-        val head = Path().apply {
-            moveTo(4f * unit, 36f * unit)
-            cubicTo(4f * unit, 22f * unit, 7f * unit, 11f * unit, 11f * unit, 8f * unit)
-            lineTo(16f * unit, 14f * unit)
-            cubicTo(20f * unit, 12.6f * unit, 24f * unit, 12.6f * unit, 28f * unit, 14f * unit)
-            lineTo(33f * unit, 8f * unit)
-            cubicTo(37f * unit, 11f * unit, 40f * unit, 22f * unit, 40f * unit, 36f * unit)
-            close()
-        }
-        val line = Stroke(width = 2f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        drawPath(head, fill)
-        drawPath(head, ink, style = line)
-        val eyeShift = look * 1.6f
-        when (mood) {
-            MascotMood.Happy -> {
-                arc(p(15f, 23f), p(17f, 20f), p(19f, 23f), ink, line)
-                arc(p(25f, 23f), p(27f, 20f), p(29f, 23f), ink, line)
+    Spacer(
+        modifier.size(44.dp, 36.dp).drawWithCache {
+            val unit = size.width / 44f
+            fun p(x: Float, y: Float) = Offset(x * unit, y * unit)
+            val head = Path().apply {
+                moveTo(4f * unit, 36f * unit)
+                cubicTo(4f * unit, 22f * unit, 7f * unit, 11f * unit, 11f * unit, 8f * unit)
+                lineTo(16f * unit, 14f * unit)
+                cubicTo(20f * unit, 12.6f * unit, 24f * unit, 12.6f * unit, 28f * unit, 14f * unit)
+                lineTo(33f * unit, 8f * unit)
+                cubicTo(37f * unit, 11f * unit, 40f * unit, 22f * unit, 40f * unit, 36f * unit)
+                close()
             }
-            MascotMood.Sleepy -> {
-                drawLine(ink, p(15f, 23.5f), p(19f, 23.5f), line.width, StrokeCap.Round)
-                drawLine(ink, p(25f, 23.5f), p(29f, 23.5f), line.width, StrokeCap.Round)
+            val line = Stroke(width = 2f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val happyEyes = if (mood == MascotMood.Happy) {
+                listOf(arc(p(15f, 23f), p(17f, 20f), p(19f, 23f)), arc(p(25f, 23f), p(27f, 20f), p(29f, 23f)))
+            } else {
+                emptyList()
             }
-            else -> {
-                val eye = Size(3.4f * unit, 3.4f * unit * blink)
-                drawOval(ink, topLeft = p(15.3f + eyeShift, 23f - 1.7f * blink), size = eye)
-                drawOval(ink, topLeft = p(25.3f + eyeShift, 23f - 1.7f * blink), size = eye)
+            val mouth = if (mood == MascotMood.Oops) {
+                arc(p(20f, 29f), p(22f, 27.4f), p(24f, 29f))
+            } else {
+                arc(p(20f, 27f), p(22f, 28.6f), p(24f, 27f))
             }
-        }
-        drawOval(blush.copy(alpha = 0.35f), topLeft = p(10.3f, 25.8f), size = Size(4.4f * unit, 2.4f * unit))
-        drawOval(blush.copy(alpha = 0.35f), topLeft = p(29.3f, 25.8f), size = Size(4.4f * unit, 2.4f * unit))
-        if (mood == MascotMood.Oops) {
-            arc(p(20f, 29f), p(22f, 27.4f), p(24f, 29f), ink, line)
-        } else {
-            arc(p(20f, 27f), p(22f, 28.6f), p(24f, 27f), ink, line)
-        }
-    }
+            onDrawBehind {
+                drawPath(head, fill)
+                drawPath(head, ink, style = line)
+                when (mood) {
+                    MascotMood.Happy -> happyEyes.forEach { drawPath(it, ink, style = line) }
+                    MascotMood.Sleepy -> {
+                        drawLine(ink, p(15f, 23.5f), p(19f, 23.5f), line.width, StrokeCap.Round)
+                        drawLine(ink, p(25f, 23.5f), p(29f, 23.5f), line.width, StrokeCap.Round)
+                    }
+                    else -> {
+                        val open = blink.value
+                        val eyeShift = look.value * 1.6f
+                        val eye = Size(3.4f * unit, 3.4f * unit * open)
+                        drawOval(ink, topLeft = p(15.3f + eyeShift, 23f - 1.7f * open), size = eye)
+                        drawOval(ink, topLeft = p(25.3f + eyeShift, 23f - 1.7f * open), size = eye)
+                    }
+                }
+                drawOval(blush.copy(alpha = 0.35f), topLeft = p(10.3f, 25.8f), size = Size(4.4f * unit, 2.4f * unit))
+                drawOval(blush.copy(alpha = 0.35f), topLeft = p(29.3f, 25.8f), size = Size(4.4f * unit, 2.4f * unit))
+                drawPath(mouth, ink, style = line)
+            }
+        },
+    )
 }
 
-private fun DrawScope.arc(from: Offset, control: Offset, to: Offset, color: Color, stroke: Stroke) {
-    drawPath(
-        Path().apply {
-            moveTo(from.x, from.y)
-            quadraticTo(control.x, control.y, to.x, to.y)
-        },
-        color,
-        style = stroke,
-    )
+private fun arc(from: Offset, control: Offset, to: Offset) = Path().apply {
+    moveTo(from.x, from.y)
+    quadraticTo(control.x, control.y, to.x, to.y)
 }
 
 /**

@@ -43,7 +43,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -132,8 +131,8 @@ fun ScanContent(
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var zoom by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
-    val currentZoom by rememberUpdatedState(zoom)
-    val currentPan by rememberUpdatedState(pan)
+    // The page is wrapped once per scan, not on every frame of a pinch.
+    val image = remember(state.bitmap) { state.bitmap?.asImageBitmap() }
 
     LaunchedEffect(state.bitmap) {
         zoom = 1f
@@ -190,15 +189,16 @@ fun ScanContent(
                             val bitmap = state.bitmap ?: return@detectTapGestures
                             val base = fitScale(canvasSize, bitmap.width, bitmap.height)
                             val origin = fitOrigin(canvasSize, bitmap.width, bitmap.height, base)
-                            val total = base * currentZoom
+                            val total = base * zoom
                             onTap(
-                                (tap.x - origin.x - currentPan.x) / total,
-                                (tap.y - origin.y - currentPan.y) / total,
+                                (tap.x - origin.x - pan.x) / total,
+                                (tap.y - origin.y - pan.y) / total,
                             )
                         }
                     },
             ) {
                 val bitmap = state.bitmap ?: return@Canvas
+                val page = image ?: return@Canvas
                 val base = fitScale(canvasSize, bitmap.width, bitmap.height)
                 val origin = fitOrigin(canvasSize, bitmap.width, bitmap.height, base)
                 val total = base * zoom
@@ -206,7 +206,7 @@ fun ScanContent(
                     translate(origin.x + pan.x, origin.y + pan.y)
                     scale(scaleX = total, scaleY = total, pivot = Offset.Zero)
                 }) {
-                    drawImage(bitmap.asImageBitmap(), topLeft = Offset.Zero)
+                    drawImage(page, topLeft = Offset.Zero)
                     drawRect(
                         color = Color.Black.copy(alpha = 0.4f),
                         size = Size(bitmap.width.toFloat(), bitmap.height.toFloat()),
