@@ -10,10 +10,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - stop the app from running out of memory when it scans a dense page. A lookup inflated a 4 MiB glossary block for each entry it considered, and a long line inflated hundreds of megabytes. Glossaries now live in 64 KiB blocks, and the app rewrites an existing database in the background on its next start, in about six seconds for Jitendex
 - stop a crash when OCR sorts many lines on a dense page
+- read Jiten frequency ranks that name a reading, about three quarters of the list. 175,000 more Jitendex words now show a rank and sort by it
+- rank words by the frequency lists in their set order, and skip a disabled list
 
 ### Changed
 
 - look up words much faster. On Jitendex, a long line segments in about 15 ms instead of 750 ms, and a tap answers in about 2 ms instead of 760 ms. A tap costs one database query, glossaries are read only for the entries shown, and lines and words already seen answer from memory
+- read a dense page with far less memory. OCR allocated 0.5 to 1.7 GB of short-lived floats per page, and now reuses its buffers and allocates under 1 MB
+- keep lookups and searches working while a dictionary imports or is removed
+- slide over the lens and its study-mode furigana without redrawing the whole screen on each frame
+- store parts of speech and frequency ranks when a dictionary imports, so a first tap parses less JSON. The app fills them in for dictionaries already imported, in the background on its next start
+- decode dictionary images at screen size
+- start faster after install with a Baseline Profile
 
 ## [2.0.0-rc.8] - 2026-12-11
 
