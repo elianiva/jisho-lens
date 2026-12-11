@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- open the screen lens from the assistant gesture instead of a Quick Settings tile. Set Jisho Lens as the digital assistant once, then swipe from a bottom corner or hold the power button in any app. Android hands over its screenshot, so there is no consent dialog, no sharing notification or status bar chip, and no "The screen was not captured" error
+- show the digital assistant in Settings and on the home screen, which opens the assistant setting in one tap
+- say when the assistant cannot see the screen, with Allow
+- slide a finger over a line to select words as you go, like hovering in Yomitan. A loupe shows the text under the finger, the card keeps the last word while the next one loads, and only the word you lift on counts as a lookup
+- tap any character of a word to look it up, not only its first character. Helper verbs such as くださる and しまう answer for themselves, and そう stays with the word before it, so 遅れそう finds 遅れる
+- join a sentence that wraps across rows into one line, and drop furigana above it, so a lookup and its Anki sentence see the whole sentence. Headings stay apart from smaller text, and vertical columns join right to left
+- speak and send to Anki the sentence around the word instead of the whole line
+
+### Fixed
+
+- a long reading no longer hides the headword on the word card
+
+### Removed
+
+- the Screen lens tile, screen sharing, and its notification
+- Rescan in the lens. Call the assistant again to read a new page
+
 ## [2.0.0-rc.7] - 2026-12-10
 
 ### Changed

@@ -21,7 +21,7 @@ The native app does not read the 1.x database. Import a Yomitan `.zip` dictionar
 
 - Open on a home screen with the screen lens state, your known words, today's lookups with the last five days, the camera and the photo picker, and your recent words.
 - Scan from the camera or the photo picker.
-- Read the screen you are looking at: tap the Screen lens tile in any app. The lens freezes the page, finds the Japanese with OCR, and highlights it in place. Tap a word for its entry. Android asks to share your screen the first time after each unlock. On Android 13 and later the home screen adds the tile in one tap.
+- Read the screen you are looking at: set Jisho Lens as the digital assistant, then call the assistant in any app, for example by swiping up from a bottom corner or holding the power button. The lens freezes the page, finds the Japanese with OCR, and highlights it in place. Tap any character of a word for its entry, or slide a finger along a line to select words as you go, with a loupe that shows the text under the finger. Sentences that wrap across rows read as one line. The home screen opens the assistant setting in one tap.
 - Turn on study mode in the lens to draw furigana over every word, underline the words you do not know, leave known words quiet, and count the words and known words on the page.
 - Tap a recognized line, then a dictionary word, to open its entry.
 - Open a `.txt`, `.srt`, or `.vtt` file from the system file picker and read it as lines you can tap. A tap offers the same candidates and entry sheet as the lens.
@@ -43,7 +43,7 @@ The native app does not read the 1.x database. Import a Yomitan `.zip` dictionar
 - Share an image to the app, or select text in another app and use the Look up action.
 - No storage permission. The app uses the system file picker and a foreground service for imports.
 - Scanning, OCR, and lookup run on the device. The network is used for a dictionary download that you start, and once, on first start, to fetch the headword font. The Japanese text model ships in the APK.
-- The screen lens keeps one frame of the screen in memory while it is open and recycles it when it closes. Nothing is written to disk or sent. The lens closes when you close it, when you switch apps, or after ten idle minutes. Screen sharing ends when the screen turns off, or from Settings or the notification.
+- The screen lens keeps Android's assistant screenshot in memory while it is open and recycles it when it closes. Nothing is written to disk or sent. The lens closes when you close it, when you switch apps, or after ten idle minutes.
 
 ## Components
 
@@ -61,8 +61,8 @@ A component is a part of the app that lives outside the APK. Each one has a kind
 - Segmentation loads the IPADIC model once per process (about 36 MB of heap) and adds about 13 MB to the APK.
 - Vertical manga text and stylized fonts are harder for ML Kit. Crop and zoom the image when recognition is poor.
 - The text recognition model ships in the APK, so the image fallback needs no Play services. The APK carries native code for `arm64-v8a` only, so it does not install on 32-bit ARM or x86 devices.
-- The screen lens reads every app with OCR, so very small or stylized text can be misread. Lines under about 36 pixels tall are read again at twice the size. An app that blocks screen sharing, such as a banking app, shows as protected.
-- While screen sharing is on, Android 15 and later show a sharing chip in the status bar.
+- The screen lens reads every app with OCR, so very small or stylized text can be misread. Lines under about 36 pixels tall are read again at twice the size. An app that blocks screenshots, such as a banking app, shows as protected.
+- Jisho Lens takes the assistant gesture from Gemini or Google Assistant while it is the digital assistant. Circle to Search still works. If "Use screenshot" is off in the assistant settings, or the screen is withheld on Android 17, the lens says so and offers Allow.
 - The Anki action uses AnkiDroid's `ACTION_SEND` contract, not its LGPL-3.0 library, so the note is opened in AnkiDroid for you to confirm instead of being written silently. Without AnkiDroid the note goes to the system share sheet.
 - The app keeps the last 500 words you looked up, on the device, for the home screen. Bookmarks are not part of this version.
 - The reader opens plain text and SubRip or WebVTT subtitles. EPUB is a follow-up.
@@ -71,7 +71,7 @@ A component is a part of the app that lives outside the APK. Each one has a kind
 
 ### Screen lens
 
-The lens uses MediaProjection, not an accessibility service, so it needs no special grant, no Play policy declaration, and no Allow restricted settings step on a sideloaded APK. `ScreenCaptureService` holds one session per unlock as a `mediaProjection` foreground service. Its virtual display mirrors the screen only while a lens is opening, then detaches its surface, so nothing is composed between lenses. `LensActivity` waits until the shade has left, takes one frame, and draws the lens over it.
+The lens uses the Assist API, not screen sharing or an accessibility service, so it needs no consent dialog, no foreground service, no Play policy declaration, and no Allow restricted settings step on a sideloaded APK. `LensInteractionService` is a `VoiceInteractionService`. On the assistant gesture, Android takes a screenshot before any assistant window draws and passes it to `LensSession`, which hands it to `LensActivity` in memory and hides. The lens never waits for the screen to settle, so it cannot miss the frame.
 
 ## Tech stack
 
@@ -81,7 +81,7 @@ The lens uses MediaProjection, not an accessibility service, so it needs no spec
 - DataStore for settings and per-word notes
 - `androidx.sqlite` bundled SQLite behind the `:dictionary` interface
 - FTS4 with `unicode61` for search
-- MediaProjection for the screen lens, and ML Kit Japanese text recognition with the bundled model
+- The Assist API for the screen lens, and ML Kit Japanese text recognition with the bundled model
 - Android `TextToSpeech`, using the installed offline Japanese voice
 - Kuromoji 0.9.0 with the IPADIC model for segmentation (Apache-2.0)
 - Gradle 9.9.1 and AGP 9.5.1
