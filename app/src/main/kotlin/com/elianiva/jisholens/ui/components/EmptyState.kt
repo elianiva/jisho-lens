@@ -14,7 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -37,17 +38,17 @@ fun EmptyState(
     action: (@Composable () -> Unit)? = null,
 ) {
     val faint = MaterialTheme.palette.faint
+    // Read only while drawing, so the float moves the cat and its shadow without recomposing
+    // the screen every frame.
     val float = if (LocalDecorativeMotion.current) {
-        val transition = rememberInfiniteTransition(label = "empty-float")
-        val value by transition.animateFloat(
+        rememberInfiniteTransition(label = "empty-float").animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(tween(1800), RepeatMode.Reverse),
             label = "empty-float-y",
         )
-        value
     } else {
-        0f
+        remember { mutableFloatStateOf(0f) }
     }
     Column(
         modifier = modifier.padding(32.dp),
@@ -56,7 +57,7 @@ fun EmptyState(
     ) {
         Box(Modifier.size(110.dp, 96.dp), contentAlignment = Alignment.TopCenter) {
             Canvas(Modifier.align(Alignment.BottomCenter).size(76.dp, 10.dp)) {
-                val shrink = 1f - float * 0.18f
+                val shrink = 1f - float.value * 0.18f
                 val width = size.width * shrink
                 drawOval(faint, Offset((size.width - width) / 2, 0f), Size(width, size.height))
             }
@@ -65,7 +66,7 @@ fun EmptyState(
                 modifier = Modifier
                     .padding(top = 6.dp)
                     .size(88.dp, 72.dp)
-                    .graphicsLayer { translationY = -float * 6.dp.toPx() },
+                    .graphicsLayer { translationY = -float.value * 6.dp.toPx() },
             )
         }
         Text(
