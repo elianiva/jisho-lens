@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.dictionary.cli
 
+import com.elianiva.jisholens.dictionary.JdbcSqliteDatabase
 import com.elianiva.jisholens.dictionary.DictionaryLookup
 import com.elianiva.jisholens.dictionary.DictionarySchema
 import com.elianiva.jisholens.dictionary.DictionaryStore

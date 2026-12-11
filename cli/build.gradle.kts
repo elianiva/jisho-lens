@@ -14,7 +14,7 @@ application {
 
 dependencies {
     implementation(project(":dictionary"))
-    implementation(libs.sqlite.jdbc)
+    implementation(testFixtures(project(":dictionary")))
 
     testImplementation(kotlin("test"))
     testImplementation(libs.junit.jupiter)

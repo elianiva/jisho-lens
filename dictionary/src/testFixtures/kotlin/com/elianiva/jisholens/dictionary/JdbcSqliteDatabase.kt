@@ -5,7 +5,7 @@ import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.PreparedStatement
 
-/** Test-only [SqliteDatabase] backed by xerial's JDBC driver. */
+/** [SqliteDatabase] backed by xerial's JDBC driver, for the tests and the desktop CLI. */
 class JdbcSqliteDatabase private constructor(private val connection: Connection) : SqliteDatabase, AutoCloseable {
     private var transactionDepth = 0
 

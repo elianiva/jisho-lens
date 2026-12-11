@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
+    `java-test-fixtures`
 }
 
 kotlin {
@@ -16,7 +17,8 @@ dependencies {
 
     testImplementation(kotlin("test"))
     testImplementation(libs.junit.jupiter)
-    testImplementation(libs.sqlite.jdbc)
+    // JdbcSqliteDatabase runs the dictionary on desktop SQLite, for the tests and :cli.
+    testFixturesApi(libs.sqlite.jdbc)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
