@@ -6,9 +6,10 @@ package com.elianiva.jisholens.dictionary
  * groups, metadata, and media.
  *
  * Three deliberate choices:
- *  - Glossary JSON lives in 4 MiB zlib-compressed blocks (`glossary_blocks`),
+ *  - Glossary JSON lives in 64 KiB zlib-compressed blocks (`glossary_blocks`),
  *    and each term stores its block, offset, and length. Per-row compression
- *    added a stream header to every entry and compressed much worse.
+ *    added a stream header to every entry and compressed much worse. Version 1
+ *    databases have 4 MiB blocks, which [GlossaryCompactor] rewrites.
  *  - `terms_fts` and `kanji_fts` are FTS4 tables with `unicode61`, available in
  *    Android's bundled SQLite. FTS5 is not.
  *  - CJK text is indexed one character per token, so partial Japanese input can
@@ -19,7 +20,8 @@ package com.elianiva.jisholens.dictionary
  * b-trees row by row.
  */
 object DictionarySchema {
-    const val VERSION = 1
+    /** 2: glossary blocks are 64 KiB. */
+    const val VERSION = 2
 
     val tableStatements: List<String> = listOf(
         """

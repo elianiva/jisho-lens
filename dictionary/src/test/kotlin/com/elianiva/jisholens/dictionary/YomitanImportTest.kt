@@ -23,6 +23,54 @@ class YomitanImportTest {
     }
 
     @Test
+    fun `compaction rewrites a version 1 block and keeps every glossary`() {
+        Fixtures.database().use { database ->
+            Fixtures.archive(version3Files()).use { YomitanImporter(database).import(it) }
+            fun glossaries() = DictionaryLookup(database).let { lookup ->
+                database.query("SELECT expression FROM terms ORDER BY id").map { row ->
+                    lookup.lookup(row[0] as String).first { it.expression == row[0] }.glossary
+                }
+            }
+            val before = glossaries()
+
+            // Rebuild the version 1 layout: every glossary in one block, past 300 KiB of padding.
+            val dictionaryId = DictionaryStore(database).list().single().id
+            val old = database.query("SELECT id, glossaryBlock, glossaryOffset, glossaryLength FROM terms")
+            val inflated = database.query("SELECT id, data FROM glossary_blocks")
+                .associate { (it[0] as Long) to JsonCompression.inflate(it[1] as ByteArray) }
+            val legacy = java.io.ByteArrayOutputStream()
+            legacy.write(ByteArray(300 * 1024) { ' '.code.toByte() })
+            val moved = old.map { row ->
+                val data = inflated.getValue(row[1] as Long)
+                val offset = legacy.size()
+                legacy.write(data, (row[2] as Number).toInt(), (row[3] as Number).toInt())
+                listOf(offset, (row[3] as Number).toInt(), row[0])
+            }
+            database.execute("DELETE FROM glossary_blocks")
+            val bytes = legacy.toByteArray()
+            val compressed = JsonCompression.Compressor().use { it.compress(bytes, 0, bytes.size) }
+            database.execute(
+                "INSERT INTO glossary_blocks (id, dictionaryId, data) VALUES (1, ?, ?)",
+                listOf(dictionaryId, compressed),
+            )
+            for (args in moved) {
+                database.execute("UPDATE terms SET glossaryBlock = 1, glossaryOffset = ?, glossaryLength = ? WHERE id = ?", args)
+            }
+            database.execute("PRAGMA user_version = 1")
+            assertEquals(before, glossaries())
+
+            val compactor = GlossaryCompactor(database)
+            assertTrue(compactor.needed())
+            while (compactor.step()) Unit
+            assertTrue(!compactor.needed())
+            assertTrue(database.query("SELECT id FROM glossary_blocks WHERE id = 1").isEmpty())
+            val largest = database.query("SELECT MAX(glossaryOffset + glossaryLength) FROM terms").single().single()
+            assertTrue((largest as Number).toInt() <= GlossaryBlockWriter.BLOCK_SIZE)
+            assertEquals(before, glossaries())
+        }
+    }
+
+    @Test
     fun `imports every bank`() {
         Fixtures.database().use { database ->
             Fixtures.archive(version3Files()).use { archive ->

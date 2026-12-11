@@ -5,6 +5,7 @@ import com.elianiva.jisholens.dictionary.DictionaryRecord
 import com.elianiva.jisholens.dictionary.DictionaryStore
 import com.elianiva.jisholens.dictionary.Furigana
 import com.elianiva.jisholens.dictionary.FtsReindexer
+import com.elianiva.jisholens.dictionary.GlossaryCompactor
 import com.elianiva.jisholens.dictionary.ImportSummary
 import com.elianiva.jisholens.dictionary.ScanMatch
 import com.elianiva.jisholens.dictionary.TermResult
@@ -26,6 +27,15 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
 
     private val store: DictionaryStore by lazy { DictionaryStore(database.sqlite) }
     private val lookup: DictionaryLookup by lazy { DictionaryLookup(database.sqlite) }
+
+    /**
+     * Rewrites the glossary blocks of a database imported before version 2, one block per
+     * database turn, so lookups run between the steps instead of waiting for the whole job.
+     */
+    suspend fun compactGlossaries() {
+        val compactor = onDb { GlossaryCompactor(database.sqlite).takeIf { it.needed() } } ?: return
+        while (onDb { compactor.step() }) Unit
+    }
 
     suspend fun dictionaries(): List<DictionaryRecord> = onDb { store.list() }
 

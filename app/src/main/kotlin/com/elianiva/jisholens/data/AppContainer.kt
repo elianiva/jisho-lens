@@ -28,6 +28,9 @@ class AppContainer(context: Context) {
         // Every part the app needs but does not ship downloads now, in the background,
         // while the reader is still on the first screen.
         components.start()
+        // A database from before version 2 keeps glossaries in 4 MiB blocks, and a scan
+        // inflated dozens of them at once until the app ran out of memory.
+        scope.launch { runCatching { repository.compactGlossaries() } }
     }
 
     private val warmed = AtomicBoolean(false)

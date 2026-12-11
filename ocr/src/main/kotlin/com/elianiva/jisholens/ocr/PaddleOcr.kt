@@ -24,6 +24,28 @@ class OcrImage(val width: Int, val height: Int, val argb: IntArray) {
 }
 
 /**
+ * Top to bottom, then left to right among boxes on about the same row: a box within
+ * [ROW_TOLERANCE] pixels of a row's first top joins that row.
+ *
+ * A comparator that calls two boxes equal when their tops are close is not transitive,
+ * and on a dense page TimSort throws "Comparison method violates its general contract".
+ */
+internal fun readingOrder(boxes: List<OcrBox>): List<OcrBox> {
+    val byTop = boxes.sortedBy { it.top }
+    val result = ArrayList<OcrBox>(boxes.size)
+    var start = 0
+    while (start < byTop.size) {
+        var end = start + 1
+        while (end < byTop.size && byTop[end].top - byTop[start].top < ROW_TOLERANCE) end++
+        byTop.subList(start, end).sortedBy { it.left }.let(result::addAll)
+        start = end
+    }
+    return result
+}
+
+private const val ROW_TOLERANCE = 10
+
+/**
  * PP-OCRv5 mobile: a DBNet detector finds the lines, and an SVTR recognizer reads each line
  * with CTC. The steps follow PaddleOCR's own pipeline, with one simplification: lines are
  * upright boxes instead of rotated quadrilaterals, since text on a screen is not tilted.
@@ -132,8 +154,7 @@ class PaddleOcr(
             )
             if (boxes.size >= MAX_CANDIDATES) break
         }
-        // Top to bottom, then left to right among boxes on about the same row.
-        return boxes.sortedWith { a, b -> if (kotlin.math.abs(a.top - b.top) < 10) a.left - b.left else a.top - b.top }
+        return readingOrder(boxes)
     }
 
     // Recognition -------------------------------------------------------------------------

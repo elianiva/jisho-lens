@@ -35,6 +35,24 @@ class PaddleOcrTest {
     }
 
     @Test
+    fun `boxes on a dense page sort into rows without breaking the sort contract`() {
+        // 364 boxes whose tops chain within 10 px of each other, as on a dense page. The
+        // old comparator threw "Comparison method violates its general contract" on these.
+        val random = java.util.Random(8)
+        val count = 50 + random.nextInt(950)
+        val boxes = List(count) {
+            val left = random.nextInt(1080)
+            val top = random.nextInt(count)
+            OcrBox(left, top, left + 20, top + 20)
+        }.sortedBy { it.top }
+        val sorted = readingOrder(boxes)
+        assertEquals(boxes.toSet(), sorted.toSet())
+        // Two boxes in the same row read left to right; a later row never starts above an earlier one.
+        val rows = readingOrder(listOf(OcrBox(50, 4, 60, 20), OcrBox(10, 0, 20, 20), OcrBox(0, 30, 10, 50)))
+        assertEquals(listOf(10, 50, 0), rows.map { it.left })
+    }
+
+    @Test
     fun `a vertical column reads top to bottom, with boxes down the column`() {
         val line = read("vertical.png").single { "吾輩" in it.text }
         assertTrue(line.text.startsWith("吾輩は猫である"), line.text)

@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- stop the app from running out of memory when it scans a dense page. A lookup inflated a 4 MiB glossary block for each entry it considered, and a long line inflated hundreds of megabytes. Glossaries now live in 64 KiB blocks, and the app rewrites an existing database in the background on its next start, in about six seconds for Jitendex
+- stop a crash when OCR sorts many lines on a dense page
+
 ## [2.0.0-rc.8] - 2026-12-11
 
 ### Changed
