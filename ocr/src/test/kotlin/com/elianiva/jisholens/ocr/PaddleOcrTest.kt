@@ -1,6 +1,8 @@
 package com.elianiva.jisholens.ocr
 
+import java.awt.image.BufferedImage
 import java.io.File
+import java.nio.ByteBuffer
 import javax.imageio.ImageIO
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -12,6 +14,7 @@ class PaddleOcrTest {
     private val ocr = PaddleOcr(
         File(models, "det.onnx").readBytes(),
         File(models, "rec.onnx").readBytes(),
+        File(models, "line.onnx").readBytes(),
         File(models, "dict.txt").readLines(),
     )
 
@@ -20,7 +23,7 @@ class PaddleOcrTest {
 
     private fun read(name: String): List<OcrLine> {
         val img = ImageIO.read(javaClass.getResource("/$name")!!)
-        return ocr.read(OcrImage(img.width, img.height, img.getRGB(0, 0, img.width, img.height, null, 0, img.width)))
+        return ocr.read(rgba(img))
     }
 
     @Test
@@ -53,6 +56,32 @@ class PaddleOcrTest {
     }
 
     @Test
+    fun `a line put first is read before the lines above it`() {
+        PaddleOcr(
+            File(models, "det.onnx").readBytes(),
+            File(models, "rec.onnx").readBytes(),
+            File(models, "line.onnx").readBytes(),
+            File(models, "dict.txt").readLines(),
+            threads = 1,
+        ).use { ocr ->
+            ocr.detect(rgba(ImageIO.read(javaClass.getResource("/vertical.png")!!)), scale = 0.5f).use { page ->
+                assertTrue(page.boxes.size > 1, "boxes ${page.boxes}")
+                val last = page.boxes.lastIndex
+                page.prioritize(last)
+                val order = ArrayList<Int>()
+                val lines = arrayOfNulls<OcrLine>(page.boxes.size)
+                page.recognize { index, line ->
+                    order += index
+                    lines[index] = line
+                }
+                assertEquals(listOf(last) + (0 until last), order)
+                // Half scale, the app's default, still reads the line in full.
+                assertTrue(lines.any { it?.text?.startsWith("吾輩は猫である") == true }, lines.toList().toString())
+            }
+        }
+    }
+
+    @Test
     fun `a vertical column reads top to bottom, with boxes down the column`() {
         val line = read("vertical.png").single { "吾輩" in it.text }
         assertTrue(line.text.startsWith("吾輩は猫である"), line.text)
@@ -61,4 +90,14 @@ class PaddleOcrTest {
         val box = line.characters[line.text.indexOf('猫')]
         assertTrue((box.top + box.bottom) / 2 in 172..222, "猫 at $box")
     }
+}
+
+/** [image] as RGBA bytes, the layout Android's Bitmap.copyPixelsToBuffer writes. */
+internal fun rgba(image: BufferedImage): OcrImage {
+    val bytes = ByteBuffer.allocateDirect(image.width * image.height * 4)
+    for (argb in image.getRGB(0, 0, image.width, image.height, null, 0, image.width)) {
+        bytes.put((argb shr 16).toByte()).put((argb shr 8).toByte()).put(argb.toByte()).put((argb ushr 24).toByte())
+    }
+    bytes.flip()
+    return OcrImage(image.width, image.height, bytes)
 }

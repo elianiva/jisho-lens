@@ -218,7 +218,7 @@ fun LensOverlayContent(
                                         onCopy = onCopy,
                                         onClearSelection = onClearSelection,
                                     )
-                                    SheetKind.Hint -> StatusPill(if (state.lines.isEmpty()) "Nothing to read" else "Tap or slide over a word", MascotMood.Idle)
+                                    SheetKind.Hint -> StatusPill(if (state.lines.isEmpty() && !state.reading) "Nothing to read" else "Tap or slide over a word", MascotMood.Idle)
                                 }
                             }
                         }

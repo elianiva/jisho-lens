@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.ocr
 
+import ai.onnxruntime.OnnxJavaType
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
@@ -7,6 +8,9 @@ import java.nio.Buffer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -19,10 +23,13 @@ data class OcrBox(val left: Int, val top: Int, val right: Int, val bottom: Int)
 /** One line of text, with one box per UTF-16 unit of [text]. */
 data class OcrLine(val text: String, val box: OcrBox, val characters: List<OcrBox>, val vertical: Boolean)
 
-/** A page as ARGB pixels, the layout `Bitmap.getPixels` and `BufferedImage.getRGB` give. */
-class OcrImage(val width: Int, val height: Int, val argb: IntArray) {
+/**
+ * A page as RGBA bytes in a direct buffer, the layout `Bitmap.copyPixelsToBuffer` writes for
+ * ARGB_8888. The models read it in place, so it must not change while a page is read.
+ */
+class OcrImage(val width: Int, val height: Int, val rgba: ByteBuffer) {
     init {
-        require(argb.size == width * height)
+        require(rgba.isDirect && rgba.position() == 0 && rgba.limit() == width * height * 4)
     }
 }
 
@@ -69,77 +76,149 @@ private class FloatScratch {
         ByteBuffer.allocateDirect(size * Float.SIZE_BYTES).order(ByteOrder.nativeOrder()).asFloatBuffer()
 }
 
+/** Where one line sits in the recognizer's input: [drawn] columns of it, padded to [width]. */
+internal class LinePlan(val box: OcrBox, val vertical: Boolean, val along: Int, val drawn: Int, val width: Int)
+
+/**
+ * A detected page whose lines are not read yet. [recognize] reads them on several threads,
+ * in reading order unless [prioritize] puts a line first.
+ */
+class OcrPage internal constructor(
+    private val ocr: PaddleOcr,
+    internal val tensor: OnnxTensor,
+    private val plans: List<LinePlan>,
+) : AutoCloseable {
+    /** The line boxes in reading order. Callbacks name a line by its index here. */
+    val boxes: List<OcrBox> = plans.map { it.box }
+
+    private val pending = plans.indices.toMutableList()
+    private var focus = -1
+
+    @Volatile
+    private var cancelled = false
+
+    /** Reads line [index] next, ahead of the reading order, if it is still waiting. */
+    fun prioritize(index: Int) = synchronized(pending) { focus = index }
+
+    /** Stops handing out lines; the lines already being read finish. */
+    fun cancel() {
+        cancelled = true
+    }
+
+    /**
+     * Reads every line and blocks until all are done or the page is cancelled. [onLine]
+     * gets each line as it finishes, from any of the reading threads, with null for a line
+     * that holds no text.
+     */
+    fun recognize(onLine: (index: Int, line: OcrLine?) -> Unit) = ocr.recognize(this, onLine)
+
+    internal fun plan(index: Int) = plans[index]
+
+    /** The next line to read, or null when none is left. */
+    internal fun take(): Int? = synchronized(pending) {
+        if (cancelled || pending.isEmpty()) return null
+        val wanted = focus.takeIf { it in pending }
+        focus = -1
+        if (wanted == null) return pending.removeAt(0)
+        pending.remove(wanted)
+        wanted
+    }
+
+    override fun close() = tensor.close()
+}
+
 /**
  * PP-OCRv5 mobile: a DBNet detector finds the lines, and an SVTR recognizer reads each line
  * with CTC. The steps follow PaddleOCR's own pipeline, with one simplification: lines are
  * upright boxes instead of rotated quadrilaterals, since text on a screen is not tilted.
  *
- * The recognizer model ends in ArgMax instead of Softmax (see `ocr/scripts/rec_argmax.py`),
- * so it returns the best class per step and not 18,385 probabilities.
+ * The models come from `ocr/scripts/rec_argmax.py` and `ocr/scripts/pack_models.py`. The
+ * detector and the line model take the page as bytes and do their own resizing and
+ * normalizing, so no pixel loop runs on the JVM. The recognizer ends in ArgMax, so it returns
+ * the best class per step and not thousands of probabilities.
  *
- * Not thread-safe: reads share their buffers, so call [read] from one thread at a time.
+ * Lines are read on [threads] threads at once, each running the recognizer on one core, which
+ * reads more lines per second than one call spread across the cores. Each line goes through
+ * the recognizer on its own: a batch of lines took longer than the same lines one by one.
+ *
+ * Not thread-safe: call [detect] and [read] from one thread at a time, and close or finish a
+ * page before the next [detect].
  */
 class PaddleOcr(
     detector: ByteArray,
     recognizer: ByteArray,
+    line: ByteArray,
     private val dictionary: List<String>,
-    threads: Int = 4,
+    private val threads: Int = 4,
 ) : AutoCloseable {
     private val env = OrtEnvironment.getEnvironment()
-    private val options = OrtSession.SessionOptions().apply {
+    private val detOptions = OrtSession.SessionOptions().apply {
         setIntraOpNumThreads(threads)
         setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
     }
-    private val det = env.createSession(detector, options)
-    private val rec = env.createSession(recognizer, options)
 
-    // Reused across reads, since a screen is the same size every time.
-    private val detInput = FloatScratch()
+    // One session serves every reading thread: ONNX Runtime allows concurrent runs, and each
+    // run stays on the thread that calls it.
+    private val lineOptions = OrtSession.SessionOptions().apply {
+        setIntraOpNumThreads(1)
+        setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+    }
+    private val det = env.createSession(detector, detOptions)
+    private val rec = env.createSession(recognizer, lineOptions)
+    private val crop = env.createSession(line, lineOptions)
+    private val pool = Executors.newFixedThreadPool(max(1, threads - 1)) { task ->
+        Thread(task, "ocr-reader").apply { isDaemon = true }
+    }
+    private val readers = ConcurrentLinkedQueue<Reader>()
+
+    // Reused across pages, since a screen is the same size every time.
     private val detMap = FloatScratch()
-    private val recInput = FloatScratch()
     private var seen = BooleanArray(0)
     private var stack = IntArray(0)
 
-    fun read(image: OcrImage): List<OcrLine> = detect(image).mapNotNull { recognize(image, it) }
+    /** Detects and reads every line of [image] at [scale] of its size, in reading order. */
+    fun read(image: OcrImage, scale: Float = 1f): List<OcrLine> = detect(image, scale).use { page ->
+        val lines = arrayOfNulls<OcrLine>(page.boxes.size)
+        page.recognize { index, line -> lines[index] = line }
+        lines.filterNotNull()
+    }
 
     override fun close() {
+        pool.shutdownNow()
         det.close()
         rec.close()
-        options.close()
+        crop.close()
+        detOptions.close()
+        lineOptions.close()
     }
 
     // Detection ---------------------------------------------------------------------------
 
-    private fun detect(image: OcrImage): List<OcrBox> {
-        // PaddleOCR keeps the page at its own size, rounded to a multiple of 32. A page longer
-        // than MAX_SIDE shrinks to it: a 1440 × 3200 screen then reads at about the scale of a
-        // 1080p one, which keeps the detector's input near 30 MB.
-        var ratio = 1f
-        if (max(image.width, image.height) > MAX_SIDE) ratio = MAX_SIDE.toFloat() / max(image.width, image.height)
+    /**
+     * Finds the lines of [image]. The detector sees the page at [scale] of its size, rounded
+     * to a multiple of 32 and at most [MAX_SIDE] long, as PaddleOCR does. Screen text is sharp,
+     * so half scale still finds it and takes about a third of the time.
+     */
+    fun detect(image: OcrImage, scale: Float = 1f): OcrPage {
+        val ratio = min(scale, MAX_SIDE.toFloat() / max(image.width, image.height))
         val w = max(32, (image.width * ratio / 32f).roundToInt() * 32)
         val h = max(32, (image.height * ratio / 32f).roundToInt() * 32)
-        val plane = w * h
-        val input = detInput.take(3 * plane)
-        val sx = image.width.toFloat() / w
-        val sy = image.height.toFloat() / h
-        for (y in 0 until h) {
-            for (x in 0 until w) {
-                val i = y * w + x
-                sampleBgr(image, (x + 0.5f) * sx - 0.5f, (y + 0.5f) * sy - 0.5f) { b, g, r ->
-                    input.put(i, (b / 255f - 0.485f) / 0.229f)
-                    input.put(plane + i, (g / 255f - 0.456f) / 0.224f)
-                    input.put(2 * plane + i, (r / 255f - 0.406f) / 0.225f)
+        val shape = longArrayOf(1, image.height.toLong(), image.width.toLong(), 4)
+        val tensor = OnnxTensor.createTensor(env, image.rgba, shape, OnnxJavaType.UINT8)
+        try {
+            // The map lands straight in detMap: a pinned output skips ORT's two copies of it.
+            val map = detMap.take(w * h)
+            OnnxTensor.createTensor(env, longArrayOf(h.toLong(), w.toLong())).use { size ->
+                OnnxTensor.createTensor(env, map, longArrayOf(1, 1, h.toLong(), w.toLong())).use { output ->
+                    det.run(mapOf("image" to tensor, "size" to size), mapOf(det.outputNames.first() to output)).close()
                 }
             }
+            val plans = boxesFrom(map, w, h, image.width, image.height).mapNotNull(::plan)
+            return OcrPage(this, tensor, plans)
+        } catch (e: Throwable) {
+            tensor.close()
+            throw e
         }
-        // The map lands straight in detMap: a pinned output skips ORT's two copies of it.
-        val map = detMap.take(plane)
-        OnnxTensor.createTensor(env, input, longArrayOf(1, 3, h.toLong(), w.toLong())).use { tensor ->
-            OnnxTensor.createTensor(env, map, longArrayOf(1, 1, h.toLong(), w.toLong())).use { output ->
-                det.run(mapOf(det.inputNames.first() to tensor), mapOf(det.outputNames.first() to output)).close()
-            }
-        }
-        return boxesFrom(map, w, h, image.width, image.height)
     }
 
     /** Each connected region above [THRESH] becomes one line box, as in PaddleOCR's DBPostProcess. */
@@ -202,16 +281,18 @@ class PaddleOcr(
 
     // Recognition -------------------------------------------------------------------------
 
-    private fun recognize(image: OcrImage, box: OcrBox): OcrLine? {
+    /**
+     * A tall box is a vertical line. PaddleOCR turns it a quarter turn counterclockwise, so its
+     * first character comes to the left and the line reads left to right. A line is drawn
+     * [REC_H] high at its own aspect ratio, and a short one is padded to [REC_MIN_W].
+     */
+    private fun plan(box: OcrBox): LinePlan? {
         val cw = box.right - box.left
         val ch = box.bottom - box.top
         if (cw < 1 || ch < 1) return null
-        // A tall box is a vertical line. PaddleOCR turns it a quarter turn counterclockwise,
-        // so its first character comes to the left and the line reads left to right.
         val vertical = ch.toFloat() / cw >= 1.5f
         val along = if (vertical) ch else cw
-        val across = if (vertical) cw else ch
-        val ratio = along.toFloat() / across
+        val ratio = along.toFloat() / (if (vertical) cw else ch)
         var width = (REC_H * max(REC_MIN_W.toFloat() / REC_H, ratio)).toInt()
         val drawn: Int
         if (width > REC_MAX_W) {
@@ -220,40 +301,76 @@ class PaddleOcr(
         } else {
             drawn = min(width, ceil(REC_H * ratio).toInt())
         }
-        val plane = REC_H * width
-        val input = recInput.take(3 * plane)
-        val su = along.toFloat() / drawn
-        val sv = across.toFloat() / REC_H
-        for (v in 0 until REC_H) {
-            for (u in 0 until drawn) {
-                val a = (u + 0.5f) * su - 0.5f
-                val c = (v + 0.5f) * sv - 0.5f
-                val i = v * width + u
-                val x = if (vertical) box.left + (cw - 1 - c) else box.left + a
-                val y = if (vertical) box.top + a else box.top + c
-                sampleBgr(image, x, y) { b, g, r ->
-                    input.put(i, b / 127.5f - 1f)
-                    input.put(plane + i, g / 127.5f - 1f)
-                    input.put(2 * plane + i, r / 127.5f - 1f)
-                }
-            }
-            // PaddleOCR pads a short line with zeros; the buffer still holds the last line.
-            for (u in drawn until width) {
-                val i = v * width + u
-                input.put(i, 0f)
-                input.put(plane + i, 0f)
-                input.put(2 * plane + i, 0f)
-            }
-        }
-        val best = OnnxTensor.createTensor(env, input, longArrayOf(1, 3, REC_H.toLong(), width.toLong())).use { tensor ->
-            rec.run(mapOf(rec.inputNames.first() to tensor)).use { out ->
-                val labels = (out[0] as OnnxTensor).longBuffer
-                IntArray(labels.remaining()) { labels.get(it).toInt() }
-            }
-        }
-        val steps = best.size
+        return LinePlan(box, vertical, along, drawn, width)
+    }
 
-        // CTC: the best class at each step, repeats collapsed, blanks (class 0) dropped.
+    internal fun recognize(page: OcrPage, onLine: (Int, OcrLine?) -> Unit) {
+        val work = {
+            val reader = readers.poll() ?: Reader()
+            try {
+                while (true) {
+                    val index = page.take() ?: break
+                    onLine(index, reader.read(page, index))
+                }
+            } finally {
+                readers.offer(reader)
+            }
+        }
+        val others = List(threads - 1) { pool.submit(work) }
+        var error: Throwable? = null
+        try {
+            work()
+        } catch (e: Throwable) {
+            error = e
+            page.cancel()
+        }
+        for (other in others) {
+            try {
+                other.get()
+            } catch (e: ExecutionException) {
+                page.cancel()
+                if (error == null) error = e.cause
+            }
+        }
+        error?.let { throw it }
+    }
+
+    /** One reading thread's buffer. */
+    private inner class Reader {
+        private val input = FloatScratch()
+
+        fun read(page: OcrPage, index: Int): OcrLine? {
+            val plan = page.plan(index)
+            val box = plan.box
+            val shape = longArrayOf(1, 3, REC_H.toLong(), plan.width.toLong())
+            val input = input.take(3 * REC_H * plan.width)
+            val size = if (plan.vertical) longArrayOf(plan.drawn.toLong(), REC_H.toLong()) else longArrayOf(REC_H.toLong(), plan.drawn.toLong())
+            val crops = mapOf(
+                "starts" to OnnxTensor.createTensor(env, longArrayOf(box.top.toLong(), box.left.toLong())),
+                "ends" to OnnxTensor.createTensor(env, longArrayOf(box.bottom.toLong(), box.right.toLong())),
+                "size" to OnnxTensor.createTensor(env, size),
+                "vertical" to OnnxTensor.createTensor(env, plan.vertical),
+                "pads" to OnnxTensor.createTensor(env, longArrayOf(0, 0, 0, 0, 0, 0, 0, (plan.width - plan.drawn).toLong())),
+            )
+            val best = try {
+                OnnxTensor.createTensor(env, input, shape).use { tensor ->
+                    // The line model writes the line straight into the recognizer's input.
+                    crop.run(crops + ("image" to page.tensor), mapOf("line" to tensor)).close()
+                    rec.run(mapOf(rec.inputNames.first() to tensor)).use { out ->
+                        val labels = (out[0] as OnnxTensor).longBuffer
+                        IntArray(labels.remaining()) { labels.get(it).toInt() }
+                    }
+                }
+            } finally {
+                crops.values.forEach { it.close() }
+            }
+            return decode(plan, best)
+        }
+    }
+
+    /** CTC over the best class at each step: repeats collapse and blanks (class 0) drop. */
+    private fun decode(plan: LinePlan, best: IntArray): OcrLine? {
+        val steps = best.size
         val labels = ArrayList<String>()
         val centers = ArrayList<Float>()
         var previous = 0
@@ -268,9 +385,10 @@ class PaddleOcr(
             centers += (runStart + endStep) / 2f
         }
         for (t in 0 until steps) {
-            if (best[t] != previous) {
+            val label = best[t]
+            if (label != previous) {
                 close(t)
-                previous = best[t]
+                previous = label
                 runStart = t
             }
         }
@@ -278,8 +396,10 @@ class PaddleOcr(
 
         // Each character spans from halfway to its neighbour on one side to halfway on the other,
         // in input columns, then back along the line on the page.
-        val step = width.toFloat() / steps
-        val scale = along.toFloat() / drawn
+        val box = plan.box
+        val drawn = plan.drawn
+        val step = plan.width.toFloat() / steps
+        val scale = plan.along.toFloat() / drawn
         val text = StringBuilder()
         val characters = ArrayList<OcrBox>()
         for (i in labels.indices) {
@@ -292,7 +412,7 @@ class PaddleOcr(
             val to = next?.let { (it + c) / 2 } ?: prev?.let { c + (c - it) / 2 } ?: drawn.toFloat()
             val start = from.coerceAtLeast(0f) * scale
             val end = to.coerceAtMost(drawn.toFloat()) * scale
-            val charBox = if (vertical) {
+            val charBox = if (plan.vertical) {
                 OcrBox(box.left, box.top + floor(start).toInt(), box.right, box.top + ceil(end).toInt())
             } else {
                 OcrBox(box.left + floor(start).toInt(), box.top, box.left + ceil(end).toInt(), box.bottom)
@@ -301,32 +421,7 @@ class PaddleOcr(
             repeat(labels[i].length) { characters += charBox }
         }
         if (text.isEmpty()) return null
-        return OcrLine(text.toString(), box, characters, vertical)
-    }
-
-    /** Bilinear sample at a pixel position, clamped to the page, as OpenCV's linear resize does. */
-    private inline fun sampleBgr(image: OcrImage, x: Float, y: Float, write: (b: Float, g: Float, r: Float) -> Unit) {
-        val cx = x.coerceIn(0f, (image.width - 1).toFloat())
-        val cy = y.coerceIn(0f, (image.height - 1).toFloat())
-        val x0 = cx.toInt()
-        val y0 = cy.toInt()
-        val x1 = min(x0 + 1, image.width - 1)
-        val y1 = min(y0 + 1, image.height - 1)
-        val fx = cx - x0
-        val fy = cy - y0
-        val p00 = image.argb[y0 * image.width + x0]
-        val p10 = image.argb[y0 * image.width + x1]
-        val p01 = image.argb[y1 * image.width + x0]
-        val p11 = image.argb[y1 * image.width + x1]
-        val w00 = (1 - fx) * (1 - fy)
-        val w10 = fx * (1 - fy)
-        val w01 = (1 - fx) * fy
-        val w11 = fx * fy
-        write(
-            (p00 and 0xFF) * w00 + (p10 and 0xFF) * w10 + (p01 and 0xFF) * w01 + (p11 and 0xFF) * w11,
-            ((p00 shr 8) and 0xFF) * w00 + ((p10 shr 8) and 0xFF) * w10 + ((p01 shr 8) and 0xFF) * w01 + ((p11 shr 8) and 0xFF) * w11,
-            ((p00 shr 16) and 0xFF) * w00 + ((p10 shr 16) and 0xFF) * w10 + ((p01 shr 16) and 0xFF) * w01 + ((p11 shr 16) and 0xFF) * w11,
-        )
+        return OcrLine(text.toString(), box, characters, plan.vertical)
     }
 
     private companion object {

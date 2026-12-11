@@ -34,11 +34,18 @@ enum class AppTheme {
         }
 }
 
+/** How large the page is when the OCR looks for lines of text. Half finds them in about a third of the time. */
+enum class TextDetection(val scale: Float, val label: String) {
+    HALF(0.5f, "Fast"),
+    FULL(1f, "Fine"),
+}
+
 data class Settings(
     val theme: AppTheme = AppTheme.SYSTEM,
     val fullTextSearch: Boolean = false,
     val dynamicColor: Boolean = false,
     val onboardingComplete: Boolean = false,
+    val textDetection: TextDetection = TextDetection.HALF,
 )
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings")
@@ -56,6 +63,9 @@ class SettingsRepository(context: Context) {
                 fullTextSearch = preferences[FULL_TEXT] ?: false,
                 dynamicColor = preferences[DYNAMIC_COLOR] ?: false,
                 onboardingComplete = preferences[ONBOARDING] ?: false,
+                textDetection = runCatching {
+                    TextDetection.valueOf(preferences[TEXT_DETECTION].orEmpty())
+                }.getOrDefault(TextDetection.HALF),
             )
         }
 
@@ -129,6 +139,10 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[FULL_TEXT] = enabled }
     }
 
+    suspend fun setTextDetection(detection: TextDetection) {
+        dataStore.edit { it[TEXT_DETECTION] = detection.name }
+    }
+
     suspend fun setOnboardingComplete(complete: Boolean) {
         dataStore.edit { it[ONBOARDING] = complete }
     }
@@ -142,5 +156,6 @@ class SettingsRepository(context: Context) {
         val ONBOARDING = booleanPreferencesKey("onboarding_complete")
         val KNOWN_WORDS = stringPreferencesKey("known_words")
         val LOOKUPS = stringPreferencesKey("lookups")
+        val TEXT_DETECTION = stringPreferencesKey("text_detection")
     }
 }

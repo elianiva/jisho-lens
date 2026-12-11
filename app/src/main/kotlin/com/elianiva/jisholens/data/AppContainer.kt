@@ -18,7 +18,7 @@ class AppContainer(context: Context) {
     val settings = SettingsRepository(appContext)
     val notes = NotesRepository(appContext)
     val importController = ImportController()
-    val ocr = OcrEngine(appContext)
+    val ocr = OcrEngine(appContext, settings)
     val headwordFont = HeadwordFont(appContext)
     val components = ComponentManager(listOf(headwordFont), scope)
 

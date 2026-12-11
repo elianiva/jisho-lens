@@ -3,6 +3,7 @@ package com.elianiva.jisholens.lens
 import android.graphics.Bitmap
 import android.graphics.Rect
 import com.elianiva.jisholens.data.DictionaryRepository
+import com.elianiva.jisholens.data.OcrBoxes
 import com.elianiva.jisholens.data.NotesRepository
 import com.elianiva.jisholens.data.SettingsRepository
 import com.elianiva.jisholens.domain.Coverage
@@ -40,7 +41,12 @@ enum class LensMessage {
 
 data class LensUiState(
     val lines: List<LensLine> = emptyList(),
+    /** True while the OCR looks for lines, before any shows. */
     val scanning: Boolean = true,
+    /** True while the text of [boxes] is still being read; [lines] holds what is read so far. */
+    val reading: Boolean = false,
+    /** Every line box on the page, shown while [reading]. */
+    val boxes: List<Rect> = emptyList(),
     val message: LensMessage? = null,
     val selectedLine: Int = -1,
     val candidates: List<ScanWord> = emptyList(),
@@ -98,6 +104,15 @@ class LensPresenter(
     private var pendingOffset = -1
     private var recordPending = false
 
+    /** The page being read, to read a line first when a finger lands on it. */
+    private var detected: OcrBoxes? = null
+
+    /** A finger on a line whose text is not read yet; it selects once the line comes in. */
+    private var pendingTap: PendingTap? = null
+
+    /** Lines that came in during a lookup; they replace the lines once it settles. */
+    private var waitingLines: List<LensLine>? = null
+
     init {
         scope.launch {
             settings.knownWords.collect { known -> _state.update { it.copy(knownWords = known) } }
@@ -129,7 +144,8 @@ class LensPresenter(
         touch()
         val on = !_state.value.study
         _state.update { it.copy(study = on, lineWords = if (on) it.lineWords else emptyMap()) }
-        if (on) scanStudyLines() else studyJob?.cancel()
+        // While the page is still being read, the last lines start study mode.
+        if (on && !_state.value.reading) scanStudyLines() else studyJob?.cancel()
     }
 
     fun onTap(imageX: Float, imageY: Float) = select(imageX, imageY, record = true)
@@ -156,9 +172,17 @@ class LensPresenter(
         val lines = current.lines
         val index = lensLineAt(lines, imageX, imageY)
         if (index < 0) {
-            if (record) clearSelection()
+            // A line not read yet is read next, and selects as soon as it comes in.
+            val box = if (current.reading) current.boxes.indexOfFirst { it.contains(imageX.toInt(), imageY.toInt()) } else -1
+            if (box >= 0) {
+                pendingTap = PendingTap(imageX, imageY, record)
+                detected?.prioritize(box)
+            } else if (record) {
+                clearSelection()
+            }
             return
         }
+        pendingTap = null
         val line = lines[index]
         val offset = line.nearestWordOffset(line.characterAt(imageX, imageY))
         // A finger still on the selected word, or on the character being looked up, changes nothing.
@@ -188,7 +212,12 @@ class LensPresenter(
         while (true) {
             val token = selectionToken
             val index = pendingLine
-            val line = _state.value.lines.getOrNull(index) ?: return
+            val line = _state.value.lines.getOrNull(index)
+            if (line == null) {
+                _state.update { it.copy(lookingUp = false) }
+                waitingLines?.let(::showLines)
+                return
+            }
             val words = try {
                 repository.scanAt(line.text, pendingOffset)
             } catch (cancelled: CancellationException) {
@@ -201,6 +230,7 @@ class LensPresenter(
                 it.copy(selectedLine = index, candidates = words, selectedCandidate = 0, expanded = false, lookingUp = !settled)
             }
             if (!settled) continue
+            waitingLines?.let(::showLines)
             val word = words.firstOrNull() ?: return
             if (record || recordPending) record(word)
             return
@@ -224,6 +254,7 @@ class LensPresenter(
         pendingLine = -1
         pendingOffset = -1
         recordPending = false
+        pendingTap = null
         _state.update {
             it.copy(
                 selectedLine = -1,
@@ -233,6 +264,7 @@ class LensPresenter(
                 lookingUp = false,
             )
         }
+        waitingLines?.let(::showLines)
     }
 
     fun toggleKnown() {
@@ -258,14 +290,22 @@ class LensPresenter(
         _state.update { it.copy(expanded = false) }
     }
 
-    /** Reads [page] and shows its lines. */
+    /**
+     * Reads [page]. Its line boxes show as soon as the OCR finds them, and their text fills
+     * in line by line, so a finger can pick a word before the whole page is read.
+     */
     fun read(page: Bitmap) {
         touch()
         readJob?.cancel()
         selectionToken++
+        detected = null
+        pendingTap = null
+        waitingLines = null
         _state.update {
             it.copy(
                 scanning = true,
+                reading = false,
+                boxes = emptyList(),
                 message = null,
                 selectedLine = -1,
                 candidates = emptyList(),
@@ -273,20 +313,75 @@ class LensPresenter(
                 expanded = false,
                 lookingUp = false,
                 lines = emptyList(),
+                lineWords = emptyMap(),
             )
         }
         readJob = scope.launch {
-            val reading = reader.read(page)
-            _state.update {
-                when (reading) {
-                    is LensReading.Lines -> it.copy(lines = reading.lines, scanning = false, message = null)
-                    LensReading.NoText -> it.copy(scanning = false, message = LensMessage.NoText)
-                    LensReading.Protected -> it.copy(scanning = false, message = LensMessage.Protected)
-                    LensReading.Failed -> it.copy(scanning = false, message = LensMessage.Failed)
-                }
+            val reads = this
+            var done = false
+            // The reader calls back from its own threads; each call hops to this one in order.
+            val reading = reader.read(
+                page,
+                onBoxes = { boxes ->
+                    reads.launch {
+                        detected = boxes
+                        _state.update { it.copy(scanning = false, reading = true, boxes = boxes.rects) }
+                    }
+                },
+                onLines = { lines -> reads.launch { if (!done) showLines(lines) } },
+            )
+            done = true
+            detected = null
+            val lines = (reading as? LensReading.Lines)?.lines.orEmpty()
+            val message = when (reading) {
+                is LensReading.Lines -> null
+                LensReading.NoText -> LensMessage.NoText
+                LensReading.Protected -> LensMessage.Protected
+                LensReading.Failed -> LensMessage.Failed
             }
-            if (_state.value.study) scanStudyLines()
+            _state.update { it.copy(scanning = false, reading = false, boxes = emptyList(), message = message) }
+            showLines(lines)
         }
+    }
+
+    /** Puts [lines] on the page, unless a lookup is running, and selects a word waiting for its line. */
+    private fun showLines(lines: List<LensLine>) {
+        if (_state.value.lookingUp) {
+            waitingLines = lines
+            return
+        }
+        waitingLines = null
+        _state.update { relocate(it, lines) }
+        val reading = _state.value.reading
+        pendingTap?.let { tap ->
+            if (lensLineAt(lines, tap.x, tap.y) >= 0) {
+                pendingTap = null
+                select(tap.x, tap.y, tap.record)
+            } else if (!reading) {
+                pendingTap = null
+            }
+        }
+        if (!reading && _state.value.study) scanStudyLines()
+    }
+
+    /**
+     * [state] with [lines] in its place. A line read later can join the selected one, so the
+     * selection moves to the line that now holds its text.
+     */
+    private fun relocate(state: LensUiState, lines: List<LensLine>): LensUiState {
+        val old = state.line ?: return state.copy(lines = lines)
+        val index = lines.indexOfFirst { old.text in it.text && it.rect.contains(old.rect.centerX(), old.rect.centerY()) }
+        if (index < 0) {
+            pendingLine = -1
+            return state.copy(lines = lines, selectedLine = -1, candidates = emptyList(), selectedCandidate = 0, expanded = false)
+        }
+        val shift = lines[index].text.indexOf(old.text)
+        if (pendingLine == state.selectedLine) {
+            pendingLine = index
+            pendingOffset += shift
+        }
+        val candidates = state.candidates.map { it.copy(start = it.start + shift, end = it.end + shift) }
+        return state.copy(lines = lines, selectedLine = index, candidates = candidates)
     }
 
     private fun touch() {
@@ -317,6 +412,8 @@ class LensPresenter(
             if (_state.value.study) _state.update { it.copy(lineWords = words) }
         }
     }
+
+    private class PendingTap(val x: Float, val y: Float, val record: Boolean)
 
     private companion object {
         const val IDLE_TIMEOUT_MILLIS = 10 * 60 * 1000L

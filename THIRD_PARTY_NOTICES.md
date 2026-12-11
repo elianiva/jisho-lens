@@ -138,9 +138,14 @@ It is licensed under the SIL Open Font License, Version 1.1, available at https:
 PP-OCRv5 mobile text detection and recognition models and the recognizer's
 character list from PaddleOCR, <https://github.com/PaddlePaddle/PaddleOCR>,
 converted from the PaddlePaddle format to ONNX with `paddlex --paddle2onnx`.
-The weights are unchanged. `ocr/scripts/rec_argmax.py` replaces the
-recognizer's final Softmax with an ArgMax, so it outputs the best class at
-each step. PaddleOCR is licensed under the Apache License, Version 2.0.
+`ocr/scripts/rec_argmax.py` replaces the recognizer's final Softmax with an
+ArgMax, so it outputs the best class at each step. `ocr/scripts/pack_models.py`
+removes the recognizer's output classes for characters Japanese text does not
+use, with their rows of the last layer's weights and the matching lines of
+`dict.txt`. It also adds resizing and normalizing steps in front of the
+detector, and writes `line.onnx`, which cuts one line out of the page for the
+recognizer. The other weights are unchanged. PaddleOCR is licensed under the
+Apache License, Version 2.0.
 
 ## ONNX Runtime
 

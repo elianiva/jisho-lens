@@ -147,6 +147,8 @@ class LensActivity : ComponentActivity() {
         Log.i(TAG, "frame ${shown - started} ms after open")
         lens.read(frame)
         lens.state.first { !it.scanning }
+        Log.i(TAG, "lines ${SystemClock.uptimeMillis() - started} ms after open, detection ${SystemClock.uptimeMillis() - shown} ms")
+        lens.state.first { !it.reading }
         Log.i(TAG, "words ${SystemClock.uptimeMillis() - started} ms after open, OCR ${SystemClock.uptimeMillis() - shown} ms")
     }
 

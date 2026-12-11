@@ -86,7 +86,7 @@ private fun MetaPill(state: LensUiState, container: Color) {
     val text = buildAnnotatedString {
         append("LENS // ")
         when {
-            state.scanning -> append("READING")
+            state.scanning || state.reading -> append("READING")
             state.study && coverage.total > 0 -> {
                 append("${coverage.total} WORDS · ")
                 withStyle(SpanStyle(color = palette.lime.strong)) { append("${coverage.known} KNOWN") }

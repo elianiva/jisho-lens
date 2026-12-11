@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.FilledTonalToggleButton
@@ -60,6 +61,7 @@ import com.elianiva.jisholens.lens.openAssistantSettings
 import com.elianiva.jisholens.lens.rememberIsLensAssistant
 import com.elianiva.jisholens.data.AppTheme
 import com.elianiva.jisholens.data.Settings
+import com.elianiva.jisholens.data.TextDetection
 import com.elianiva.jisholens.ui.components.SectionLabel
 import com.elianiva.jisholens.ui.components.accentSwitchColors
 import com.elianiva.jisholens.ui.components.accentToggleColors
@@ -103,6 +105,7 @@ fun SettingsScreen(
         onTheme = { theme -> scope.launch { container.settings.setTheme(theme) } },
         onDynamicColor = { scope.launch { container.settings.setDynamicColor(it) } },
         onFullText = { scope.launch { container.settings.setFullTextSearch(it) } },
+        onTextDetection = { scope.launch { container.settings.setTextDetection(it) } },
         onOpenDictionaries = onOpenDictionaries,
         onOpenLink = ::open,
         assistant = assistant,
@@ -124,6 +127,7 @@ fun SettingsContent(
     modifier: Modifier = Modifier,
     assistant: Boolean = false,
     onOpenAssistant: () -> Unit = {},
+    onTextDetection: (TextDetection) -> Unit = {},
 ) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
@@ -163,28 +167,7 @@ fun SettingsContent(
                     shapes = roundRowShapes(),
                     colors = segmentedItemColors(),
                     leadingContent = { RowIcon(Icons.Rounded.Palette, MaterialTheme.palette.berry) },
-                    supportingContent = {
-                        Row(
-                            Modifier.fillMaxWidth().padding(top = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-                        ) {
-                            AppTheme.entries.forEachIndexed { index, theme ->
-                                FilledTonalToggleButton(
-                                    checked = settings.theme == theme,
-                                    onCheckedChange = { onTheme(theme) },
-                                    modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
-                                    colors = accentToggleColors(),
-                                    shapes = when (index) {
-                                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                        AppTheme.entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                                    },
-                                ) {
-                                    Text(theme.label)
-                                }
-                            }
-                        }
-                    },
+                    supportingContent = { Choices(AppTheme.entries, settings.theme, AppTheme::label, onTheme) },
                     content = { Text("Theme") },
                 )
                 if (dynamicColorAvailable) {
@@ -208,6 +191,18 @@ fun SettingsContent(
                     leadingContent = { RowIcon(Icons.AutoMirrored.Rounded.ManageSearch, MaterialTheme.palette.sun) },
                     trailingContent = { Switch(checked = settings.fullTextSearch, onCheckedChange = null, colors = accentSwitchColors()) },
                     content = { Text("Search inside definitions") },
+                )
+            }
+
+            SectionLabel("Scanning")
+            SegmentedList {
+                SegmentedListItem(
+                    onClick = {},
+                    shapes = roundRowShapes(),
+                    colors = segmentedItemColors(),
+                    leadingContent = { RowIcon(Icons.Rounded.Speed, MaterialTheme.palette.mint) },
+                    supportingContent = { Choices(TextDetection.entries, settings.textDetection, TextDetection::label, onTextDetection) },
+                    content = { Text("Text detection") },
                 )
             }
 
@@ -253,6 +248,31 @@ fun SettingsContent(
                 )
             }
             Spacer(Modifier.height(32.dp))
+        }
+    }
+}
+
+/** A connected row of buttons, one per choice, with [selected] checked. */
+@Composable
+private fun <T> Choices(entries: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
+        entries.forEachIndexed { index, entry ->
+            FilledTonalToggleButton(
+                checked = selected == entry,
+                onCheckedChange = { onSelect(entry) },
+                modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
+                colors = accentToggleColors(),
+                shapes = when (index) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+            ) {
+                Text(label(entry))
+            }
         }
     }
 }

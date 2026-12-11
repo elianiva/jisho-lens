@@ -16,6 +16,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - leave a paw, sparkle, heart, or flower where you tap an empty part of the home screen
 - walk paw prints across the screen while something loads, instead of a spinner
 
+### Changed
+
+- read a page about 2.5 times as fast. The lens highlights every line as soon as it finds them, then reads their text on up to four threads, and a tap on a line not read yet reads that line next
+- look for lines at half size by default. Settings › Scanning › Text detection switches to Fine for full size
+- show every line's highlight at once, without the line-by-line fade
+- recognize only the characters Japanese text uses, so the OCR no longer reads a Chinese-only look-alike, and the APK is about 4.6 MB smaller
+- resize and normalize the page inside the OCR models instead of in Kotlin
+
 ## [2.0.0-rc.9] - 2026-12-11
 
 ### Fixed

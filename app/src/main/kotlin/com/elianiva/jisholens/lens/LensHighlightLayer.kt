@@ -1,7 +1,6 @@
 package com.elianiva.jisholens.lens
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateRectAsState
 import androidx.compose.animation.core.spring
@@ -19,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -98,11 +98,9 @@ internal fun HighlightLayer(
         if (state.study) studyMarks(state, textMeasurer, density) else emptyList()
     }
 
-    // Lines fade in one after another, top to bottom.
-    val reveal = remember(state.lines) { Animatable(if (motion) 0f else state.lines.size.toFloat()) }
-    LaunchedEffect(state.lines) {
-        reveal.animateTo(state.lines.size.toFloat(), tween(260 + 60 * state.lines.size, easing = LinearEasing))
-    }
+    // Lines come in one by one while the page is read, so the gesture reads the newest
+    // state instead of restarting on each one, which would drop a slide halfway.
+    val current by rememberUpdatedState(state)
 
     // The selection springs from word to word instead of jumping.
     val target = state.wordBox?.let { Rect(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat()) }
@@ -129,7 +127,7 @@ internal fun HighlightLayer(
         modifier = Modifier
             .fillMaxSize()
             .onSizeChanged { canvas = it }
-            .pointerInput(state.lines, screenSize) {
+            .pointerInput(screenSize) {
                 val slop = viewConfiguration.touchSlop
                 fun toImage(position: Offset): Offset? {
                     val base = fitScale(canvas, screenSize.width, screenSize.height)
@@ -144,7 +142,10 @@ internal fun HighlightLayer(
                         return@awaitEachGesture
                     }
                     // A drag that starts on text slides the selection along with the finger.
-                    val onText = toImage(down.position)?.let { lensLineAt(state.lines, it.x, it.y) >= 0 } == true
+                    val onText = toImage(down.position)?.let { point ->
+                        lensLineAt(current.lines, point.x, point.y) >= 0 ||
+                            (current.reading && current.boxes.any { it.contains(point.x.toInt(), point.y.toInt()) })
+                    } == true
                     var total = Offset.Zero
                     var scrubbing = false
                     var change = down
@@ -178,19 +179,27 @@ internal fun HighlightLayer(
             translate(origin.x, origin.y)
             scale(scaleX = base, scaleY = base, pivot = Offset.Zero)
         }) {
-            state.lines.forEachIndexed { index, line ->
-                if (line.rect.width() <= 0) return@forEachIndexed
-                val alpha = (reveal.value - index).coerceIn(0f, 1f)
-                if (alpha <= 0f) return@forEachIndexed
-                val selected = index == state.selectedLine
-                // Study mode marks words, so the lines step back to a faint wash.
-                val wash = if (state.study) 0.06f else if (selected) 0.16f else 0.12f
+            // Study mode marks words, so the lines step back to a faint wash.
+            val wash = if (state.study) 0.06f else 0.12f
+            fun washRect(rect: android.graphics.Rect, alpha: Float) = drawRoundRect(
+                palette.sky.strong.copy(alpha = alpha),
+                Offset(rect.left - 6f, rect.top - 4f),
+                Size(rect.width() + 12f, rect.height() + 8f),
+                CornerRadius(12f),
+            )
+            // Every line found shows at once, before its text is read.
+            if (state.reading) {
+                state.boxes.forEach { washRect(it, wash) }
+            } else {
+                state.lines.forEach { line -> line.rows.forEach { (_, rect) -> if (rect.width() > 0) washRect(rect, wash) } }
+            }
+            state.line?.let { line ->
                 line.rows.forEach { (_, rect) ->
-                    val lift = (1f - alpha) * rect.height() * 0.15f
-                    val topLeft = Offset(rect.left - 6f, rect.top - 4f + lift)
+                    if (rect.width() <= 0) return@forEach
+                    val topLeft = Offset(rect.left - 6f, rect.top - 4f)
                     val size = Size(rect.width() + 12f, rect.height() + 8f)
-                    drawRoundRect(palette.sky.strong.copy(alpha = wash * alpha), topLeft, size, CornerRadius(12f))
-                    if (selected && state.wordBox == null) {
+                    if (!state.study) washRect(rect, 0.05f)
+                    if (state.wordBox == null) {
                         drawRoundRect(
                             color = palette.sky.strong.copy(alpha = 0.6f),
                             topLeft = topLeft,
@@ -202,12 +211,11 @@ internal fun HighlightLayer(
                 }
             }
             studyMarks.forEach { mark ->
-                val alpha = (reveal.value - mark.line).coerceIn(0f, 1f)
                 val rect = mark.rect
                 if (!mark.known) {
                     val y = rect.bottom + 3f
                     drawLine(
-                        color = palette.sun.strong.copy(alpha = alpha),
+                        color = palette.sun.strong,
                         start = Offset(rect.left + 2f, y),
                         end = Offset(rect.right - 2f, y),
                         strokeWidth = hairline * 1.4f,
@@ -218,7 +226,7 @@ internal fun HighlightLayer(
                 val reading = mark.reading ?: return@forEach
                 drawText(
                     textLayoutResult = reading,
-                    color = palette.sky.strong.copy(alpha = alpha),
+                    color = palette.sky.strong,
                     topLeft = Offset(
                         x = rect.left + (rect.width() - reading.size.width) / 2f,
                         y = (rect.top - reading.size.height - 1f).coerceAtLeast(0f),
@@ -330,7 +338,7 @@ private fun LineSemantics(lines: List<LensLine>, canvas: IntSize, screenSize: In
 }
 
 /** One word's study marks: its box, an underline when unknown, and its furigana when it fits. */
-private class StudyMark(val line: Int, val rect: android.graphics.Rect, val known: Boolean, val reading: TextLayoutResult?)
+private class StudyMark(val rect: android.graphics.Rect, val known: Boolean, val reading: TextLayoutResult?)
 
 private fun studyMarks(state: LensUiState, textMeasurer: TextMeasurer, density: Density): List<StudyMark> = buildList {
     state.lineWords.forEach { (index, words) ->
@@ -342,7 +350,7 @@ private fun studyMarks(state: LensUiState, textMeasurer: TextMeasurer, density: 
             val reading = entry?.let { Furigana.surfaceReading(word.surface, it.ruby).ifBlank { it.reading } }
                 ?.takeIf { it.isNotBlank() && it != word.surface && word.surface.hasKanji() }
                 ?.let { text ->
-                    // Measured without a color: the draw pass sets it, with the line's reveal alpha.
+                    // Measured without a color: the draw pass sets it.
                     val style = TextStyle(
                         fontSize = with(density) { (rect.height() * 0.30f).coerceIn(10f, 44f).toSp() },
                         localeList = JapaneseLocale,
@@ -350,7 +358,7 @@ private fun studyMarks(state: LensUiState, textMeasurer: TextMeasurer, density: 
                     textMeasurer.measure(AnnotatedString(text), style = style, maxLines = 1)
                 }
                 ?.takeIf { it.size.width <= rect.width() + 8f }
-            add(StudyMark(index, rect, word.isKnown(state.knownWords), reading))
+            add(StudyMark(rect, word.isKnown(state.knownWords), reading))
         }
     }
 }

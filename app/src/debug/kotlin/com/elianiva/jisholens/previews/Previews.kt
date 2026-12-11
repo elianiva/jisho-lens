@@ -422,6 +422,7 @@ private fun lensState(
     selectedLine: Int = -1,
     message: LensMessage? = null,
     scanning: Boolean = false,
+    reading: Boolean = false,
     expanded: Boolean = false,
     knownWords: Set<String> = emptySet(),
     study: Boolean = false,
@@ -429,6 +430,8 @@ private fun lensState(
 ): LensUiState = LensUiState(
     lines = lines,
     scanning = scanning,
+    reading = reading,
+    boxes = if (reading) lensLines.map { it.rect } else emptyList(),
     message = message,
     selectedLine = selectedLine,
     candidates = candidates,
@@ -457,6 +460,10 @@ private val selectedTabeta = ScanWord("食べた", 5, 8, listOf(Samples.tabeta))
 @Preview(name = "Lens highlights", widthDp = W, heightDp = H)
 @Composable
 fun LensHighlights() = Lens(lensState())
+
+@Preview(name = "Lens reading", widthDp = W, heightDp = H)
+@Composable
+fun LensReading() = Lens(lensState(lines = lensLines.take(1), reading = true))
 
 @Preview(name = "Lens study", widthDp = W, heightDp = H)
 @Composable

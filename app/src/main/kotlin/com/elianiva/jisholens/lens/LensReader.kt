@@ -2,6 +2,7 @@ package com.elianiva.jisholens.lens
 
 import android.graphics.Bitmap
 import android.graphics.Rect
+import com.elianiva.jisholens.data.OcrBoxes
 import com.elianiva.jisholens.data.OcrEngine
 import com.elianiva.jisholens.data.TextLineBox
 import com.elianiva.jisholens.dictionary.FtsText
@@ -21,10 +22,24 @@ sealed interface LensReading {
 
 /** Reads the frozen page with the OCR. */
 class LensPageReader(private val ocr: OcrEngine) {
-    suspend fun read(page: Bitmap): LensReading {
+    /**
+     * Reads [page]. [onBoxes] gets the line boxes as soon as the detector finds them, and
+     * [onLines] gets the lines read so far, wrapped rows joined, each time one more is read.
+     * Both run on a background thread. Returns what the whole page held.
+     */
+    suspend fun read(page: Bitmap, onBoxes: (OcrBoxes) -> Unit = {}, onLines: (List<LensLine>) -> Unit = {}): LensReading {
         if (withContext(Dispatchers.Default) { page.isProtected() }) return LensReading.Protected
         return try {
-            val lines = mergeWrappedLines(ocr.recognize(page).mapNotNull { it.toLensLine() })
+            val lock = Any()
+            var read = emptyArray<LensLine?>()
+            var lines = emptyList<LensLine>()
+            ocr.read(page, onBoxes = { boxes -> read = arrayOfNulls(boxes.rects.size); onBoxes(boxes) }) { index, line ->
+                synchronized(lock) {
+                    read[index] = line?.toLensLine()
+                    lines = mergeWrappedLines(read.filterNotNull())
+                    onLines(lines)
+                }
+            }
             if (lines.isEmpty()) LensReading.NoText else LensReading.Lines(lines)
         } catch (cancelled: CancellationException) {
             throw cancelled
