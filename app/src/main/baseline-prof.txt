@@ -1,0 +1,18 @@
+# Hand-written Baseline Profile rules for the paths a reader hits first: opening the
+# app, the assistant lens, a tap or slide, the entry sheet, and search. ART compiles
+# these ahead of time at install, so the first lens after an install or update does not
+# run interpreted. AGP maps the names through R8 and merges these rules with the ones
+# Compose and other libraries ship. Regenerate with Macrobenchmark on a device for
+# exact coverage.
+HSPLcom/elianiva/jisholens/MainActivity;->**(**)**
+HSPLcom/elianiva/jisholens/JishoLensApp;->**(**)**
+HSPLcom/elianiva/jisholens/screen/**;->**(**)**
+HSPLcom/elianiva/jisholens/data/**;->**(**)**
+HSPLcom/elianiva/jisholens/domain/**;->**(**)**
+HSPLcom/elianiva/jisholens/ui/screens/LensOverlay*;->**(**)**
+HSPLcom/elianiva/jisholens/ui/screens/Search*;->**(**)**
+HSPLcom/elianiva/jisholens/ui/components/**;->**(**)**
+HSPLcom/elianiva/jisholens/ui/theme/**;->**(**)**
+HSPLcom/elianiva/jisholens/ui/navigation/**;->**(**)**
+HSPLcom/elianiva/jisholens/dictionary/**;->**(**)**
+HSPLcom/elianiva/jisholens/ocr/**;->**(**)**
