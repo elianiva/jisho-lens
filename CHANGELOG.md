@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.0.0-rc.10] - 2026-12-11
+
 ### Added
 
 - make the app feel tactile: buttons, pills, tiles, and tabs squash when pressed and stretch back when let go, with a tick for each
