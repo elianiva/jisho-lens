@@ -25,13 +25,16 @@ data class TextLineBox(
 class OcrEngine(private val context: Context) {
     private val lock = Mutex()
     private var engine: PaddleOcr? = null
+    private var pixelCache: IntArray? = null
 
     suspend fun recognize(bitmap: Bitmap): List<TextLineBox> = withContext(Dispatchers.Default) {
         lock.withLock {
             val ocr = engine ?: load().also { engine = it }
             // Hardware bitmaps keep their pixels on the GPU, where getPixels cannot read them.
             val readable = if (bitmap.config == Bitmap.Config.HARDWARE) bitmap.copy(Bitmap.Config.ARGB_8888, false) else bitmap
-            val pixels = IntArray(readable.width * readable.height)
+            // The lens reads the same screen size each time, so one array serves every read.
+            val pixels = pixelCache?.takeIf { it.size == readable.width * readable.height }
+                ?: IntArray(readable.width * readable.height).also { pixelCache = it }
             readable.getPixels(pixels, 0, readable.width, 0, 0, readable.width, readable.height)
             if (readable !== bitmap) readable.recycle()
             ocr.read(OcrImage(bitmap.width, bitmap.height, pixels))

@@ -162,19 +162,31 @@ internal fun mergeWrappedLines(lines: List<LensLine>): List<LensLine> {
     val consumed = BooleanArray(pieces.size)
     val merged = ArrayList<LensLine>(pieces.size)
     val order = pieces.indices.sortedWith(compareBy(readingOrder) { pieces[it] })
+    // Every candidate is tested against every chain step, so measure each piece once.
+    val sizes = FloatArray(pieces.size) { pieces[it].textSize() }
+    val vertical = BooleanArray(pieces.size) { pieces[it].vertical }
     for (first in order) {
         if (consumed[first]) continue
         consumed[first] = true
         var current = pieces[first]
-        var tail = pieces[first]
+        var tail = first
         while (true) {
-            val next = order.filter { !consumed[it] && pieces[it].vertical == current.vertical }
-                .filter { wraps(tail, pieces[it]) }
-                .minByOrNull { gap(tail.rect, pieces[it].rect, current.vertical) }
-                ?: break
+            val currentVertical = current.vertical
+            var next = -1
+            var nextGap = Float.MAX_VALUE
+            for (candidate in order) {
+                if (consumed[candidate] || vertical[candidate] != currentVertical) continue
+                if (!wraps(pieces[tail], sizes[tail], vertical[tail], pieces[candidate], sizes[candidate])) continue
+                val gap = gap(pieces[tail].rect, pieces[candidate].rect, currentVertical)
+                if (gap < nextGap) {
+                    next = candidate
+                    nextGap = gap
+                }
+            }
+            if (next < 0) break
             consumed[next] = true
             current = current.join(pieces[next], newRow = true)
-            tail = pieces[next]
+            tail = next
         }
         merged.add(current)
     }
@@ -237,11 +249,9 @@ private fun continuesRow(piece: LensLine, next: LensLine): Boolean {
     }
 }
 
-/** True when [next] reads as the row that [row] wraps into. */
-private fun wraps(row: LensLine, next: LensLine): Boolean {
-    val vertical = row.vertical
-    if (!sameSize(row, next)) return false
-    val size = row.textSize()
+/** True when [next] reads as the row that [row] wraps into. [size] and [nextSize] are their [textSize]s. */
+private fun wraps(row: LensLine, size: Float, vertical: Boolean, next: LensLine, nextSize: Float): Boolean {
+    if (!sameSize(row, size, next, nextSize)) return false
     val a = row.rect
     val b = next.rect
     val gap = gap(a, b, vertical)
@@ -276,9 +286,7 @@ private fun LensLine.textSize(): Float {
 private fun fullWidth(char: Char): Boolean = char.code > 0x2FFF && char !in "、。，．・「」『』（）【】！？ー〜…"
 
 /** True when the two sizes are the same text size. A row of a few characters measures loosely. */
-private fun sameSize(a: LensLine, b: LensLine): Boolean {
-    val one = a.textSize()
-    val two = b.textSize()
+private fun sameSize(a: LensLine, one: Float, b: LensLine, two: Float): Boolean {
     if (one <= 0f || two <= 0f) return false
     val tolerance = if (min(a.text.length, b.text.length) <= 3) 0.3f else 0.12f
     return abs(one - two) <= max(one, two) * tolerance
