@@ -10,6 +10,9 @@ import kotlinx.serialization.json.contentOrNull
 /** Keeps both IN lists of a chunk below SQLite's bound-variable limit. */
 private const val QUERY_CHUNK = 400
 
+/** Subsidiary verbs that carry their own meaning, so a tap on one looks it up instead of the verb before it. */
+private val STANDALONE_HELPERS = setOf("くださる", "下さる", "しまう", "あげる", "くれる", "もらう", "いただく", "やる", "さしあげる")
+
 /** One term row with the glossary decoded from its compressed block. */
 data class TermResult(
     val termId: Long,
@@ -196,9 +199,10 @@ class DictionaryLookup(private val database: SqliteDatabase) {
      *  * every dictionary-sized prefix that starts at the tapped character, so
      *    a surface longer than any headword still offers its parts.
      *
-     * They are ordered by how well they match the tap: a span that starts at the
-     * tapped character beats one that starts earlier (tap 天気 in いい天気), a
-     * tokenizer-aligned word beats a bare prefix (開けた before 開け), a reading
+     * They are ordered by how well they match the tap: the word [scan] segments
+     * around the tap leads wherever the tap landed in it (算 in 予算案 answers
+     * 予算案), then spans from that word's start, then spans from the tapped
+     * character (tap 天気 in いい天気), a tokenizer-aligned word beats a bare prefix (開けた before 開け), a reading
      * that matches the tokenizer beats a homograph (今日 before 今日は), and a
      * longer span wins the remaining ties. [priority] carries that order to the
      * caller; the entries inside a candidate lead with the dictionary form that
@@ -238,8 +242,37 @@ class DictionaryLookup(private val database: SqliteDatabase) {
             )
         }
 
+        // A finger rarely lands on a word's first character, so the word the line segments
+        // into around the tap leads, wherever in it the tap landed.
+        // A giving or request verb tapped on its own, such as ください in まとめてください, is
+        // the word the reader means, so the chain it ends does not take the tap. Aspect
+        // helpers such as いる in 見ています stay part of the verb before them.
+        val tapped = tokens.firstOrNull { offset >= it.start && offset < it.end }
+        val subsidiary = tapped != null && tapped.partOfSpeech(1) == "非自立" && tapped.baseForm in STANDALONE_HELPERS
+        val word = scan(text, maxLength, limit)
+            .firstOrNull { offset >= it.start && offset < it.end }
+            ?.takeUnless { subsidiary && it.start < tapped!!.start }
+        if (word != null && candidates.none { it.span.start == word.start && it.span.end == word.end }) {
+            candidates.add(
+                TapCandidate(
+                    span = ScanSpan(word.start, word.end, word.surface, reading = null),
+                    results = word.results,
+                    exact = word.exact,
+                    aligned = true,
+                    readingMatch = false,
+                ),
+            )
+        }
+        val anchor = word?.start ?: if (subsidiary) tapped!!.start else offset
         val ranked = candidates.sortedWith(
-            compareBy<TapCandidate> { if (it.span.start == offset) 0 else 1 }
+            compareBy<TapCandidate> {
+                when {
+                    word != null && it.span.start == word.start && it.span.end == word.end -> 0
+                    it.span.start == anchor -> 1
+                    it.span.start == offset -> 2
+                    else -> 3
+                }
+            }
                 .thenBy { if (it.aligned) 0 else 1 }
                 .thenByDescending { it.length }
                 .thenByDescending { it.readingMatch }

@@ -292,6 +292,8 @@ internal class ScanSegmenter {
             "助詞" -> token.partOfSpeech(1) == "接続助詞"
             "動詞" -> token.partOfSpeech(1) == "接尾" || token.partOfSpeech(1) == "非自立"
             "形容詞" -> token.partOfSpeech(1) == "非自立"
+            // IPADIC tags the そう of 遅れそう and 寂しそう as a noun stem; the deinflector reads it.
+            "名詞" -> token.partOfSpeech(2) == "助動詞語幹" && token.surface == "そう"
             else -> false
         }
     }

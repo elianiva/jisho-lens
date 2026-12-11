@@ -43,12 +43,15 @@ class ScanSegmentationTest {
                     )
                 }
                 val candidates = lookup.scanAt(text, start)
-                val first = candidates.firstOrNull()
-                assertTrue(
-                    first != null && first.results.any { it.expression in target.headwords },
-                    "tap at ${target.surface} in $text leads with ${first?.let { it.surface to it.results.firstOrNull()?.expression }}, " +
-                        "not ${target.headwords}",
-                )
+                // A finger lands anywhere on a word, so every character of it must lead with the word.
+                for (tap in start until start + target.surface.length) {
+                    val first = lookup.scanAt(text, tap).firstOrNull()
+                    assertTrue(
+                        first != null && first.results.any { it.expression in target.headwords },
+                        "tap at ${text[tap]} of ${target.surface} in $text leads with " +
+                            "${first?.let { it.surface to it.results.firstOrNull()?.expression }}, not ${target.headwords}",
+                    )
+                }
                 assertTrue(
                     candidates.any { candidate -> candidate.results.any { it.expression in target.headwords } },
                     "tap at ${target.surface} in $text offers none of ${target.headwords}",
@@ -62,7 +65,7 @@ class ScanSegmentationTest {
                 checks++
             }
         }
-        assertEquals(111, checks)
+        assertEquals(112, checks)
     }
 
     @Test
