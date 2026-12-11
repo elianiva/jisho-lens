@@ -62,6 +62,7 @@ import com.elianiva.jisholens.ui.components.EmptyState
 import com.elianiva.jisholens.ui.components.Mascot
 import com.elianiva.jisholens.ui.components.MonoLabel
 import com.elianiva.jisholens.ui.components.WordPill
+import com.elianiva.jisholens.ui.components.jellyIn
 import com.elianiva.jisholens.ui.components.MascotMood
 import com.elianiva.jisholens.ui.components.EntryCard
 import com.elianiva.jisholens.ui.components.LargeActionButton
@@ -327,7 +328,9 @@ private fun SearchBody(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                recents.forEach { word -> WordPill(word, onClick = { onPickQuery(word) }) }
+                recents.forEachIndexed { index, word ->
+                    WordPill(word, onClick = { onPickQuery(word) }, Modifier.jellyIn(word, appear = true, delayMillis = index * 45))
+                }
             }
         }
         else -> EmptyState(

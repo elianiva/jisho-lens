@@ -27,14 +27,20 @@ enum class TabGlyph { Lookup, Scan, Read, Settings }
 /**
  * A tab icon in the mascot's hand: ink lines, a card fill, and blush. Each one hides a cat:
  * the magnifier's glass is a face with ears, the camera has ears, a cat peeks over the book,
- * and the gear has a face. The selected one fills with the mint accent and smiles.
+ * and the gear has a face. The selected one fills with [selectedFill] and smiles.
  */
 @Composable
-fun TabIcon(glyph: TabGlyph, selected: Boolean, modifier: Modifier = Modifier, size: Dp = 30.dp) {
+fun TabIcon(
+    glyph: TabGlyph,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    size: Dp = 30.dp,
+    selectedFill: Color = MaterialTheme.palette.mint.wash,
+) {
     val ink = MaterialTheme.colorScheme.onSurface
     val blush = MaterialTheme.palette.berry.strong.copy(alpha = 0.4f)
     val fill by animateColorAsState(
-        if (selected) MaterialTheme.palette.mint.wash else MaterialTheme.colorScheme.surfaceContainerLow,
+        if (selected) selectedFill else MaterialTheme.colorScheme.surfaceContainerLow,
         label = "tab-icon-fill",
     )
     Canvas(modifier.size(size)) {

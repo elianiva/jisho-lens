@@ -33,6 +33,27 @@ import androidx.compose.ui.semantics.Role
 import com.elianiva.jisholens.ui.components.TabGlyph
 import com.elianiva.jisholens.ui.components.TabIcon
 import com.elianiva.jisholens.ui.components.pressScale
+import com.elianiva.jisholens.ui.components.Gaze
+import com.elianiva.jisholens.ui.components.LocalGaze
+import com.elianiva.jisholens.ui.components.gazeSource
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalDensity
+import com.elianiva.jisholens.ui.components.LocalDecorativeMotion
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import com.elianiva.jisholens.ui.theme.palette
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -160,7 +181,10 @@ fun AppRoot(
             slideOutHorizontally(slide) { it / 4 } + fadeOut(effects)
 
         val barVisible = current != null
+        val gaze = remember { Gaze() }
+        CompositionLocalProvider(LocalGaze provides gaze) {
         Scaffold(
+            modifier = Modifier.gazeSource(gaze),
             bottomBar = {
                 if (barVisible && !wide) {
                     AppNavigationBar(current = current, onOpen = navController::openTopLevel)
@@ -272,6 +296,7 @@ fun AppRoot(
                 }
             }
         }
+        }
     }
 }
 
@@ -283,9 +308,36 @@ private fun NavHostController.openTopLevel(item: TopLevel) {
     }
 }
 
-/** The bottom bar: the tabs in a row over a hairline. */
+/**
+ * The bottom bar: the tabs in a row over a hairline. A mint blob sits under the selected
+ * icon. When the tab changes, its leading edge runs ahead and its trailing edge lags, so it
+ * stretches thin like jelly on the way and wobbles when it lands.
+ */
 @Composable
 internal fun AppNavigationBar(current: TopLevel?, onOpen: (TopLevel) -> Unit) {
+    val centers = remember { mutableStateMapOf<TopLevel, Offset>() }
+    val density = LocalDensity.current
+    val half = with(density) { 30.dp.toPx() }
+    val left = remember { Animatable(Float.NaN) }
+    val right = remember { Animatable(Float.NaN) }
+    val target = current?.let { centers[it] }
+    LaunchedEffect(target) {
+        if (target == null) return@LaunchedEffect
+        if (left.value.isNaN()) {
+            left.snapTo(target.x - half)
+            right.snapTo(target.x + half)
+            return@LaunchedEffect
+        }
+        val forward = target.x - half > left.value
+        val lead = spring<Float>(dampingRatio = 0.58f, stiffness = 1000f)
+        val lag = spring<Float>(dampingRatio = 0.82f, stiffness = 300f)
+        coroutineScope {
+            launch { left.animateTo(target.x - half, if (forward) lag else lead) }
+            launch { right.animateTo(target.x + half, if (forward) lead else lag) }
+        }
+    }
+    val blob = MaterialTheme.palette.mint.wash
+    val y = target?.y ?: 0f
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
         HorizontalDivider(color = MaterialTheme.palette.faint)
         Row(
@@ -293,11 +345,35 @@ internal fun AppNavigationBar(current: TopLevel?, onOpen: (TopLevel) -> Unit) {
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .height(80.dp)
+                .drawBehind {
+                    val l = left.value
+                    val r = right.value
+                    if (l.isNaN() || r.isNaN() || target == null) return@drawBehind
+                    // It never pinches thinner than the icon it carries.
+                    val width = (r - l).coerceAtLeast(half * 1.4f)
+                    val middle = (l + r) / 2f
+                    // A stretched blob gets thinner, so it keeps about the same area.
+                    val height = 36.dp.toPx() * kotlin.math.sqrt((2 * half) / width).coerceIn(0.6f, 1.15f)
+                    drawRoundRect(
+                        color = blob,
+                        topLeft = Offset(middle - width / 2, y - height / 2),
+                        size = Size(width, height),
+                        cornerRadius = CornerRadius(height / 2),
+                    )
+                }
                 .selectableGroup(),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TopLevel.entries.forEach { item -> NavigationTab(item, current == item, onOpen) }
+            TopLevel.entries.forEach { item ->
+                NavigationTab(
+                    item = item,
+                    selected = current == item,
+                    onOpen = onOpen,
+                    onPill = true,
+                    onIconPlaced = { center -> if (centers[item] != center) centers[item] = center },
+                )
+            }
         }
     }
 }
@@ -331,17 +407,62 @@ internal fun AppNavigationRail(current: TopLevel?, onOpen: (TopLevel) -> Unit) {
     }
 }
 
-/** One tab: its icon over its name. The selected icon fills mint and smiles, and its name turns to ink. */
+/**
+ * One tab: its icon over its name. The selected icon smiles and hops: it jumps, stretches
+ * on the way up, and squashes when it lands. On the bar it sits on the mint blob, so it
+ * turns white; on the rail it fills mint itself.
+ */
 @Composable
-private fun NavigationTab(item: TopLevel, selected: Boolean, onOpen: (TopLevel) -> Unit) {
+private fun NavigationTab(
+    item: TopLevel,
+    selected: Boolean,
+    onOpen: (TopLevel) -> Unit,
+    onPill: Boolean = false,
+    /** Where the icon's center rests in the bar, before any hop or squash moves it. */
+    onIconPlaced: (Offset) -> Unit = {},
+) {
     val haptic = LocalHapticFeedback.current
     val source = remember { MutableInteractionSource() }
+    val motion = LocalDecorativeMotion.current
     val ink by animateColorAsState(
         if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         label = "tab-ink",
     )
+    val hop = remember { Animatable(0f) }
+    val squash = remember { Animatable(0f) }
+    val wasSelected = remember { booleanArrayOf(selected) }
+    LaunchedEffect(selected) {
+        val became = selected && !wasSelected[0]
+        wasSelected[0] = selected
+        if (!became || !motion) return@LaunchedEffect
+        coroutineScope {
+            launch {
+                hop.animateTo(0f, keyframes {
+                    durationMillis = 420
+                    -8f at 130 using FastOutSlowInEasing
+                    0f at 260
+                    -2f at 330
+                })
+            }
+            launch {
+                squash.animateTo(0f, keyframes {
+                    durationMillis = 420
+                    -0.14f at 90
+                    0f at 200
+                    0.18f at 270
+                    -0.04f at 350
+                })
+            }
+        }
+    }
+    val density = LocalDensity.current
     Column(
         modifier = Modifier
+            .onPlaced { coordinates ->
+                val bounds = coordinates.boundsInParent()
+                // The icon sits under the 6 dp padding, and is 30 dp tall.
+                onIconPlaced(Offset(bounds.center.x, bounds.top + with(density) { 21.dp.toPx() }))
+            }
             .pressScale(source)
             .clip(RoundedCornerShape(14.dp))
             .selectable(
@@ -357,7 +478,18 @@ private fun NavigationTab(item: TopLevel, selected: Boolean, onOpen: (TopLevel) 
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        TabIcon(item.glyph, selected)
+        TabIcon(
+            glyph = item.glyph,
+            selected = selected,
+            selectedFill = if (onPill) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.palette.mint.wash,
+            modifier = Modifier.graphicsLayer {
+                translationY = hop.value.dp.toPx()
+                val s = squash.value
+                scaleY = 1f - s
+                scaleX = 1f + s * 0.8f
+                transformOrigin = TransformOrigin(0.5f, 1f)
+            },
+        )
         Text(item.label, style = MaterialTheme.typography.labelLargeEmphasized, color = ink, maxLines = 1)
     }
 }

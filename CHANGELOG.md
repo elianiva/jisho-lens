@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- make the app feel tactile: buttons, pills, tiles, and tabs squash when pressed and stretch back when let go, with a tick for each
+- bring the cat to life: it follows your finger with its eyes and head, flicks an ear now and then, wears a scarf, blossom, bow, or leaf for the season, and purrs with floating hearts when you tap it. Tap it five times in a row and it says にゃ. A sleeping cat breathes out small z's
+- stamp a known word like a hanko seal, with a spray of ink, and send a paper plane off when a word goes to Anki
+- stretch the tab bar's blob between tabs like jelly, and hop the selected icon
+- drop the home tiles in like stickers, spin the counts on slot reels, and turn the date into a holographic sticker that shines as the phone tilts
+- leave a paw, sparkle, heart, or flower where you tap an empty part of the home screen
+- walk paw prints across the screen while something loads, instead of a spinner
+
 ## [2.0.0-rc.9] - 2026-12-11
 
 ### Fixed

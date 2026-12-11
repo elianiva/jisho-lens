@@ -11,7 +11,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.LoadingIndicator
+
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,7 +37,7 @@ fun ImportProgressCard(
         ImportState.Idle -> Unit
         is ImportState.Copying -> ProgressSurface(modifier) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                LoadingIndicator(Modifier.size(48.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                PawLoader(Modifier.size(60.dp, 40.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Column(Modifier.weight(1f)) {
                     Text("Copying", style = MaterialTheme.typography.titleMediumEmphasized)
                     Text(
@@ -69,7 +69,7 @@ fun ImportProgressCard(
         }
         is ImportState.Downloading -> ProgressSurface(modifier) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                LoadingIndicator(Modifier.size(48.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                PawLoader(Modifier.size(60.dp, 40.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Column(Modifier.weight(1f)) {
                     Text("Downloading", style = MaterialTheme.typography.titleMediumEmphasized)
                     Text(text = state.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
@@ -97,7 +97,7 @@ fun ImportProgressCard(
         }
         is ImportState.Importing -> ProgressSurface(modifier) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                LoadingIndicator(Modifier.size(48.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                PawLoader(Modifier.size(60.dp, 40.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = "Importing",

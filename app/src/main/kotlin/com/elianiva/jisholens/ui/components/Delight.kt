@@ -2,14 +2,20 @@ package com.elianiva.jisholens.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.InteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -89,24 +95,54 @@ fun JishoPalette.pitchHue(shape: PitchShape): Hue = when (shape) {
     PitchShape.Odaka -> mint
 }
 
-/** Things you press give way a little and spring back. */
+/**
+ * Things you press feel like soft rubber. A press squashes them flat, a little more in height
+ * than in width, with a light tick under the finger. Letting go throws them past rest, so they
+ * stretch tall and thin for a moment, then wobble back, with a second tick.
+ */
 @Composable
 fun Modifier.pressScale(source: InteractionSource, pressed: Float = 0.95f): Modifier {
-    val isPressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) pressed else 1f,
-        animationSpec = spring(dampingRatio = 0.5f, stiffness = 900f),
-        label = "press-scale",
-    )
+    val haptic = LocalHapticFeedback.current
+    // 1 is fully pressed, 0 is rest, and below 0 is the stretch of the rebound.
+    val squash = remember { Animatable(0f) }
+    LaunchedEffect(source) {
+        source.interactions.collect { interaction ->
+            when (interaction) {
+                is PressInteraction.Press -> {
+                    haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                    launch { squash.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 1600f)) }
+                }
+                is PressInteraction.Release -> {
+                    haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    launch {
+                        // A quick tap lets go before the squash lands, so it finishes the squash first.
+                        if (squash.value < 0.8f) squash.animateTo(1f, tween(70))
+                        squash.animateTo(0f, spring(dampingRatio = 0.3f, stiffness = 480f))
+                    }
+                }
+                is PressInteraction.Cancel -> launch { squash.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 600f)) }
+            }
+        }
+    }
+    val depth = 1f - pressed
     return graphicsLayer {
-        scaleX = scale
-        scaleY = scale
+        val s = squash.value
+        if (s >= 0f) {
+            scaleY = 1f - depth * s * 1.15f
+            scaleX = 1f - depth * s * 0.55f
+        } else {
+            scaleY = 1f - depth * s * 0.9f
+            scaleX = 1f + depth * s * 0.7f
+        }
+        transformOrigin = TransformOrigin(0.5f, 0.6f)
     }
 }
 
 /**
- * The 済 mark for a known word. Marking a word fills it lime with a small turn, throws six
- * colored dots, and ticks the phone; unmarking it lets go quietly.
+ * The 済 mark for a known word, inked like a hanko. Marking a word brings the seal down tall
+ * and thin, squashes it flat on impact with a heavy tick, and springs it back while a ring of
+ * ink and a few specks and colored dots spray out. A known word keeps the seal's double ring.
+ * Unmarking it lifts the seal off with a small quiet wobble.
  */
 @Composable
 fun KnownMark(
@@ -119,15 +155,62 @@ fun KnownMark(
     val haptic = LocalHapticFeedback.current
     var presses by remember { mutableIntStateOf(0) }
     var marking by remember { mutableStateOf(false) }
-    val pop = remember { Animatable(1f) }
+    val stampX = remember { Animatable(1f) }
+    val stampY = remember { Animatable(1f) }
+    val turn = remember { Animatable(0f) }
     val burst = remember { Animatable(1f) }
     LaunchedEffect(presses) {
         if (presses == 0) return@LaunchedEffect
-        if (marking) burst.snapTo(0f)
-        pop.snapTo(0f)
         coroutineScope {
-            launch { pop.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 520f)) }
-            if (marking) launch { burst.animateTo(1f, tween(480)) }
+            if (marking) {
+                // The seal falls tall and thin, flattens on the paper at 140 ms, and settles.
+                launch {
+                    stampY.animateTo(1f, keyframes {
+                        durationMillis = 480
+                        2.3f at 0 using FastOutLinearInEasing
+                        0.74f at 140
+                        1.08f at 260
+                        0.98f at 370
+                    })
+                }
+                launch {
+                    stampX.animateTo(1f, keyframes {
+                        durationMillis = 480
+                        0.6f at 0 using FastOutLinearInEasing
+                        1.14f at 140
+                        0.96f at 260
+                        1.01f at 370
+                    })
+                }
+                launch {
+                    turn.animateTo(0f, keyframes {
+                        durationMillis = 480
+                        -14f at 0 using FastOutLinearInEasing
+                        0f at 140
+                        3f at 260
+                    })
+                }
+                launch {
+                    burst.snapTo(0f)
+                    delay(140)
+                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                    burst.animateTo(1f, tween(560, easing = LinearOutSlowInEasing))
+                }
+            } else {
+                launch {
+                    turn.animateTo(0f, keyframes {
+                        durationMillis = 320
+                        8f at 80
+                        -4f at 180
+                    })
+                }
+                launch {
+                    stampX.animateTo(1f, keyframes { durationMillis = 320; 0.86f at 90 })
+                }
+                launch {
+                    stampY.animateTo(1f, keyframes { durationMillis = 320; 0.86f at 90 })
+                }
+            }
         }
     }
     val fill by animateColorAsState(if (known) palette.lime.wash else Color.Transparent, label = "known-fill")
@@ -135,15 +218,32 @@ fun KnownMark(
         if (known) palette.lime.strong else MaterialTheme.colorScheme.onSurfaceVariant,
         label = "known-ink",
     )
+    val ring by animateColorAsState(if (known) palette.lime.strong else palette.faint, label = "known-ring")
     val dots = listOf(palette.lime, palette.sun, palette.sky, palette.berry, palette.mint, palette.lilac)
+    val speck = palette.lime.strong
     Box(modifier.size(52.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(52.dp)) {
             val progress = burst.value
             if (progress >= 1f) return@Canvas
             val center = Offset(size.width / 2, size.height / 2)
+            // The ink ring that the impact pushes out.
+            drawCircle(
+                color = speck.copy(alpha = 0.5f * (1f - progress)),
+                radius = 23.dp.toPx() + 10.dp.toPx() * progress,
+                center = center,
+                style = Stroke(width = 3.dp.toPx() * (1f - progress)),
+            )
+            InkSpecks.forEach { (angle, reach, radius) ->
+                val distance = 25.dp.toPx() + reach.dp.toPx() * progress
+                drawCircle(
+                    color = speck.copy(alpha = (1f - progress * progress)),
+                    radius = radius.dp.toPx() * (1f - progress * 0.5f),
+                    center = center + Offset(cos(angle) * distance, sin(angle) * distance),
+                )
+            }
             dots.forEachIndexed { index, hue ->
-                val angle = index / dots.size.toFloat() * 2 * Math.PI - Math.PI / 2
-                val distance = (18.dp.toPx() + 12.dp.toPx() * progress)
+                val angle = index / dots.size.toFloat() * 2 * Math.PI - Math.PI / 3
+                val distance = 20.dp.toPx() + 18.dp.toPx() * progress
                 drawCircle(
                     color = hue.strong.copy(alpha = 1f - progress),
                     radius = 2.5.dp.toPx() * (1f - progress * 0.4f),
@@ -151,22 +251,21 @@ fun KnownMark(
                 )
             }
         }
-        val faint = palette.faint
         Box(
             Modifier
                 .size(48.dp)
                 .graphicsLayer {
-                    val value = pop.value
-                    scaleX = 0.72f + 0.28f * value
-                    scaleY = 0.72f + 0.28f * value
-                    rotationZ = if (marking) -14f * (1f - value) else 0f
+                    scaleX = stampX.value
+                    scaleY = stampY.value
+                    rotationZ = turn.value
+                    transformOrigin = TransformOrigin(0.5f, 0.8f)
                 }
                 .clip(CircleShape)
                 .background(fill)
-                .then(if (known) Modifier else Modifier.border(1.5.dp, faint, CircleShape))
+                .border(if (known) 2.dp else 1.5.dp, ring, CircleShape)
                 .toggleable(value = known, role = Role.Checkbox) {
                     marking = !known
-                    haptic.performHapticFeedback(if (marking) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                    if (!marking) haptic.performHapticFeedback(HapticFeedbackType.ToggleOff)
                     presses++
                     onToggle()
                 }
@@ -176,10 +275,67 @@ fun KnownMark(
                     toggleableState = ToggleableState(known)
                     role = Role.Checkbox
                     onClick { onToggle(); true }
-                },
+                }
+                // The seal's thin inner ring.
+                .padding(4.dp)
+                .then(if (known) Modifier.border(0.8.dp, ring.copy(alpha = 0.55f), CircleShape) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             Text("済", style = MaterialTheme.typography.titleMediumEmphasized.copy(localeList = JapaneseLocale), color = ink)
         }
+    }
+}
+
+/** Where the specks of ink land around the seal: angle in radians, how far they fly in dp, and their radius in dp. */
+private val InkSpecks = listOf(
+    Triple(0.3f, 7f, 1.6f),
+    Triple(1.1f, 4f, 1.1f),
+    Triple(1.9f, 9f, 2.1f),
+    Triple(2.6f, 5f, 1.2f),
+    Triple(3.4f, 8f, 1.8f),
+    Triple(4.0f, 3f, 1.0f),
+    Triple(4.7f, 10f, 1.5f),
+    Triple(5.5f, 6f, 2.2f),
+)
+
+/**
+ * A jelly wobble each time [key] changes: wide and flat, then tall and thin, then settled.
+ * With [appear], it starts from nothing after [delayMillis], so a row of these pops in one
+ * after another.
+ */
+@Composable
+fun Modifier.jellyIn(key: Any?, appear: Boolean = false, delayMillis: Int = 0): Modifier {
+    val motion = LocalDecorativeMotion.current
+    val x = remember { Animatable(if (appear && motion) 0f else 1f) }
+    val y = remember { Animatable(if (appear && motion) 0f else 1f) }
+    LaunchedEffect(key) {
+        if (!motion) return@LaunchedEffect
+        delay(delayMillis.toLong())
+        val start = if (appear && x.value == 0f) 0.3f else 1f
+        coroutineScope {
+            launch {
+                x.animateTo(1f, keyframes {
+                    durationMillis = 380
+                    start at 0
+                    1.22f at 90
+                    0.9f at 190
+                    1.04f at 280
+                })
+            }
+            launch {
+                y.animateTo(1f, keyframes {
+                    durationMillis = 380
+                    start at 0
+                    0.8f at 90
+                    1.12f at 190
+                    0.97f at 280
+                })
+            }
+        }
+    }
+    return graphicsLayer {
+        scaleX = x.value
+        scaleY = y.value
+        transformOrigin = TransformOrigin(0.5f, 1f)
     }
 }

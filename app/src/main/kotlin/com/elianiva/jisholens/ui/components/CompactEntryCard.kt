@@ -121,7 +121,7 @@ fun CompactEntryCard(
                     readingStyle = MaterialTheme.typography.labelMedium,
                     readingColor = muted,
                     onKanji = onKanji,
-                    modifier = Modifier.sharedEntryWord(entry),
+                    modifier = Modifier.sharedEntryWord(entry).jellyIn(entry.expression),
                 )
             } else {
                 Text(
@@ -129,7 +129,7 @@ fun CompactEntryCard(
                     style = MaterialTheme.typography.displayMediumEmphasized.headword,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.sharedEntryWord(entry),
+                    modifier = Modifier.sharedEntryWord(entry).jellyIn(entry.expression),
                 )
                 if (entry.reading.isNotBlank() && entry.reading != entry.expression) {
                     Text(

@@ -29,7 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
+import com.elianiva.jisholens.ui.components.PawLoader
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -231,7 +231,7 @@ private fun ReaderPage(
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
-                state.loading -> LoadingIndicator(Modifier.align(Alignment.Center))
+                state.loading -> PawLoader(Modifier.align(Alignment.Center))
                 state.lines.isEmpty() -> EmptyState(
                     mood = MascotMood.Idle,
                     title = "Open something to read",

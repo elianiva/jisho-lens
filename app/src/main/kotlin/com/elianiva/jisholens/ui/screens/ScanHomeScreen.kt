@@ -9,6 +9,26 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.State
+import androidx.compose.runtime.key
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.elianiva.jisholens.ui.components.TapStamps
+import com.elianiva.jisholens.ui.components.rememberTilt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -75,11 +95,13 @@ import com.elianiva.jisholens.ui.components.MonoLabel
 import com.elianiva.jisholens.ui.components.MonoStyle
 import com.elianiva.jisholens.ui.components.PillButton
 import com.elianiva.jisholens.ui.components.WordPill
+import com.elianiva.jisholens.ui.components.jellyIn
 import com.elianiva.jisholens.ui.components.pressScale
 import com.elianiva.jisholens.ui.components.sheetCard
 import com.elianiva.jisholens.ui.theme.Hue
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
 import com.elianiva.jisholens.ui.theme.palette
+import androidx.compose.ui.graphics.lerp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -163,8 +185,10 @@ fun ScanHomeContent(
     val stats = remember(lookups, date, zone) { lookupStats(lookups, now, zone) }
     val (month, day) = calendarLabel(date)
     val recent = remember(lookups) { lookups.map { it.expression }.distinct().take(12) }
+    val tilt = rememberTilt()
+    TapStamps(modifier.fillMaxSize()) {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .statusBarsPadding()
@@ -216,7 +240,14 @@ fun ScanHomeContent(
                         assistant -> MascotMood.Happy
                         else -> MascotMood.Idle
                     },
-                    modifier = Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 18.dp).size(70.dp, 57.dp),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .offset(x = 2.dp, y = 18.dp)
+                        .graphicsLayer {
+                            translationX = -tilt.value.x * 5.dp.toPx()
+                            translationY = -tilt.value.y * 3.dp.toPx()
+                        }
+                        .size(70.dp, 57.dp),
                 )
             },
         ) {
@@ -237,9 +268,9 @@ fun ScanHomeContent(
                 index = 1,
                 hue = palette.lime,
                 modifier = Modifier.weight(1f).heightIn(min = 148.dp),
-                decoration = { TinyCalendar(month, day, Modifier.align(Alignment.TopEnd)) },
+                decoration = { TinyCalendar(month, day, tilt, Modifier.align(Alignment.TopEnd)) },
             ) {
-                CountUp(knownCount, Modifier.padding(top = 26.dp))
+                RollingNumber(knownCount, Modifier.padding(top = 26.dp))
                 Text("Known", style = MaterialTheme.typography.titleSmallEmphasized, color = palette.lime.strong)
             }
             Tile(
@@ -248,7 +279,7 @@ fun ScanHomeContent(
                 modifier = Modifier.weight(1f).heightIn(min = 148.dp),
                 decoration = { DayDots(stats.activeDays, Modifier.align(Alignment.BottomEnd).padding(bottom = 4.dp)) },
             ) {
-                CountUp(stats.today, Modifier.padding(top = 26.dp))
+                RollingNumber(stats.today, Modifier.padding(top = 26.dp))
                 Text("Today", style = MaterialTheme.typography.titleSmallEmphasized, color = palette.sun.strong)
             }
         }
@@ -259,13 +290,19 @@ fun ScanHomeContent(
         if (recent.isNotEmpty()) {
             MonoLabel("Recent // ${lookups.size}", Modifier.padding(start = 4.dp, top = 14.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                recent.forEach { word -> WordPill(word, onClick = { onOpenWord(word) }) }
+                recent.forEachIndexed { index, word ->
+                    WordPill(word, onClick = { onOpenWord(word) }, Modifier.jellyIn(word, appear = true, delayMillis = 260 + index * 45))
+                }
             }
         }
     }
+    }
 }
 
-/** A bento tile. Tiles rise into place one after another when the screen opens. */
+/**
+ * A bento tile. Tiles drop into place one after another when the screen opens, like
+ * stickers pressed onto the page: each falls a little large and askew, then settles flat.
+ */
 @Composable
 private fun Tile(
     index: Int,
@@ -279,15 +316,19 @@ private fun Tile(
     val enter = remember { Animatable(if (motion) 0f else 1f) }
     LaunchedEffect(Unit) {
         delay(50L * index)
-        enter.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 300f))
+        enter.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 280f))
     }
     val source = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(32.dp)
     Box(
         modifier
             .graphicsLayer {
-                alpha = enter.value.coerceIn(0f, 1f)
-                translationY = (1f - enter.value) * 24.dp.toPx()
+                val rest = 1f - enter.value
+                alpha = (enter.value * 1.6f).coerceIn(0f, 1f)
+                translationY = rest * 28.dp.toPx()
+                scaleX = 1f + rest * 0.08f
+                scaleY = 1f + rest * 0.08f
+                rotationZ = rest * if (index % 2 == 0) -4f else 4f
             }
             .then(if (onClick != null) Modifier.pressScale(source, pressed = 0.97f) else Modifier)
             .then(
@@ -324,35 +365,165 @@ private fun ActionTile(index: Int, label: String, icon: ImageVector, onClick: ()
     }
 }
 
-/** A big number that counts up from zero when the screen opens. */
+/**
+ * A big number on slot-machine reels. Each digit spins up from zero when the screen opens,
+ * the ones place longest, and lands with a small overshoot. A later change rolls forward
+ * from the old number.
+ */
 @Composable
-private fun CountUp(value: Int, modifier: Modifier = Modifier) {
+private fun RollingNumber(value: Int, modifier: Modifier = Modifier) {
     val motion = LocalDecorativeMotion.current
-    val shown = remember { Animatable(if (motion) 0f else value.toFloat()) }
-    LaunchedEffect(value) { shown.animateTo(value.toFloat(), tween(700, easing = FastOutSlowInEasing)) }
-    Text(
-        text = "%,d".format(shown.value.roundToInt()),
-        modifier = modifier.semantics { contentDescription = value.toString() },
-        style = MaterialTheme.typography.displayMediumEmphasized.copy(fontWeight = FontWeight.ExtraBold),
+    val style = MaterialTheme.typography.displayMediumEmphasized.copy(
+        fontWeight = FontWeight.ExtraBold,
+        fontFeatureSettings = "tnum",
     )
+    val text = "%,d".format(value)
+    val digits = text.count { it.isDigit() }
+    Row(modifier.clearAndSetSemantics { contentDescription = value.toString() }) {
+        var place = digits
+        text.forEach { char ->
+            if (char.isDigit()) {
+                place--
+                key(place) { Reel(char - '0', place, motion, style) }
+            } else {
+                Text(char.toString(), style = style)
+            }
+        }
+    }
 }
 
-/** Today's date on a small tilted card, like a desk calendar. */
+/** One digit's reel. [place] is 0 for the ones, 1 for the tens, and so on. */
 @Composable
-private fun TinyCalendar(month: String, day: String, modifier: Modifier = Modifier) {
+private fun Reel(digit: Int, place: Int, motion: Boolean, style: androidx.compose.ui.text.TextStyle) {
+    // The reel position counts whole turns, so 23.0 shows 3 after two full spins.
+    val reel = remember { Animatable(if (motion) 0f else digit.toFloat()) }
+    LaunchedEffect(digit) {
+        val current = reel.value
+        var target = kotlin.math.floor(current / 10f) * 10f + digit
+        if (target < current) target += 10f
+        // On the first spin the lower places go round more, so the number lands left to right.
+        if (current == 0f) target += 10f * (2 - place).coerceAtLeast(0)
+        reel.animateTo(
+            target,
+            tween(760 + 140 * (2 - place).coerceAtLeast(0), easing = CubicBezierEasing(0.3f, 1.35f, 0.6f, 1f)),
+        )
+    }
+    var height by remember { mutableStateOf(0) }
+    Box(
+        Modifier
+            .clipToBounds()
+            .onSizeChanged { height = it.height },
+    ) {
+        // The zero sets the width and the height of the window.
+        Text("0", style = style, color = Color.Transparent)
+        // The digits change only once per number passed; the slide between them is read while drawing.
+        val shown by remember { derivedStateOf { ((kotlin.math.floor(reel.value).toInt() % 10) + 10) % 10 } }
+        Text(
+            text = shown.toString(),
+            style = style,
+            modifier = Modifier.graphicsLayer { translationY = -(reel.value - kotlin.math.floor(reel.value)) * height },
+        )
+        Text(
+            text = ((shown + 1) % 10).toString(),
+            style = style,
+            modifier = Modifier.graphicsLayer { translationY = (1f - (reel.value - kotlin.math.floor(reel.value))) * height },
+        )
+    }
+}
+
+/**
+ * Today's date on a small holographic sticker stuck on askew. Tilting the phone slides the
+ * foil's rainbow and glint across it and shifts it a little, and its bottom corner curls up.
+ * Pressing it lifts it off the page and straightens it, and letting go slaps it back down.
+ */
+@Composable
+private fun TinyCalendar(month: String, day: String, tilt: State<Offset>, modifier: Modifier = Modifier) {
     val palette = MaterialTheme.palette
+    val card = MaterialTheme.colorScheme.surfaceContainerLow
+    val curl = lerp(card, MaterialTheme.colorScheme.onSurface, 0.14f)
+    val tile = palette.lime.wash
+    var pressed by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+    val lift by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = if (pressed) spring(dampingRatio = 0.7f, stiffness = 700f) else spring(dampingRatio = 0.35f, stiffness = 500f),
+        label = "sticker-lift",
+    )
+    val foil = listOf(palette.berry, palette.sun, palette.lime, palette.mint, palette.sky, palette.lilac, palette.berry).map { it.strong }
     Column(
         modifier
-            .graphicsLayer { rotationZ = 5f }
+            .graphicsLayer {
+                rotationZ = 5f * (1f - lift) + tilt.value.x * 2f
+                scaleX = 1f + 0.12f * lift
+                scaleY = 1f + 0.12f * lift
+                translationX = tilt.value.x * 3.dp.toPx()
+                translationY = tilt.value.y * 2.dp.toPx() - lift * 3.dp.toPx()
+                shadowElevation = lift * 10.dp.toPx()
+                shape = RoundedCornerShape(12.dp)
+            }
             .width(42.dp)
-            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 12),
+            // A touch only, with no action, so screen readers still read it as the date.
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        pressed = true
+                        haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                        tryAwaitRelease()
+                        pressed = false
+                        haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+                    },
+                )
+            }
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                val shift = (tilt.value.x + tilt.value.y) * 0.5f + 0.2f
+                // The rainbow foil, laid only over the sticker's own pixels.
+                drawRect(
+                    brush = Brush.linearGradient(
+                        foil,
+                        start = Offset(size.width * (shift - 1f), 0f),
+                        end = Offset(size.width * (shift + 1.2f), size.height),
+                    ),
+                    alpha = 0.2f,
+                    blendMode = BlendMode.SrcAtop,
+                )
+                // A soft glint that slides with the tilt.
+                val glint = size.width * (0.25f + tilt.value.x * 0.9f)
+                drawRect(
+                    brush = Brush.linearGradient(
+                        listOf(Color.White.copy(alpha = 0f), Color.White.copy(alpha = 0.6f), Color.White.copy(alpha = 0f)),
+                        // Across the streak, so it is a thin diagonal line of light.
+                        start = Offset(glint - 7.dp.toPx(), 3.dp.toPx()),
+                        end = Offset(glint + 7.dp.toPx(), -3.dp.toPx()),
+                    ),
+                    blendMode = BlendMode.SrcAtop,
+                )
+                // The bottom-right corner curls up off the page.
+                val fold = 10.dp.toPx() * (1f - lift * 0.5f)
+                val corner = Path().apply {
+                    moveTo(size.width - fold, size.height)
+                    lineTo(size.width, size.height - fold)
+                    lineTo(size.width, size.height)
+                    close()
+                }
+                drawPath(corner, tile, blendMode = BlendMode.Src)
+                val flap = Path().apply {
+                    moveTo(size.width - fold, size.height)
+                    lineTo(size.width, size.height - fold)
+                    lineTo(size.width - fold * 0.92f, size.height - fold * 0.92f)
+                    close()
+                }
+                drawPath(flap, curl)
+            }
+            .sheetCard(card, radius = 12),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             text = month,
             modifier = Modifier.fillMaxWidth().background(palette.lime.strong).padding(vertical = 2.dp),
             style = MonoStyle.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = card,
         )
         Text(day, style = MaterialTheme.typography.titleMediumEmphasized.copy(fontWeight = FontWeight.ExtraBold))
     }
