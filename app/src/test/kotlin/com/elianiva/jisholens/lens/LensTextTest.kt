@@ -1,4 +1,4 @@
-package com.elianiva.jisholens.screen
+package com.elianiva.jisholens.lens
 
 import android.graphics.Rect
 import org.junit.Assert.assertEquals

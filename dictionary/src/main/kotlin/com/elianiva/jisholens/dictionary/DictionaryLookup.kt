@@ -2,75 +2,13 @@ package com.elianiva.jisholens.dictionary
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 
 /** Keeps both IN lists of a chunk below SQLite's bound-variable limit. */
 private const val QUERY_CHUNK = 400
 
 /** Subsidiary verbs that carry their own meaning, so a tap on one looks it up instead of the verb before it. */
 private val STANDALONE_HELPERS = setOf("くださる", "下さる", "しまう", "あげる", "くれる", "もらう", "いただく", "やる", "さしあげる")
-
-/** One term row with the glossary decoded from its compressed block. */
-data class TermResult(
-    val termId: Long,
-    val dictionaryId: Long,
-    val dictionaryTitle: String,
-    val expression: String,
-    val reading: String,
-    val definitionTags: String,
-    val termTags: String,
-    val rules: String,
-    val score: Double,
-    val sequence: Long?,
-    val glossary: JsonArray,
-    /** How the query was deinflected to this entry, or null for an exact match. */
-    val deinflection: Deinflection? = null,
-) {
-    val glossaryText: String get() = Glossary.text(glossary)
-
-    /**
-     * Every part-of-speech tag this entry carries.
-     *
-     * The `rules` and `definitionTags` columns hold them for JMdict, but
-     * Jitendex keeps the tags in the glossary's structured content instead, so
-     * a suru noun such as 開催 had no verb class and never matched 開催される.
-     * Reading the codes from the glossary fixes imported Jitendex databases
-     * without a re-import.
-     */
-    val partsOfSpeech: Set<String> by lazy(LazyThreadSafetyMode.NONE) {
-        val columns = buildSet {
-            rules.split(' ').filterTo(this) { it.isNotEmpty() }
-            definitionTags.split(' ').filterTo(this) { it.isNotEmpty() }
-        }
-        // A verb or i-adjective carries its class in the columns. Only a suru
-        // noun or a na-adjective needs the glossary walk, which is the costly
-        // part on a real Jitendex glossary.
-        if (columns.any(DeinflectionTags::isPartOfSpeechTag)) {
-            columns
-        } else {
-            columns + Glossary.partOfSpeechTags(glossary)
-        }
-    }
-}
-
-/** A word found by [DictionaryLookup.scan] or [DictionaryLookup.scanAt], with its range in the text. */
-data class ScanMatch(
-    val surface: String,
-    val start: Int,
-    val end: Int,
-    val results: List<TermResult>,
-    /** True when the surface itself is a headword, not a conjugated form. */
-    val exact: Boolean = false,
-    /**
-     * Position in the tap candidate list, where 0 is the best answer. The app
-     * resolves frequency metadata, and sorts by this first so a frequency rank
-     * cannot push a fragment above the word that was tapped.
-     */
-    val priority: Int = 0,
-)
 
 /**
  * A term row without its glossary. Resolving a line reads hundreds of these, and
@@ -114,21 +52,6 @@ private class TapCandidate(
     val readingMatch: Boolean,
 ) {
     val length: Int get() = span.end - span.start
-}
-
-/** One kanji row. */
-data class KanjiResult(
-    val kanjiId: Long,
-    val dictionaryId: Long,
-    val dictionaryTitle: String,
-    val character: String,
-    val onyomi: String,
-    val kunyomi: String,
-    val tags: String,
-    val meanings: JsonArray,
-    val stats: JsonObject,
-) {
-    val meaningsText: String get() = Glossary.text(meanings)
 }
 
 /**
@@ -428,8 +351,7 @@ class DictionaryLookup(private val database: SqliteDatabase) {
         val wanted = query.trim().lowercase()
         val word = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(wanted) + "(?![\\p{L}\\p{N}])")
         fun rank(result: TermResult): Int {
-            val senses = ArrayList<String>()
-            senseItems(result.glossary, senses)
+            val senses = Glossary.senses(result.glossary)
             var best = Int.MAX_VALUE
             for ((index, sense) in senses.withIndex()) {
                 val text = sense.lowercase().trim()
@@ -448,36 +370,6 @@ class DictionaryLookup(private val database: SqliteDatabase) {
             .groupByTo(LinkedHashMap()) { it.dictionaryId }
             .values
             .flatMap { group -> group.sortedBy(::rank) }
-    }
-
-    /** The sense strings of a glossary: plain strings, or the items of Jitendex's `glossary` lists. */
-    private fun senseItems(glossary: JsonElement, out: MutableList<String>) {
-        when (glossary) {
-            is JsonArray -> glossary.forEach { senseItems(it, out) }
-            is JsonPrimitive -> if (glossary.isString) out.add(glossary.content)
-            is JsonObject -> collectGlossaryLists(glossary, out)
-            else -> Unit
-        }
-    }
-
-    private fun collectGlossaryLists(element: JsonElement, out: MutableList<String>) {
-        when (element) {
-            is JsonArray -> element.forEach { collectGlossaryLists(it, out) }
-            is JsonObject -> {
-                val marker = ((element["data"] as? JsonObject)?.get("content") as? JsonPrimitive)?.contentOrNull
-                val content = element["content"]
-                when {
-                    marker == "glossary" -> when (content) {
-                        is JsonArray -> content.forEach { out.add(Glossary.text(it)) }
-                        null -> Unit
-                        else -> out.add(Glossary.text(content))
-                    }
-                    marker == "extra-info" || marker == "attribution" -> Unit
-                    content != null -> collectGlossaryLists(content, out)
-                }
-            }
-            else -> Unit
-        }
     }
 
     /** The entries whose expression or reading is [value] in any kana script, best first. */
@@ -727,17 +619,8 @@ class DictionaryLookup(private val database: SqliteDatabase) {
      */
     private fun partsOfSpeech(row: TermRow): Set<String> {
         row.partsOfSpeech?.let { return it }
-        val columns = buildSet {
-            row.rules.split(' ').filterTo(this) { it.isNotEmpty() }
-            row.definitionTags.split(' ').filterTo(this) { it.isNotEmpty() }
-        }
-        val tags = if (columns.any(DeinflectionTags::isPartOfSpeechTag)) {
-            columns
-        } else {
-            columns + Glossary.partOfSpeechTags(glossaries.glossary(row.glossary))
-        }
-        row.partsOfSpeech = tags
-        return tags
+        return partsOfSpeech(row.rules, row.definitionTags) { glossaries.glossary(row.glossary) }
+            .also { row.partsOfSpeech = it }
     }
 
     /** Full results for [hits], in order, reading each glossary block once. */

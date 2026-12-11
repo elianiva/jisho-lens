@@ -3,7 +3,6 @@ package com.elianiva.jisholens.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
@@ -58,17 +56,6 @@ import com.elianiva.jisholens.ui.theme.Hue
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
 import com.elianiva.jisholens.ui.theme.headword
 import com.elianiva.jisholens.ui.theme.palette
-
-/**
- * The flat card every sheet sits on: big round corners and no shadow. Over another app's
- * page, where a white card can meet a white page, [outline] draws a hairline instead.
- */
-fun Modifier.sheetCard(color: Color, radius: Int = 36, outline: Color = Color.Transparent): Modifier {
-    val shape = RoundedCornerShape(radius.dp)
-    return clip(shape)
-        .background(color)
-        .then(if (outline.alpha > 0f) Modifier.border(1.5.dp, outline, shape) else Modifier)
-}
 
 /**
  * The card that sits over a frozen screen and under a selection.

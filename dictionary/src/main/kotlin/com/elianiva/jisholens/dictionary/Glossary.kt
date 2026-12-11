@@ -22,6 +22,38 @@ object Glossary {
 
     fun text(glossary: JsonElement): String = text(glossary.toString())
 
+    /** The sense strings of a glossary: plain strings, or the items of Jitendex's `glossary` lists. */
+    fun senses(glossary: JsonElement): List<String> = ArrayList<String>().also { senseItems(glossary, it) }
+
+    private fun senseItems(glossary: JsonElement, out: MutableList<String>) {
+        when (glossary) {
+            is JsonArray -> glossary.forEach { senseItems(it, out) }
+            is JsonPrimitive -> if (glossary.isString) out.add(glossary.content)
+            is JsonObject -> collectGlossaryLists(glossary, out)
+            else -> Unit
+        }
+    }
+
+    private fun collectGlossaryLists(element: JsonElement, out: MutableList<String>) {
+        when (element) {
+            is JsonArray -> element.forEach { collectGlossaryLists(it, out) }
+            is JsonObject -> {
+                val marker = ((element["data"] as? JsonObject)?.get("content") as? JsonPrimitive)?.contentOrNull
+                val content = element["content"]
+                when {
+                    marker == "glossary" -> when (content) {
+                        is JsonArray -> content.forEach { out.add(text(it)) }
+                        null -> Unit
+                        else -> out.add(text(content))
+                    }
+                    marker == "extra-info" || marker == "attribution" -> Unit
+                    content != null -> collectGlossaryLists(content, out)
+                }
+            }
+            else -> Unit
+        }
+    }
+
     /**
      * The part-of-speech codes that Jitendex puts in its structured content,
      * such as `n`, `vs`, `vt`, or `adj-na`.

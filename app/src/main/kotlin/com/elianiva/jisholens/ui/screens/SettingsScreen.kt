@@ -56,8 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.elianiva.jisholens.BuildConfig
 import com.elianiva.jisholens.data.AppContainer
-import com.elianiva.jisholens.screen.openAssistantSettings
-import com.elianiva.jisholens.screen.rememberIsLensAssistant
+import com.elianiva.jisholens.lens.openAssistantSettings
+import com.elianiva.jisholens.lens.rememberIsLensAssistant
 import com.elianiva.jisholens.data.AppTheme
 import com.elianiva.jisholens.data.Settings
 import com.elianiva.jisholens.ui.components.SectionLabel

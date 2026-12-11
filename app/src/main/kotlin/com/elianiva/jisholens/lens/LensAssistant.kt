@@ -1,4 +1,4 @@
-package com.elianiva.jisholens.screen
+package com.elianiva.jisholens.lens
 
 import android.annotation.SuppressLint
 import android.app.role.RoleManager

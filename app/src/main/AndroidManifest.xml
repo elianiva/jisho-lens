@@ -63,7 +63,7 @@
              on the assistant gesture. No accessibility service, no screen sharing, and no
              overlay permission. -->
         <service
-            android:name=".screen.LensInteractionService"
+            android:name=".lens.LensInteractionService"
             android:exported="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION">
             <meta-data
@@ -75,12 +75,12 @@
         </service>
 
         <service
-            android:name=".screen.LensSessionService"
+            android:name=".lens.LensSessionService"
             android:exported="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION" />
 
         <activity
-            android:name=".screen.LensActivity"
+            android:name=".lens.LensActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTop"

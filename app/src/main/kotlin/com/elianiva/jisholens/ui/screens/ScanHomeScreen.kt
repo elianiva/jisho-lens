@@ -66,8 +66,8 @@ import com.elianiva.jisholens.data.AppContainer
 import com.elianiva.jisholens.domain.Lookup
 import com.elianiva.jisholens.domain.calendarLabel
 import com.elianiva.jisholens.domain.lookupStats
-import com.elianiva.jisholens.screen.openAssistantSettings
-import com.elianiva.jisholens.screen.rememberIsLensAssistant
+import com.elianiva.jisholens.lens.openAssistantSettings
+import com.elianiva.jisholens.lens.rememberIsLensAssistant
 import com.elianiva.jisholens.ui.components.LocalDecorativeMotion
 import com.elianiva.jisholens.ui.components.Mascot
 import com.elianiva.jisholens.ui.components.MascotMood

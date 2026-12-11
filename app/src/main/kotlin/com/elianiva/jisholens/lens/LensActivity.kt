@@ -1,4 +1,4 @@
-package com.elianiva.jisholens.screen
+package com.elianiva.jisholens.lens
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -27,7 +27,7 @@ import com.elianiva.jisholens.MainActivity
 import com.elianiva.jisholens.data.TextSpeaker
 import com.elianiva.jisholens.data.buildAnkiNote
 import com.elianiva.jisholens.data.mineToAnki
-import com.elianiva.jisholens.ui.screens.LensOverlayContent
+import com.elianiva.jisholens.lens.LensOverlayContent
 import com.elianiva.jisholens.ui.theme.JishoLensTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch

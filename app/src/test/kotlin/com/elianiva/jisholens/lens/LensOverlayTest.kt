@@ -1,4 +1,4 @@
-package com.elianiva.jisholens.ui.screens
+package com.elianiva.jisholens.lens
 
 import android.graphics.Rect
 import androidx.compose.runtime.getValue
@@ -14,8 +14,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.IntSize
-import com.elianiva.jisholens.screen.LensLine
-import com.elianiva.jisholens.screen.LensUiState
 import com.elianiva.jisholens.ui.theme.JishoLensTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull

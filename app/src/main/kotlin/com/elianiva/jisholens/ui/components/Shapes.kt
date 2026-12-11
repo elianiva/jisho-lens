@@ -29,6 +29,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.RoundedPolygon
+import androidx.compose.foundation.border
+import com.elianiva.jisholens.domain.label
+import com.elianiva.jisholens.domain.shape
 
 /** Turns off looping decoration, for screenshots and for people who ask the system for less motion. */
 val LocalDecorativeMotion = compositionLocalOf { true }
@@ -104,4 +107,15 @@ val DictionaryShapes: List<RoundedPolygon>
 @Composable
 fun WithoutDecorativeMotion(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalDecorativeMotion provides false, content = content)
+}
+
+/**
+ * The flat card every sheet sits on: big round corners and no shadow. Over another app's
+ * page, where a white card can meet a white page, [outline] draws a hairline instead.
+ */
+fun Modifier.sheetCard(color: Color, radius: Int = 36, outline: Color = Color.Transparent): Modifier {
+    val shape = RoundedCornerShape(radius.dp)
+    return clip(shape)
+        .background(color)
+        .then(if (outline.alpha > 0f) Modifier.border(1.5.dp, outline, shape) else Modifier)
 }

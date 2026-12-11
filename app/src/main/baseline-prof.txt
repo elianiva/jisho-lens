@@ -6,10 +6,9 @@
 # exact coverage.
 HSPLcom/elianiva/jisholens/MainActivity;->**(**)**
 HSPLcom/elianiva/jisholens/JishoLensApp;->**(**)**
-HSPLcom/elianiva/jisholens/screen/**;->**(**)**
+HSPLcom/elianiva/jisholens/lens/**;->**(**)**
 HSPLcom/elianiva/jisholens/data/**;->**(**)**
 HSPLcom/elianiva/jisholens/domain/**;->**(**)**
-HSPLcom/elianiva/jisholens/ui/screens/LensOverlay*;->**(**)**
 HSPLcom/elianiva/jisholens/ui/screens/Search*;->**(**)**
 HSPLcom/elianiva/jisholens/ui/components/**;->**(**)**
 HSPLcom/elianiva/jisholens/ui/theme/**;->**(**)**
