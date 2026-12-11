@@ -8,6 +8,7 @@ import com.elianiva.jisholens.dictionary.FtsReindexer
 import com.elianiva.jisholens.dictionary.GlossaryCompactor
 import com.elianiva.jisholens.dictionary.ImportSummary
 import com.elianiva.jisholens.dictionary.ScanMatch
+import com.elianiva.jisholens.dictionary.TagRecord
 import com.elianiva.jisholens.dictionary.TermResult
 import com.elianiva.jisholens.dictionary.YomitanArchive
 import com.elianiva.jisholens.dictionary.YomitanImporter
@@ -28,13 +29,16 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
     private val store: DictionaryStore by lazy { DictionaryStore(database.sqlite) }
     private val lookup: DictionaryLookup by lazy { DictionaryLookup(database.sqlite) }
 
+    /** Tags by name, read once; every entry list needs them. */
+    private var tagsByName: Map<String, TagRecord>? = null
+
     /**
      * Rewrites the glossary blocks of a database imported before version 2, one block per
      * database turn, so lookups run between the steps instead of waiting for the whole job.
      */
     suspend fun compactGlossaries() {
         val compactor = onDb { GlossaryCompactor(database.sqlite).takeIf { it.needed() } } ?: return
-        while (onDb { compactor.step() }) Unit
+        while (onDb { compactor.step().also { lookup.invalidate() } }) Unit
     }
 
     suspend fun dictionaries(): List<DictionaryRecord> = onDb { store.list() }
@@ -83,12 +87,16 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
         rankCandidates(matches.map { match -> match.toScanWord(entriesById) })
     }
 
-    suspend fun setEnabled(id: Long, enabled: Boolean) = onDb { store.setEnabled(id, enabled) }
+    suspend fun setEnabled(id: Long, enabled: Boolean) = onDb {
+        store.setEnabled(id, enabled)
+        changed()
+    }
 
-    suspend fun move(id: Long, delta: Int): Boolean = onDb { store.move(id, delta) }
+    suspend fun move(id: Long, delta: Int): Boolean = onDb { store.move(id, delta).also { changed() } }
 
     suspend fun delete(id: Long) = onDb {
         store.delete(id)
+        changed()
         database.sqlite.execute("VACUUM")
     }
 
@@ -104,7 +112,7 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
                 onProgress = onProgress,
                 shouldContinue = shouldContinue,
             ).import(archive, alias)
-        }
+        }.also { changed() }
     }
 
     /** Rebuilds the search index from the stored glossaries; nothing is downloaded. Returns the terms indexed. */
@@ -120,9 +128,15 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
 
     private suspend fun <T> onDb(block: () -> T): T = withContext(dispatcher) { block() }
 
+    /** The dictionaries changed, so cached rows, lines, and tags are stale. */
+    private fun changed() {
+        lookup.invalidate()
+        tagsByName = null
+    }
+
     private fun entries(terms: List<TermResult>): List<Entry> {
         if (terms.isEmpty()) return emptyList()
-        val tags = store.tags().associateBy { it.name }
+        val tags = tagsByName ?: store.tags().associateBy { it.name }.also { tagsByName = it }
         val meta = termMeta(terms)
         return terms.map { term ->
             Entry(

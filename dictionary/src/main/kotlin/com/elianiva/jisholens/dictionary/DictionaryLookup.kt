@@ -72,10 +72,43 @@ data class ScanMatch(
     val priority: Int = 0,
 )
 
+/**
+ * A term row without its glossary. Resolving a line reads hundreds of these, and
+ * only the entries a caller gets back are worth inflating and parsing.
+ */
+private class TermRow(
+    val id: Long,
+    val dictionaryId: Long,
+    val dictionaryTitle: String,
+    val priority: Long,
+    val expression: String,
+    val reading: String,
+    val definitionTags: String,
+    val termTags: String,
+    val rules: String,
+    val score: Double,
+    val sequence: Long?,
+    val glossary: GlossaryLocation,
+) {
+    /** Filled on first use by [DictionaryLookup.partsOfSpeech]; rows live in a cache, so once per row. */
+    var partsOfSpeech: Set<String>? = null
+}
+
+/** A row that answers a span, and the conjugation that reached it, if any. */
+private class Hit(val row: TermRow, val deinflection: Deinflection? = null)
+
+/** A word of a segmented line, before its glossaries are read. */
+private class PlannedMatch(
+    val span: ScanSpan,
+    val hits: List<Hit>,
+    val exact: Boolean,
+    val priority: Int = 0,
+)
+
 /** A tap candidate, with the tokenizer evidence that decides where it ranks. */
 private class TapCandidate(
     val span: ScanSpan,
-    val results: List<TermResult>,
+    val hits: List<Hit>,
     val exact: Boolean,
     val aligned: Boolean,
     val readingMatch: Boolean,
@@ -105,24 +138,47 @@ data class KanjiResult(
  * Both accept conjugated input. An exact match comes first; when the input is
  * not a dictionary entry, [Deinflector] finds the dictionary forms that the
  * conjugation rules can reach.
+ *
+ * Lookups work on glossary-free term rows and read glossaries only for the entries
+ * they return. Rows are cached by the expression or reading that found them, and
+ * segmented lines and taps are cached by their text, so sliding a finger along a line
+ * or reading the next line of a page mostly answers from memory. Call [invalidate]
+ * after anything changes which entries a query returns, such as an import, a
+ * removal, or a change to a dictionary's order or enabled state.
+ *
+ * Not thread-safe: callers serialize access, as the app's single database thread does.
  */
 class DictionaryLookup(private val database: SqliteDatabase) {
     private val deinflector = Deinflector.default
     private val tokenizer = JapaneseTokenizer.shared
     private val segmenter = ScanSegmenter()
+    private val glossaries = GlossaryReader(database)
+
+    private val rowsByValue = lruMap<String, List<TermRow>>(ROW_CACHE_VALUES)
+    private val formsBySurface = lruMap<String, List<Deinflection>>(FORM_CACHE_SURFACES)
+    private val tokensByText = lruMap<String, List<JapaneseToken>>(LINE_CACHE)
+    private val plansByLine = lruMap<String, List<PlannedMatch>>(LINE_CACHE)
+    private val tapsByLine = lruMap<String, List<PlannedMatch>>(TAP_CACHE)
+
+    /** Drops every cached row, line, and block, so the next query reads the database again. */
+    fun invalidate() {
+        rowsByValue.clear()
+        plansByLine.clear()
+        tapsByLine.clear()
+        glossaries.clear()
+    }
 
     fun lookup(text: String, limit: Int = 32): List<TermResult> {
         val value = text.trim()
         if (value.isEmpty() || limit <= 0) return emptyList()
-        val exact = queryExact(value, limit)
-        if (exact.size >= limit) return exact
-        val deinflections = deinflector.deinflect(value)
-            .filter { DeinflectionTags.isDictionaryForm(it.tags) }
-        if (deinflections.isEmpty()) return exact.ifEmpty { lookupParts(value, limit) }
-        val candidates = queryDeinflected(deinflections, limit)
-        if (exact.isEmpty()) return candidates.ifEmpty { lookupParts(value, limit) }
-        val seen = exact.mapTo(HashSet(exact.size)) { it.termId }
-        return (exact + candidates.filter { seen.add(it.termId) }).take(limit)
+        val exact = exactRows(value).take(limit).map(::Hit)
+        if (exact.size >= limit) return results(exact)
+        val forms = forms(value)
+        if (forms.isEmpty()) return exact.takeIf { it.isNotEmpty() }?.let(::results) ?: lookupParts(value, limit)
+        val candidates = lookupDeinflected(forms, limit)
+        if (exact.isEmpty()) return candidates.takeIf { it.isNotEmpty() }?.let(::results) ?: lookupParts(value, limit)
+        val seen = exact.mapTo(HashSet(exact.size)) { it.row.id }
+        return results((exact + candidates.filter { seen.add(it.row.id) }).take(limit))
     }
 
     /**
@@ -132,14 +188,14 @@ class DictionaryLookup(private val database: SqliteDatabase) {
      */
     private fun lookupParts(value: String, limit: Int): List<TermResult> {
         val seen = HashSet<Long>()
-        val results = ArrayList<TermResult>()
-        for (match in scan(value, limitPerWord = limit)) {
-            for (term in match.results) {
-                if (results.size >= limit) return results
-                if (seen.add(term.termId)) results.add(term)
+        val hits = ArrayList<Hit>()
+        for (match in plan(value, maxLength = 12, limitPerWord = limit)) {
+            for (hit in match.hits) {
+                if (hits.size >= limit) return results(hits)
+                if (seen.add(hit.row.id)) hits.add(hit)
             }
         }
-        return results
+        return results(hits)
     }
 
     /**
@@ -156,33 +212,30 @@ class DictionaryLookup(private val database: SqliteDatabase) {
      * [maxLength] bounds the character-prefix candidates of [scanAt]. The
      * tokenizer decides whole words here, so a long name is not cut short.
      */
-    fun scan(text: String, maxLength: Int = 12, limitPerWord: Int = 6): List<ScanMatch> {
+    fun scan(text: String, maxLength: Int = 12, limitPerWord: Int = 6): List<ScanMatch> =
+        matches(plan(text, maxLength, limitPerWord))
+
+    private fun plan(text: String, maxLength: Int, limitPerWord: Int): List<PlannedMatch> {
         if (text.isEmpty() || limitPerWord <= 0) return emptyList()
-        val tokens = tokenizer.tokenize(text)
+        val key = "$maxLength|$limitPerWord|$text"
+        plansByLine[key]?.let { return it }
+        val tokens = tokens(text)
         if (tokens.isEmpty()) return emptyList()
-        val exactSpans = segmenter.exactSpans(text, tokens)
         val chainSpans = segmenter.chainSpans(text, tokens)
-        val lexicon = resolve(
-            exactSurfaces = exactSpans.map { it.surface },
+        val lexicon = Lexicon(
+            exactSurfaces = segmenter.exactSpans(text, tokens).map { it.surface },
             deinflectSurfaces = chainSpans.map { it.surface },
             seeds = seeds(chainSpans),
             limitPerWord = limitPerWord,
         )
-        val matches = ArrayList<ScanMatch>()
+        val planned = ArrayList<PlannedMatch>()
         for (group in segmenter.groups(text, tokens, lexicon)) {
-            val results = lexicon.results(group.span.surface, group.span.reading, limitPerWord)
-            if (results.isEmpty()) continue
-            matches.add(
-                ScanMatch(
-                    surface = group.span.surface,
-                    start = group.span.start,
-                    end = group.span.end,
-                    results = results,
-                    exact = lexicon.isExact(group.span.surface),
-                ),
-            )
+            val hits = lexicon.hits(group.span.surface, group.span.reading, limitPerWord)
+            if (hits.isEmpty()) continue
+            planned.add(PlannedMatch(group.span, hits, exact = lexicon.isExact(group.span.surface)))
         }
-        return matches
+        plansByLine[key] = planned
+        return planned
     }
 
     /**
@@ -211,30 +264,42 @@ class DictionaryLookup(private val database: SqliteDatabase) {
     fun scanAt(text: String, offset: Int, maxLength: Int = 12, limit: Int = 8): List<ScanMatch> {
         if (offset !in text.indices || maxLength <= 0 || limit <= 0) return emptyList()
         if (!FtsText.isJapanese(text.codePointAt(offset))) return emptyList()
+        val key = "$maxLength|$limit|$offset|$text"
+        val planned = tapsByLine[key] ?: planTap(text, offset, maxLength, limit).also { tapsByLine[key] = it }
+        return matches(planned)
+    }
 
-        val tokens = tokenizer.tokenize(text)
+    private fun planTap(text: String, offset: Int, maxLength: Int, limit: Int): List<PlannedMatch> {
+        val tokens = tokens(text)
         if (tokens.isEmpty()) return emptyList()
         val spans = segmenter.tapSpans(text, tokens, offset, maxLength)
         if (spans.isEmpty()) return emptyList()
         val chains = spans.filter { it.chain }.map { it.span }
         val prefixes = spans.filterNot { it.aligned || it.chain }.map { it.span }
-        val lexicon = resolve(
+        // The line's own segmentation decides which word leads. Its spans join this
+        // batch, so the whole tap costs one query on a line not read before.
+        val lineChains = segmenter.chainSpans(text, tokens)
+        val lineKey = "$maxLength|$limit|$text"
+        val lineSurfaces = if (lineKey in plansByLine) emptyList() else segmenter.exactSpans(text, tokens).map { it.surface }
+        val lexicon = Lexicon(
             exactSurfaces = spans.map { it.span.surface },
             deinflectSurfaces = chains.map { it.surface } + prefixes.map { it.surface },
             seeds = seeds(chains),
             limitPerWord = limit,
+            prefetch = lineSurfaces + lineChains.flatMap { span -> forms(span.surface).map { it.text } } +
+                lineChains.mapNotNull { it.baseForm },
         )
 
         val candidates = ArrayList<TapCandidate>(spans.size)
         for (candidate in spans) {
             val span = candidate.span
-            val results = lexicon.results(span.surface, span.reading, limit)
-            if (results.isEmpty()) continue
+            val hits = lexicon.hits(span.surface, span.reading, limit)
+            if (hits.isEmpty()) continue
             val wanted = span.reading?.let(Kana::toHiragana)
             candidates.add(
                 TapCandidate(
                     span = span,
-                    results = results,
+                    hits = hits,
                     exact = lexicon.isExact(span.surface),
                     aligned = candidate.aligned,
                     readingMatch = wanted != null && wanted in lexicon.readings(span.surface),
@@ -249,25 +314,25 @@ class DictionaryLookup(private val database: SqliteDatabase) {
         // helpers such as いる in 見ています stay part of the verb before them.
         val tapped = tokens.firstOrNull { offset >= it.start && offset < it.end }
         val subsidiary = tapped != null && tapped.partOfSpeech(1) == "非自立" && tapped.baseForm in STANDALONE_HELPERS
-        val word = scan(text, maxLength, limit)
-            .firstOrNull { offset >= it.start && offset < it.end }
-            ?.takeUnless { subsidiary && it.start < tapped!!.start }
-        if (word != null && candidates.none { it.span.start == word.start && it.span.end == word.end }) {
+        val word = plan(text, maxLength, limit)
+            .firstOrNull { offset >= it.span.start && offset < it.span.end }
+            ?.takeUnless { subsidiary && it.span.start < tapped!!.start }
+        if (word != null && candidates.none { it.span.start == word.span.start && it.span.end == word.span.end }) {
             candidates.add(
                 TapCandidate(
-                    span = ScanSpan(word.start, word.end, word.surface, reading = null),
-                    results = word.results,
+                    span = word.span.copy(reading = null),
+                    hits = word.hits,
                     exact = word.exact,
                     aligned = true,
                     readingMatch = false,
                 ),
             )
         }
-        val anchor = word?.start ?: if (subsidiary) tapped!!.start else offset
+        val anchor = word?.span?.start ?: if (subsidiary) tapped!!.start else offset
         val ranked = candidates.sortedWith(
             compareBy<TapCandidate> {
                 when {
-                    word != null && it.span.start == word.start && it.span.end == word.end -> 0
+                    word != null && it.span.start == word.span.start && it.span.end == word.span.end -> 0
                     it.span.start == anchor -> 1
                     it.span.start == offset -> 2
                     else -> 3
@@ -277,19 +342,12 @@ class DictionaryLookup(private val database: SqliteDatabase) {
                 .thenByDescending { it.length }
                 .thenByDescending { it.readingMatch }
                 .thenByDescending { it.exact }
-                .thenByDescending { it.results.firstOrNull()?.score ?: 0.0 },
+                .thenByDescending { it.hits.firstOrNull()?.row?.score ?: 0.0 },
         )
         return compressStems(ranked)
             .take(limit)
             .mapIndexed { index, candidate ->
-                ScanMatch(
-                    surface = candidate.span.surface,
-                    start = candidate.span.start,
-                    end = candidate.span.end,
-                    results = candidate.results,
-                    exact = candidate.exact,
-                    priority = index,
-                )
+                PlannedMatch(candidate.span, candidate.hits, candidate.exact, priority = index)
             }
     }
 
@@ -298,7 +356,7 @@ class DictionaryLookup(private val database: SqliteDatabase) {
         val offered = HashSet<Long>()
         val kept = ArrayList<TapCandidate>(candidates.size)
         for (candidate in candidates) {
-            val ids = candidate.results.mapTo(HashSet(candidate.results.size)) { it.termId }
+            val ids = candidate.hits.mapTo(HashSet(candidate.hits.size)) { it.row.id }
             val addsSomething = candidate.exact || !offered.containsAll(ids)
             if (!addsSomething) continue
             offered.addAll(ids)
@@ -307,37 +365,56 @@ class DictionaryLookup(private val database: SqliteDatabase) {
         return kept
     }
 
+    /** Reads the glossaries of every planned word in one pass over the blocks. */
+    private fun matches(planned: List<PlannedMatch>): List<ScanMatch> {
+        if (planned.isEmpty()) return emptyList()
+        val results = results(planned.flatMap { it.hits })
+        var next = 0
+        return planned.map { match ->
+            val count = match.hits.size
+            ScanMatch(
+                surface = match.span.surface,
+                start = match.span.start,
+                end = match.span.end,
+                results = results.subList(next, next + count).toList(),
+                exact = match.exact,
+                priority = match.priority,
+            ).also { next += count }
+        }
+    }
+
     fun search(query: String, limit: Int = 50): List<TermResult> {
         val value = query.trim()
         if (value.isEmpty() || limit <= 0) return emptyList()
         val match = FtsText.buildQuery(value) ?: return emptyList()
         val latin = value.none { FtsText.isJapanese(it.code) }
-        val exact = if (latin) rankByGloss(value, queryFts(match, minOf(limit * 3, 150))).take(limit) else queryFts(match, limit)
+        val exact = if (latin) {
+            rankByGloss(value, results(ftsRows(match, minOf(limit * 3, 150)).map(::Hit))).take(limit)
+        } else {
+            results(ftsRows(match, limit).map(::Hit))
+        }
         if (exact.size >= limit) return exact
-        val deinflections = deinflector.deinflect(value)
-            .filter { DeinflectionTags.isDictionaryForm(it.tags) }
-        if (deinflections.isEmpty()) return exact
+        val forms = forms(value)
+        if (forms.isEmpty()) return exact
 
         val seen = exact.mapTo(HashSet(exact.size)) { it.termId }
-        val extra = ArrayList<TermResult>()
+        val extra = ArrayList<Hit>()
         val formsByText = LinkedHashMap<String, MutableList<Deinflection>>()
-        for (form in deinflections) {
+        for (form in forms) {
             formsByText.getOrPut(form.text) { ArrayList() }.add(form)
         }
-        for ((formText, forms) in formsByText) {
+        for ((formText, textForms) in formsByText) {
             if (exact.size + extra.size >= limit) break
             val formQuery = FtsText.buildQuery(formText) ?: continue
-            for (term in queryFts(formQuery, limit)) {
-                if (term.termId in seen) continue
-                val form = forms.firstOrNull {
-                    DeinflectionTags.matches(term.partsOfSpeech, it.tags)
-                } ?: continue
-                seen.add(term.termId)
-                extra.add(term.copy(deinflection = form))
+            for (row in ftsRows(formQuery, limit)) {
+                if (row.id in seen) continue
+                val form = textForms.firstOrNull { matchesForm(row, it) } ?: continue
+                seen.add(row.id)
+                extra.add(Hit(row, form))
                 if (exact.size + extra.size >= limit) break
             }
         }
-        return exact + extra
+        return exact + results(extra)
     }
 
     /**
@@ -403,45 +480,32 @@ class DictionaryLookup(private val database: SqliteDatabase) {
         }
     }
 
-    private fun queryExact(value: String, limit: Int): List<TermResult> {
-        val candidates = linkedSetOf(value, Kana.toHiragana(value), Kana.toKatakana(value)).toList()
-        val placeholders = candidates.joinToString(", ") { "?" }
-        return termResults(
-            database.query(
-                """
-                SELECT t.id, t.dictionaryId, d.title, t.expression, t.reading, t.definitionTags, t.termTags,
-                       t.rules, t.score, t.sequence, t.glossaryBlock, t.glossaryOffset, t.glossaryLength
-                FROM terms t
-                JOIN dictionaries d ON d.id = t.dictionaryId
-                WHERE d.enabled = 1
-                  AND (t.expression IN ($placeholders) OR t.reading IN ($placeholders))
-                ORDER BY d.priority ASC, t.score DESC, LENGTH(t.expression) ASC
-                LIMIT ?
-                """,
-                buildList {
-                    addAll(candidates)
-                    addAll(candidates)
-                    add(limit)
-                },
-            ),
-        )
+    /** The entries whose expression or reading is [value] in any kana script, best first. */
+    private fun exactRows(value: String): List<TermRow> {
+        val rows = rows(variants(value))
+        return union(rows, variants(value))
     }
 
-    /** Exact entries first, then deinflected ones, without repeating a term. */
-    private fun mergeResults(
-        exact: List<TermResult>?,
-        deinflected: List<TermResult>?,
-        limit: Int,
-    ): List<TermResult> {
-        val results = ArrayList<TermResult>(limit)
-        val seen = HashSet<Long>()
-        exact.orEmpty().forEach { term ->
-            if (seen.add(term.termId)) results.add(term)
+    /** Deinflected entries of a single input, longest dictionary form first. */
+    private fun lookupDeinflected(forms: List<Deinflection>, limit: Int): List<Hit> {
+        val values = LinkedHashSet<String>()
+        for (form in forms) values.addAll(variants(form.text))
+        val hits = ArrayList<Hit>()
+        for (row in union(rows(values), values)) {
+            val expression = Kana.toHiragana(row.expression)
+            val reading = Kana.toHiragana(row.reading)
+            val candidates = forms.filter { Kana.toHiragana(it.text) == expression } +
+                forms.filter { Kana.toHiragana(it.text) == reading }
+            val form = candidates.firstOrNull { matchesForm(row, it) } ?: continue
+            hits.add(Hit(row, form))
         }
-        deinflected.orEmpty().forEach { term ->
-            if (results.size < limit && seen.add(term.termId)) results.add(term)
-        }
-        return results
+        hits.sortWith(
+            compareByDescending<Hit> { it.deinflection?.text?.length ?: 0 }
+                .thenByDescending { it.row.score }
+                .thenBy { it.row.expression.length }
+                .thenBy { it.row.expression },
+        )
+        return hits.take(limit)
     }
 
     /** The dictionary form each chain reaches, keyed by the chain's surface. */
@@ -453,54 +517,69 @@ class DictionaryLookup(private val database: SqliteDatabase) {
     }
 
     /**
-     * Resolves every span of a line in two batches: one exact query for all
-     * token-aligned spans, and one deinflection query for the conjugation
-     * chains. The result tells the segmenter which spans are words and which
-     * are only fragments.
+     * Every span of a line resolved from one query: the token-aligned spans exactly, the
+     * conjugation chains through the deinflector, and the base forms the tokenizer
+     * reported. It tells the segmenter which spans are words and which are only fragments.
      */
-    private fun resolve(
+    private inner class Lexicon(
         exactSurfaces: Collection<String>,
         deinflectSurfaces: Collection<String>,
         seeds: Map<String, String>,
         limitPerWord: Int,
-    ): ResolvedLexicon {
-        val exact = exactCandidateResults(exactSurfaces.toSet(), limitPerWord)
-        val baseTerms = if (seeds.isEmpty()) {
-            emptyMap()
-        } else {
-            exactCandidateResults(seeds.values.toSet(), limitPerWord)
-        }
-        val seedTerms = seeds.mapValues { (_, base) -> baseTerms[base].orEmpty() }
-            .filterValues { it.isNotEmpty() }
-        val formsBySurface = LinkedHashMap<String, List<Deinflection>>()
-        for (surface in deinflectSurfaces.toSet()) {
-            if (surface.isEmpty()) continue
-            val forms = deinflector.deinflect(surface)
-                .filter { DeinflectionTags.isDictionaryForm(it.tags) }
-            if (forms.isNotEmpty()) formsBySurface[surface] = forms
-        }
-        val deinflected = if (formsBySurface.isEmpty()) {
-            emptyMap()
-        } else {
-            deinflectedCandidateResults(formsBySurface, limitPerWord)
-        }
-        return ResolvedLexicon(exact, deinflected, seedTerms)
-    }
-
-    private inner class ResolvedLexicon(
-        private val exact: Map<String, List<TermResult>>,
-        private val deinflected: Map<String, List<TermResult>>,
-        private val seeds: Map<String, List<TermResult>>,
+        prefetch: Collection<String> = emptyList(),
     ) : ScanLexicon {
+        private val exact = HashMap<String, List<TermRow>>()
+        private val deinflected = HashMap<String, List<Hit>>()
+        private val seeded = HashMap<String, List<Hit>>()
+
+        init {
+            val formsBySurface = LinkedHashMap<String, List<Deinflection>>()
+            for (surface in deinflectSurfaces) {
+                if (surface.isEmpty() || surface in formsBySurface) continue
+                val forms = forms(surface)
+                if (forms.isNotEmpty()) formsBySurface[surface] = forms
+            }
+            val values = LinkedHashSet<String>()
+            for (surface in exactSurfaces) values.addAll(variants(surface))
+            for (base in seeds.values) values.addAll(variants(base))
+            for (forms in formsBySurface.values) for (form in forms) values.addAll(variants(form.text))
+            for (value in prefetch) values.addAll(variants(value))
+            val rows = rows(values)
+
+            for (surface in exactSurfaces) {
+                if (surface in exact) continue
+                val found = union(rows, variants(surface))
+                if (found.isNotEmpty()) exact[surface] = found
+            }
+            for ((surface, base) in seeds) {
+                val found = union(rows, variants(base))
+                if (found.isNotEmpty()) seeded[surface] = found.map(::Hit)
+            }
+            for ((surface, forms) in formsBySurface) {
+                val formValues = LinkedHashSet<String>()
+                for (form in forms) formValues.addAll(variants(form.text))
+                val hits = ArrayList<Hit>(2)
+                for (row in union(rows, formValues)) {
+                    val expression = Kana.toHiragana(row.expression)
+                    val reading = Kana.toHiragana(row.reading)
+                    val form = forms.firstOrNull { form ->
+                        val text = Kana.toHiragana(form.text)
+                        (text == expression || text == reading) && matchesForm(row, form)
+                    } ?: continue
+                    hits.add(Hit(row, form))
+                    if (hits.size >= limitPerWord) break
+                }
+                if (hits.isNotEmpty()) deinflected[surface] = hits
+            }
+        }
+
         override fun resolves(surface: String): Boolean =
-            exact[surface].orEmpty().isNotEmpty() ||
-                deinflected[surface].orEmpty().isNotEmpty() ||
-                seeds[surface].orEmpty().isNotEmpty()
+            surface in exact || surface in deinflected || surface in seeded
 
         override fun readings(surface: String): Set<String> =
             exact[surface].orEmpty().mapTo(HashSet()) { Kana.toHiragana(it.reading) }
 
-        fun isExact(surface: String): Boolean = exact.containsKey(surface)
+        fun isExact(surface: String): Boolean = surface in exact
 
         /**
          * The entries for a word. A lemma that covers the whole surface comes
@@ -508,197 +587,186 @@ class DictionaryLookup(private val database: SqliteDatabase) {
          * of the surface itself. Entries whose reading the tokenizer agrees on
          * lead among the exact ones.
          */
-        fun results(surface: String, reading: String?, limit: Int): List<TermResult> {
+        fun hits(surface: String, reading: String?, limit: Int): List<Hit> {
             val wanted = reading?.let(Kana::toHiragana)
-            val lemmas = ArrayList<Pair<TermResult, Int>>()
+            val lemmas = ArrayList<Pair<Hit, Int>>()
             // Deinflected entries carry the rule chain, so they lead a tie with
             // the seed entry that reaches the same base form.
-            deinflected[surface].orEmpty().forEach { term ->
-                lemmas.add(term to (term.deinflection?.text?.length ?: 0))
+            deinflected[surface].orEmpty().forEach { hit ->
+                lemmas.add(hit to (hit.deinflection?.text?.length ?: 0))
             }
-            seeds[surface].orEmpty().forEach { lemmas.add(it to it.expression.length) }
+            seeded[surface].orEmpty().forEach { lemmas.add(it to it.row.expression.length) }
             lemmas.sortWith(
-                compareByDescending<Pair<TermResult, Int>> { it.second }
-                    .thenByDescending { it.first.score },
+                compareByDescending<Pair<Hit, Int>> { it.second }
+                    .thenByDescending { it.first.row.score },
             )
-            val exactResults = if (wanted == null) {
+            val exactRows = if (wanted == null) {
                 exact[surface].orEmpty()
             } else {
                 exact[surface].orEmpty().sortedByDescending { Kana.toHiragana(it.reading) == wanted }
             }
-            val results = ArrayList<TermResult>(limit)
+            val hits = ArrayList<Hit>(limit)
             val seen = HashSet<Long>(limit)
-            for ((term, _) in lemmas) {
-                if (results.size >= limit) return results
-                if (seen.add(term.termId)) results.add(term)
+            for ((hit, _) in lemmas) {
+                if (hits.size >= limit) return hits
+                if (seen.add(hit.row.id)) hits.add(hit)
             }
-            for (term in exactResults) {
-                if (results.size >= limit) break
-                if (seen.add(term.termId)) results.add(term)
+            for (row in exactRows) {
+                if (hits.size >= limit) break
+                if (seen.add(row.id)) hits.add(Hit(row))
             }
-            return results
+            return hits
         }
     }
 
-    private fun exactCandidateResults(
-        candidates: Collection<String>,
-        limitPerWord: Int,
-    ): Map<String, List<TermResult>> {
-        val byHiragana = HashMap<String, MutableList<String>>(candidates.size)
-        val values = LinkedHashSet<String>(candidates.size * 3)
-        for (candidate in candidates) {
-            byHiragana.getOrPut(Kana.toHiragana(candidate)) { ArrayList() }.add(candidate)
-            // A katakana surface such as リンゴ has to reach the kanji headword
-            // 林檎 whose reading is りんご.
-            values.add(candidate)
-            values.add(Kana.toHiragana(candidate))
-            values.add(Kana.toKatakana(candidate))
+    private fun variants(value: String): Set<String> =
+        linkedSetOf(value, Kana.toHiragana(value), Kana.toKatakana(value))
+
+    private fun forms(surface: String): List<Deinflection> =
+        formsBySurface.getOrPut(surface) {
+            deinflector.deinflect(surface).filter { DeinflectionTags.isDictionaryForm(it.tags) }
         }
-        val result = HashMap<String, MutableList<TermResult>>()
-        for (term in queryTermsForValues(values, limitPerWord)) {
-            val keys = setOf(Kana.toHiragana(term.expression), Kana.toHiragana(term.reading))
-            for (key in keys) {
-                for (candidate in byHiragana[key].orEmpty()) {
-                    val entries = result.getOrPut(candidate) { ArrayList() }
-                    if (entries.none { it.termId == term.termId }) entries.add(term)
-                }
-            }
-        }
-        return result
+
+    private fun tokens(text: String): List<JapaneseToken> =
+        tokensByText.getOrPut(text) { tokenizer.tokenize(text) }
+
+    /**
+     * The rows found under any of [values], without repeats, best first. On a tie, a
+     * headword spelled as one of [values] goes before a row that only shares its
+     * reading, so the particle は leads 歯; then the matched text and the row id decide,
+     * which is the order SQLite's index scan used to give.
+     */
+    private fun union(rows: Map<String, List<TermRow>>, values: Collection<String>): List<TermRow> {
+        val merged = LinkedHashMap<Long, TermRow>()
+        for (value in values) rows[value]?.forEach { merged.putIfAbsent(it.id, it) }
+        if (merged.isEmpty()) return emptyList()
+        return merged.values.sortedWith(
+            ROW_ORDER
+                .thenBy { if (it.expression in values) 0 else 1 }
+                .thenBy { if (it.expression in values) it.expression else it.reading }
+                .thenBy { it.id },
+        )
     }
 
-    private fun deinflectedCandidateResults(
-        candidates: Collection<String>,
-        limitPerWord: Int,
-    ): Map<String, List<TermResult>> {
-        val formsByCandidate = LinkedHashMap<String, List<Deinflection>>()
-        for (candidate in candidates) {
-            val forms = deinflector.deinflect(candidate)
-                .filter { DeinflectionTags.isDictionaryForm(it.tags) }
-            if (forms.isNotEmpty()) formsByCandidate[candidate] = forms
+    /**
+     * The rows whose expression or reading is each of [values]. Values seen before come
+     * from the cache; the rest are read in one query per [QUERY_CHUNK] values.
+     */
+    private fun rows(values: Collection<String>): Map<String, List<TermRow>> {
+        val result = HashMap<String, List<TermRow>>(values.size * 2)
+        val missing = ArrayList<String>()
+        for (value in values) {
+            val cached = rowsByValue[value]
+            if (cached != null) result[value] = cached else missing.add(value)
         }
-        return deinflectedCandidateResults(formsByCandidate, limitPerWord)
-    }
-
-    private fun deinflectedCandidateResults(
-        formsByCandidate: Map<String, List<Deinflection>>,
-        limitPerWord: Int,
-    ): Map<String, List<TermResult>> {
-        val values = LinkedHashSet<String>()
-        for (forms in formsByCandidate.values) {
-            for (form in forms) {
-                values.add(form.text)
-                values.add(Kana.toHiragana(form.text))
-                values.add(Kana.toKatakana(form.text))
-            }
-        }
-        if (values.isEmpty()) return emptyMap()
-
-        val terms = queryTermsForValues(values, limitPerWord)
-        val result = HashMap<String, MutableList<TermResult>>()
-        for ((candidate, forms) in formsByCandidate) {
-            val entries = ArrayList<TermResult>(2)
-            for (term in terms) {
-                val form = forms.firstOrNull { candidateForm ->
-                    (Kana.toHiragana(candidateForm.text) == Kana.toHiragana(term.expression) ||
-                        Kana.toHiragana(candidateForm.text) == Kana.toHiragana(term.reading)) &&
-                        DeinflectionTags.matches(term.partsOfSpeech, candidateForm.tags)
-                } ?: continue
-                if (entries.none { it.termId == term.termId }) {
-                    entries.add(term.copy(deinflection = form))
-                }
-                if (entries.size >= limitPerWord) break
-            }
-            if (entries.isNotEmpty()) result[candidate] = entries
-        }
-        return result
-    }
-
-    /** One query per chunk for a set of expression or reading values. */
-    private fun queryTermsForValues(values: Collection<String>, limitPerWord: Int): List<TermResult> {
-        if (values.isEmpty()) return emptyList()
-        val limit = (values.size * limitPerWord).coerceAtLeast(64)
-        val result = LinkedHashMap<Long, TermResult>()
-        for (chunk in values.chunked(QUERY_CHUNK)) {
+        for (chunk in missing.chunked(QUERY_CHUNK)) {
+            val wanted = chunk.toHashSet()
+            val found = HashMap<String, MutableList<TermRow>>()
             val placeholders = chunk.joinToString(", ") { "?" }
             val rows = database.query(
                 """
-                SELECT t.id, t.dictionaryId, d.title, t.expression, t.reading, t.definitionTags, t.termTags,
-                       t.rules, t.score, t.sequence, t.glossaryBlock, t.glossaryOffset, t.glossaryLength
+                SELECT $ROW_COLUMNS
                 FROM terms t
                 JOIN dictionaries d ON d.id = t.dictionaryId
                 WHERE d.enabled = 1
                   AND (t.expression IN ($placeholders) OR t.reading IN ($placeholders))
-                ORDER BY d.priority ASC, t.score DESC, LENGTH(t.expression) ASC
-                LIMIT ?
-                """,
-                chunk + chunk + listOf(limit),
-            )
-            termResults(rows).forEach { term -> result.putIfAbsent(term.termId, term) }
-        }
-        return result.values.toList()
-    }
-
-    private fun queryDeinflected(forms: List<Deinflection>, limit: Int): List<TermResult> {
-        val formsByReading = LinkedHashMap<String, MutableList<Deinflection>>()
-        val values = LinkedHashSet<String>()
-        for (form in forms) {
-            for (variant in listOf(form.text, Kana.toHiragana(form.text), Kana.toKatakana(form.text))) {
-                values.add(variant)
-                val matches = formsByReading.getOrPut(Kana.toHiragana(variant)) { ArrayList() }
-                if (form !in matches) matches.add(form)
-            }
-        }
-        if (values.isEmpty()) return emptyList()
-
-        val seen = HashSet<Long>()
-        val results = ArrayList<TermResult>()
-        for (chunk in values.chunked(QUERY_CHUNK)) {
-            val placeholders = chunk.joinToString(", ") { "?" }
-            val rows = database.query(
-                """
-                SELECT t.id, t.dictionaryId, d.title, t.expression, t.reading, t.definitionTags, t.termTags,
-                       t.rules, t.score, t.sequence, t.glossaryBlock, t.glossaryOffset, t.glossaryLength
-                FROM terms t
-                JOIN dictionaries d ON d.id = t.dictionaryId
-                WHERE d.enabled = 1
-                  AND (t.expression IN ($placeholders) OR t.reading IN ($placeholders))
-                ORDER BY d.priority ASC, t.score DESC, LENGTH(t.expression) ASC
                 """,
                 chunk + chunk,
             )
-            for (term in termResults(rows)) {
-                val matches = ArrayList<Deinflection>()
-                formsByReading[Kana.toHiragana(term.expression)]?.let { matches.addAll(it) }
-                formsByReading[Kana.toHiragana(term.reading)]?.let { matches.addAll(it) }
-                val form = matches.firstOrNull {
-                    DeinflectionTags.matches(term.partsOfSpeech, it.tags)
-                } ?: continue
-                if (seen.add(term.termId)) results.add(term.copy(deinflection = form))
+            for (row in rows.map(::termRow)) {
+                if (row.expression in wanted) found.getOrPut(row.expression) { ArrayList() }.add(row)
+                if (row.reading != row.expression && row.reading in wanted) {
+                    found.getOrPut(row.reading) { ArrayList() }.add(row)
+                }
+            }
+            for (value in chunk) {
+                val list = found[value] ?: emptyList()
+                rowsByValue[value] = list
+                result[value] = list
             }
         }
-        results.sortWith(
-            compareByDescending<TermResult> { it.deinflection?.text?.length ?: 0 }
-                .thenByDescending { it.score }
-                .thenBy { it.expression.length }
-                .thenBy { it.expression },
-        )
-        return results.take(limit)
+        return result
     }
 
-    private fun queryFts(match: String, limit: Int): List<TermResult> = termResults(
-        database.query(
-            """
-            SELECT t.id, t.dictionaryId, d.title, t.expression, t.reading, t.definitionTags, t.termTags,
-                   t.rules, t.score, t.sequence, t.glossaryBlock, t.glossaryOffset, t.glossaryLength
-            FROM terms_fts
-            JOIN terms t ON t.id = terms_fts.rowid
-            JOIN dictionaries d ON d.id = t.dictionaryId
-            WHERE terms_fts MATCH ? AND d.enabled = 1
-            ORDER BY d.priority ASC, t.score DESC, LENGTH(t.expression) ASC
-            LIMIT ?
-            """,
-            listOf(match, limit),
+    private fun ftsRows(match: String, limit: Int): List<TermRow> = database.query(
+        """
+        SELECT $ROW_COLUMNS
+        FROM terms_fts
+        JOIN terms t ON t.id = terms_fts.rowid
+        JOIN dictionaries d ON d.id = t.dictionaryId
+        WHERE terms_fts MATCH ? AND d.enabled = 1
+        ORDER BY d.priority ASC, t.score DESC, LENGTH(t.expression) ASC
+        LIMIT ?
+        """,
+        listOf(match, limit),
+    ).map(::termRow)
+
+    /** True when [row]'s part of speech can take the conjugation [form] undid. */
+    private fun matchesForm(row: TermRow, form: Deinflection): Boolean {
+        // A chain with no class says nothing about the word, so the glossary need not be read.
+        if (form.tags.none(DeinflectionTags::isPartOfSpeechTag)) return true
+        return DeinflectionTags.matches(partsOfSpeech(row), form.tags)
+    }
+
+    /**
+     * Every part-of-speech tag of [row]. The `rules` and `definitionTags` columns hold
+     * them for JMdict, but Jitendex keeps them in the glossary, so only a row whose
+     * columns name no class pays for reading it.
+     */
+    private fun partsOfSpeech(row: TermRow): Set<String> {
+        row.partsOfSpeech?.let { return it }
+        val columns = buildSet {
+            row.rules.split(' ').filterTo(this) { it.isNotEmpty() }
+            row.definitionTags.split(' ').filterTo(this) { it.isNotEmpty() }
+        }
+        val tags = if (columns.any(DeinflectionTags::isPartOfSpeechTag)) {
+            columns
+        } else {
+            columns + Glossary.partOfSpeechTags(glossaries.glossary(row.glossary))
+        }
+        row.partsOfSpeech = tags
+        return tags
+    }
+
+    /** Full results for [hits], in order, reading each glossary block once. */
+    private fun results(hits: List<Hit>): List<TermResult> {
+        if (hits.isEmpty()) return emptyList()
+        val glossary = glossaries.glossaries(hits.map { it.row.glossary })
+        return hits.mapIndexed { index, hit ->
+            val row = hit.row
+            TermResult(
+                termId = row.id,
+                dictionaryId = row.dictionaryId,
+                dictionaryTitle = row.dictionaryTitle,
+                expression = row.expression,
+                reading = row.reading,
+                definitionTags = row.definitionTags,
+                termTags = row.termTags,
+                rules = row.rules,
+                score = row.score,
+                sequence = row.sequence,
+                glossary = glossary[index],
+                deinflection = hit.deinflection,
+            )
+        }
+    }
+
+    private fun termRow(row: List<Any?>): TermRow = TermRow(
+        id = row[0] as Long,
+        dictionaryId = row[1] as Long,
+        dictionaryTitle = row[2] as String,
+        priority = (row[3] as Number).toLong(),
+        expression = row[4] as String,
+        reading = row[5] as String,
+        definitionTags = row[6] as String,
+        termTags = row[7] as String,
+        rules = row[8] as String,
+        score = (row[9] as Number).toDouble(),
+        sequence = (row[10] as Number?)?.toLong(),
+        glossary = GlossaryLocation(
+            block = (row[11] as Number).toLong(),
+            offset = (row[12] as Number).toInt(),
+            length = (row[13] as Number).toInt(),
         ),
     )
 
@@ -730,21 +798,7 @@ class DictionaryLookup(private val database: SqliteDatabase) {
         // FTS4 column filters do not accept a quoted phrase after the colon, so the
         // phrase is split into one filtered token per character.
         val filtered = match.split(' ').joinToString(" ") { token -> "expression:${token.trim('"')}" }
-        return termResults(
-            database.query(
-                """
-                SELECT t.id, t.dictionaryId, d.title, t.expression, t.reading, t.definitionTags, t.termTags,
-                       t.rules, t.score, t.sequence, t.glossaryBlock, t.glossaryOffset, t.glossaryLength
-                FROM terms_fts
-                JOIN terms t ON t.id = terms_fts.rowid
-                JOIN dictionaries d ON d.id = t.dictionaryId
-                WHERE terms_fts MATCH ? AND d.enabled = 1
-                ORDER BY d.priority ASC, t.score DESC, LENGTH(t.expression) ASC
-                LIMIT ?
-                """,
-                listOf(filtered, limit),
-            ),
-        )
+        return results(ftsRows(filtered, limit).map(::Hit))
     }
 
     fun searchKanji(query: String, limit: Int = 20): List<KanjiResult> {
@@ -763,55 +817,6 @@ class DictionaryLookup(private val database: SqliteDatabase) {
         ).map { kanjiResult(it) }
     }
 
-    private fun termResults(rows: List<List<Any?>>): List<TermResult> {
-        if (rows.isEmpty()) return emptyList()
-        val blocks = loadBlocks(rows.mapTo(HashSet(rows.size)) { it[10] as Long })
-        return rows.map { row ->
-            val block = blocks[row[10] as Long]
-            val glossary = if (block == null) {
-                JsonArray(emptyList())
-            } else {
-                val offset = (row[11] as Number).toInt()
-                val length = (row[12] as Number).toInt()
-                Json.parseToJsonElement(String(block, offset, length, Charsets.UTF_8)) as? JsonArray
-                    ?: JsonArray(emptyList())
-            }
-            TermResult(
-                termId = row[0] as Long,
-                dictionaryId = row[1] as Long,
-                dictionaryTitle = row[2] as String,
-                expression = row[3] as String,
-                reading = row[4] as String,
-                definitionTags = row[5] as String,
-                termTags = row[6] as String,
-                rules = row[7] as String,
-                score = (row[8] as Number).toDouble(),
-                sequence = (row[9] as Number?)?.toLong(),
-                glossary = glossary,
-            )
-        }
-    }
-
-    /** Inflates each block once, even when many results share it. */
-    private fun loadBlocks(ids: Set<Long>): Map<Long, ByteArray> {
-        if (ids.isEmpty()) return emptyMap()
-        val blocks = HashMap<Long, ByteArray>(ids.size)
-        val list = ids.toList()
-        var index = 0
-        while (index < list.size) {
-            val chunk = list.subList(index, minOf(index + 500, list.size))
-            val placeholders = chunk.joinToString(", ") { "?" }
-            database.query(
-                "SELECT id, data FROM glossary_blocks WHERE id IN ($placeholders)",
-                chunk,
-            ).forEach { row ->
-                blocks[row[0] as Long] = JsonCompression.inflate(row[1] as ByteArray)
-            }
-            index += 500
-        }
-        return blocks
-    }
-
     private fun kanjiResult(row: List<Any?>): KanjiResult = KanjiResult(
         kanjiId = row[0] as Long,
         dictionaryId = row[1] as Long,
@@ -823,4 +828,24 @@ class DictionaryLookup(private val database: SqliteDatabase) {
         meanings = Json.parseToJsonElement(row[7] as String) as? JsonArray ?: JsonArray(emptyList()),
         stats = Json.parseToJsonElement(row[8] as String) as? JsonObject ?: JsonObject(emptyMap()),
     )
+
+    private companion object {
+        const val ROW_COLUMNS = "t.id, t.dictionaryId, d.title, d.priority, t.expression, t.reading, " +
+            "t.definitionTags, t.termTags, t.rules, t.score, t.sequence, " +
+            "t.glossaryBlock, t.glossaryOffset, t.glossaryLength"
+
+        /** The order every query used: dictionary priority, then score, then the shorter headword. */
+        val ROW_ORDER: Comparator<TermRow> = compareBy<TermRow> { it.priority }
+            .thenByDescending { it.score }
+            .thenBy { it.expression.length }
+
+        const val ROW_CACHE_VALUES = 4096
+        const val FORM_CACHE_SURFACES = 2048
+        const val LINE_CACHE = 64
+        const val TAP_CACHE = 256
+
+        fun <K, V> lruMap(capacity: Int): MutableMap<K, V> = object : LinkedHashMap<K, V>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean = size > capacity
+        }
+    }
 }

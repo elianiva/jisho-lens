@@ -11,6 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - stop the app from running out of memory when it scans a dense page. A lookup inflated a 4 MiB glossary block for each entry it considered, and a long line inflated hundreds of megabytes. Glossaries now live in 64 KiB blocks, and the app rewrites an existing database in the background on its next start, in about six seconds for Jitendex
 - stop a crash when OCR sorts many lines on a dense page
 
+### Changed
+
+- look up words much faster. On Jitendex, a long line segments in about 15 ms instead of 750 ms, and a tap answers in about 2 ms instead of 760 ms. A tap costs one database query, glossaries are read only for the entries shown, and lines and words already seen answer from memory
+
 ## [2.0.0-rc.8] - 2026-12-11
 
 ### Changed
