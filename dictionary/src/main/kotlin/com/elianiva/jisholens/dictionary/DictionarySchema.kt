@@ -10,6 +10,10 @@ package com.elianiva.jisholens.dictionary
  *    and each term stores its block, offset, and length. Per-row compression
  *    added a stream header to every entry and compressed much worse. Version 1
  *    databases have 4 MiB blocks, which [GlossaryCompactor] rewrites.
+ *  - The importer stores what a lookup would otherwise parse out of JSON: the
+ *    glossary's part-of-speech codes on `terms`, and the rank and reading of
+ *    each `freq` row on `term_meta`. Version 2 databases lack them, which
+ *    [MetadataBackfill] fills in.
  *  - `terms_fts` and `kanji_fts` are FTS4 tables with `unicode61`, available in
  *    Android's bundled SQLite. FTS5 is not.
  *  - CJK text is indexed one character per token, so partial Japanese input can
@@ -20,8 +24,8 @@ package com.elianiva.jisholens.dictionary
  * b-trees row by row.
  */
 object DictionarySchema {
-    /** 2: glossary blocks are 64 KiB. */
-    const val VERSION = 2
+    /** 2: glossary blocks are 64 KiB. 3: parts of speech and frequencies are columns. */
+    const val VERSION = 3
 
     val tableStatements: List<String> = listOf(
         """
@@ -66,7 +70,8 @@ object DictionarySchema {
             sequence INTEGER,
             termTags TEXT NOT NULL DEFAULT '',
             expressionReverse TEXT NOT NULL DEFAULT '',
-            readingReverse TEXT NOT NULL DEFAULT ''
+            readingReverse TEXT NOT NULL DEFAULT '',
+            glossaryPartsOfSpeech TEXT
         )
         """,
         """
@@ -90,7 +95,9 @@ object DictionarySchema {
             dictionaryId INTEGER NOT NULL,
             expression TEXT NOT NULL,
             mode TEXT NOT NULL,
-            data TEXT NOT NULL
+            data TEXT NOT NULL,
+            frequency REAL,
+            reading TEXT
         )
         """,
         """
@@ -195,9 +202,23 @@ object DictionarySchema {
             create(database)
         } else {
             retiredIndexNames.forEach { database.execute("DROP INDEX IF EXISTS $it") }
+            addedColumns.forEach { (table, column) ->
+                val columns = database.query("PRAGMA table_info($table)").map { it[1] as String }
+                if (column.substringBefore(' ') !in columns) database.execute("ALTER TABLE $table ADD COLUMN $column")
+            }
             createIndexes(database)
         }
     }
+
+    /**
+     * Columns that version 3 added. They stay null on older rows until [MetadataBackfill]
+     * fills them, and lookups parse the JSON for a null one, as before.
+     */
+    private val addedColumns: List<Pair<String, String>> = listOf(
+        "terms" to "glossaryPartsOfSpeech TEXT",
+        "term_meta" to "frequency REAL",
+        "term_meta" to "reading TEXT",
+    )
 
     fun create(database: SqliteDatabase) {
         database.transaction {

@@ -29,8 +29,9 @@ class AppContainer(context: Context) {
         // while the reader is still on the first screen.
         components.start()
         // A database from before version 2 keeps glossaries in 4 MiB blocks, and a scan
-        // inflated dozens of them at once until the app ran out of memory.
-        scope.launch { runCatching { repository.compactGlossaries() } }
+        // inflated dozens of them at once until the app ran out of memory. One from before
+        // version 3 has no part-of-speech or frequency columns.
+        scope.launch { runCatching { repository.upgradeDatabase() } }
     }
 
     private val warmed = AtomicBoolean(false)

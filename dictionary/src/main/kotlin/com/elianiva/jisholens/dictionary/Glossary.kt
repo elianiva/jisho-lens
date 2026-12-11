@@ -56,34 +56,86 @@ object Glossary {
 
     /**
      * The part-of-speech codes that Jitendex puts in its structured content,
-     * such as `n`, `vs`, `vt`, or `adj-na`.
+     * such as `n`, `vs`, `vt`, or `adj-na`: the `code` of every
+     * `"data": {"content": "part-of-speech-info"}` object.
      *
      * JMdict writes those codes into the term's `rules` and `definitionTags`
      * columns, but Jitendex leaves both empty and keeps the tags in the
-     * glossary instead. Reading them from the tree makes deinflection work on an
-     * already imported Jitendex database.
+     * glossary instead. This reads the raw text without building a tree, so
+     * the importer can run it over every term.
      */
-    fun partOfSpeechTags(glossary: JsonElement): Set<String> {
+    fun partOfSpeechTags(json: CharSequence, start: Int = 0, end: Int = json.length): Set<String> {
         val tags = HashSet<String>()
-        collectPartOfSpeechTags(glossary, tags)
+        // One slot per open container, as parallel arrays: whether it is an object, whether it
+        // is the value of a `data` key, whether it says part-of-speech-info, its `code`, and
+        // which of those keys its next value belongs to.
+        var capacity = 16
+        var isObject = BooleanArray(capacity)
+        var isData = BooleanArray(capacity)
+        var isMarked = BooleanArray(capacity)
+        var codes = arrayOfNulls<String>(capacity)
+        var keys = IntArray(capacity)
+        var depth = 0
+        var index = start
+        while (index < end) {
+            when (json[index]) {
+                '{', '[' -> {
+                    if (depth == capacity) {
+                        capacity *= 2
+                        isObject = isObject.copyOf(capacity)
+                        isData = isData.copyOf(capacity)
+                        isMarked = isMarked.copyOf(capacity)
+                        codes = codes.copyOf(capacity)
+                        keys = keys.copyOf(capacity)
+                    }
+                    val parentKey = if (depth > 0) keys[depth - 1] else KEY_OTHER
+                    if (depth > 0) keys[depth - 1] = KEY_OTHER
+                    isObject[depth] = json[index] == '{'
+                    isData[depth] = parentKey == KEY_DATA
+                    isMarked[depth] = false
+                    codes[depth] = null
+                    keys[depth] = KEY_OTHER
+                    depth++
+                    index++
+                }
+                '}', ']' -> {
+                    if (depth > 0) {
+                        depth--
+                        if (isData[depth] && isMarked[depth]) codes[depth]?.let(tags::add)
+                    }
+                    index++
+                }
+                '"' -> {
+                    val stringStart = index
+                    index = endOfString(json, index, end)
+                    if (depth == 0 || !isObject[depth - 1]) continue
+                    val slot = depth - 1
+                    if (isKey(json, index, end)) {
+                        keys[slot] = when {
+                            matchesKey(json, stringStart, index, "data") -> KEY_DATA
+                            matchesKey(json, stringStart, index, "content") -> KEY_CONTENT
+                            matchesKey(json, stringStart, index, "code") -> KEY_CODE
+                            else -> KEY_OTHER
+                        }
+                    } else {
+                        when (keys[slot]) {
+                            KEY_CONTENT -> if (matchesKey(json, stringStart, index, PART_OF_SPEECH)) isMarked[slot] = true
+                            KEY_CODE -> codes[slot] = decode(json, stringStart, index)
+                        }
+                        keys[slot] = KEY_OTHER
+                    }
+                }
+                else -> index++
+            }
+        }
         return tags
     }
 
-    private fun collectPartOfSpeechTags(element: JsonElement, tags: MutableSet<String>) {
-        when (element) {
-            is JsonArray -> element.forEach { collectPartOfSpeechTags(it, tags) }
-            is JsonObject -> {
-                val data = element["data"] as? JsonObject
-                if (data != null &&
-                    (data["content"] as? JsonPrimitive)?.contentOrNull == "part-of-speech-info"
-                ) {
-                    (data["code"] as? JsonPrimitive)?.contentOrNull?.let(tags::add)
-                }
-                element.values.forEach { collectPartOfSpeechTags(it, tags) }
-            }
-            else -> Unit
-        }
-    }
+    private const val KEY_OTHER = 0
+    private const val KEY_DATA = 1
+    private const val KEY_CONTENT = 2
+    private const val KEY_CODE = 3
+    private const val PART_OF_SPEECH = "part-of-speech-info"
 
     fun text(json: CharSequence, start: Int = 0, end: Int = json.length): String {
         val builder = StringBuilder(64)

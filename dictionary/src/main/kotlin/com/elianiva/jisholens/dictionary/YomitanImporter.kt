@@ -179,12 +179,14 @@ class YomitanImporter(
                             glossaries.add(glossaryJson)
                         }
                         val termId = nextId++
+                        val definitionTags = row.string(2).orEmpty()
+                        val rules = row.string(3).orEmpty()
                         batch.add(
                             id = termId,
                             expression = expression,
                             reading = reading,
-                            definitionTags = row.string(2).orEmpty(),
-                            rules = row.string(3).orEmpty(),
+                            definitionTags = definitionTags,
+                            rules = rules,
                             score = row.number(4),
                             glossaryBlock = glossaries.blockId,
                             glossaryOffset = glossaries.offset,
@@ -193,6 +195,13 @@ class YomitanImporter(
                             termTags = if (v3) row.string(7).orEmpty() else "",
                             expressionReverse = if (index.prefixWildcardsSupported) reverse(expression) else "",
                             readingReverse = if (index.prefixWildcardsSupported) reverse(reading) else "",
+                            glossaryPartsOfSpeech = glossaryPartsOfSpeech(rules, definitionTags) {
+                                if (v3 && row.isArray(5)) {
+                                    Glossary.partOfSpeechTags(row.source, row.start(5), row.end(5))
+                                } else {
+                                    Glossary.partOfSpeechTags(glossaryJson)
+                                }
+                            },
                         )
                         fts.add(
                             id = termId,
@@ -228,7 +237,9 @@ class YomitanImporter(
                 val expression = row.string(0)
                 val mode = row.string(1)
                 if (expression != null && mode != null) {
-                    batch.add(nextId++, expression, mode, if (row.has(2)) row.raw(2) else "null")
+                    val data = if (row.has(2)) row.raw(2) else "null"
+                    val frequency = if (mode == "freq") TermFrequency.parse(data) else null
+                    batch.add(nextId++, expression, mode, data, frequency)
                     bankCount++
                     if (batch.size == batchSize) flush(batch)
                 }

@@ -19,7 +19,7 @@ class GlossaryCompactor(private val database: SqliteDatabase) {
     private var pending: ArrayDeque<LegacyBlock>? = null
 
     /** True when the database still has old blocks to rewrite. */
-    fun needed(): Boolean = userVersion() < DictionarySchema.VERSION
+    fun needed(): Boolean = database.userVersion() < COMPACT_VERSION
 
     /** Rewrites one old block. Returns false once none are left. */
     fun step(): Boolean {
@@ -27,7 +27,7 @@ class GlossaryCompactor(private val database: SqliteDatabase) {
         val queue = pending ?: legacyBlocks().also { pending = it }
         val block = queue.removeFirstOrNull()
         if (block == null) {
-            database.execute("PRAGMA user_version = ${DictionarySchema.VERSION}")
+            database.execute("PRAGMA user_version = $COMPACT_VERSION")
             return false
         }
         database.transaction { rewrite(block) }
@@ -87,10 +87,10 @@ class GlossaryCompactor(private val database: SqliteDatabase) {
         database.execute("DELETE FROM glossary_blocks WHERE id = ?", listOf(block.id))
     }
 
-    private fun userVersion(): Int =
-        (database.query("PRAGMA user_version").firstOrNull()?.firstOrNull() as? Number)?.toInt() ?: 0
-
     private companion object {
         const val LEGACY_BLOCK_BYTES = 4 * GlossaryBlockWriter.BLOCK_SIZE
+
+        /** The schema version that introduced the small blocks; [MetadataBackfill] takes it further. */
+        const val COMPACT_VERSION = 2
     }
 }

@@ -31,23 +31,33 @@ data class TermResult(
      * without a re-import.
      */
     val partsOfSpeech: Set<String> by lazy(LazyThreadSafetyMode.NONE) {
-        partsOfSpeech(rules, definitionTags) { glossary }
+        partsOfSpeech(rules, definitionTags) { Glossary.partOfSpeechTags(glossary.toString()) }
     }
 }
 
 /**
  * The part-of-speech tags of a term. A verb or i-adjective carries its class in the
  * `rules` or `definitionTags` column. Only a suru noun or a na-adjective, which Jitendex
- * tags in its structured content, needs [glossary] read, the costly part on a real
+ * tags in its structured content, needs [glossaryTags], the costly part on a real
  * Jitendex glossary.
  */
-internal fun partsOfSpeech(rules: String, definitionTags: String, glossary: () -> JsonArray): Set<String> {
+internal fun partsOfSpeech(rules: String, definitionTags: String, glossaryTags: () -> Collection<String>): Set<String> {
     val columns = buildSet {
         rules.split(' ').filterTo(this) { it.isNotEmpty() }
         definitionTags.split(' ').filterTo(this) { it.isNotEmpty() }
     }
     if (columns.any(DeinflectionTags::isPartOfSpeechTag)) return columns
-    return columns + Glossary.partOfSpeechTags(glossary())
+    return columns + glossaryTags()
+}
+
+/**
+ * The `glossaryPartsOfSpeech` column of a term: the glossary's codes, space separated,
+ * or empty when the columns already name a class and lookups never read the glossary.
+ */
+internal fun glossaryPartsOfSpeech(rules: String, definitionTags: String, glossaryTags: () -> Set<String>): String {
+    val named = rules.split(' ').any(DeinflectionTags::isPartOfSpeechTag) ||
+        definitionTags.split(' ').any(DeinflectionTags::isPartOfSpeechTag)
+    return if (named) "" else glossaryTags().joinToString(" ")
 }
 
 /** A word found by [DictionaryLookup.scan] or [DictionaryLookup.scanAt], with its range in the text. */

@@ -71,6 +71,71 @@ class YomitanImportTest {
     }
 
     @Test
+    fun `backfill fills a version 2 database to match a fresh import`() {
+        Fixtures.database().use { database ->
+            val files = mapOf(
+                "index.json" to """{"title":"Jitendex","format":3}""".toByteArray(),
+                "term_bank_1.json" to """
+                    [
+                      ["開催","かいさい","","",0,[{"type":"structured-content","content":[
+                        {"tag":"span","data":{"class":"tag","code":"n","content":"part-of-speech-info"},"content":"noun"},
+                        {"tag":"span","data":{"content":"part-of-speech-info","code":"vs"},"content":"suru"},
+                        {"tag":"span","data":{"content":"misc-info","code":"uk"},"content":"kana"},
+                        "holding (a meeting)"]}],1,""],
+                      ["食べる","たべる","v1","v1",0,["to eat"],2,""]
+                    ]
+                """.trimIndent().toByteArray(),
+                "term_meta_bank_1.json" to """
+                    [
+                      ["開催","freq",{"reading":"かいさい","frequency":{"value":12,"displayValue":"12㋕"}}],
+                      ["開催","pitch",{"reading":"かいさい","pitches":[{"position":0}]}],
+                      ["食べる","freq","three"]
+                    ]
+                """.trimIndent().toByteArray(),
+            )
+            Fixtures.archive(files).use { YomitanImporter(database).import(it) }
+            fun terms(): Map<String, Set<String>?> = database.query("SELECT expression, glossaryPartsOfSpeech FROM terms ORDER BY id")
+                .associate { it[0] as String to (it[1] as String?)?.split(' ')?.toSet() }
+            fun meta() = database.query("SELECT expression, mode, frequency, reading FROM term_meta ORDER BY id")
+            val imported = terms()
+            assertEquals(mapOf("開催" to setOf("n", "vs"), "食べる" to setOf("")), imported)
+            assertEquals(
+                listOf<List<Any?>>(
+                    listOf("開催", "freq", 12.0, "かいさい"),
+                    listOf("開催", "pitch", null, null),
+                    listOf("食べる", "freq", null, null),
+                ),
+                meta(),
+            )
+            val importedMeta = meta()
+
+            // Rebuild the version 2 layout, which had none of the three columns.
+            database.execute("ALTER TABLE terms DROP COLUMN glossaryPartsOfSpeech")
+            database.execute("ALTER TABLE term_meta DROP COLUMN frequency")
+            database.execute("ALTER TABLE term_meta DROP COLUMN reading")
+            database.execute("PRAGMA user_version = 2")
+            DictionarySchema.ensure(database)
+            assertEquals(mapOf<String, Set<String>?>("開催" to null, "食べる" to null), terms())
+
+            // Before the backfill, lookups read the JSON as they did on version 2.
+            fun check() {
+                assertTrue(DictionaryLookup(database).lookup("開催される").any { it.expression == "開催" })
+                val frequency = DictionaryStore(database).termMeta(listOf("開催")).single { it.mode == "freq" }.frequency
+                assertEquals(TermFrequency(12.0, "かいさい"), frequency)
+            }
+            check()
+
+            val backfill = MetadataBackfill(database)
+            assertTrue(backfill.needed())
+            while (backfill.step()) Unit
+            assertTrue(!MetadataBackfill(database).needed())
+            assertEquals(imported, terms())
+            assertEquals(importedMeta, meta())
+            check()
+        }
+    }
+
+    @Test
     fun `imports every bank`() {
         Fixtures.database().use { database ->
             Fixtures.archive(version3Files()).use { archive ->
@@ -311,6 +376,8 @@ class YomitanImportTest {
             val metadata = store.termMeta(listOf("食べる", "飲む")).associateBy { "${it.expression}:${it.mode}" }
             assertEquals("100", metadata.getValue("食べる:freq").data)
             assertEquals("\"three\"", metadata.getValue("飲む:freq").data)
+            assertEquals(TermFrequency(100.0, null), metadata.getValue("食べる:freq").frequency)
+            assertNull(metadata.getValue("飲む:freq").frequency)
 
             val media = store.media(dictionary.id, "media/1.png")
             assertNotNull(media)

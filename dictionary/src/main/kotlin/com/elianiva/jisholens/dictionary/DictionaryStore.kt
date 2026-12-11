@@ -21,6 +21,8 @@ data class TermMetaRecord(
     val expression: String,
     val mode: String,
     val data: String,
+    /** The rank of a `freq` row, read at import; null for other modes. */
+    val frequency: TermFrequency? = null,
 )
 
 /** A row of the `media` table. */
@@ -179,7 +181,7 @@ class DictionaryStore(private val database: SqliteDatabase) {
             val placeholders = chunk.joinToString(", ") { "?" }
             val rows = database.query(
                 """
-                SELECT m.dictionaryId, m.expression, m.mode, m.data
+                SELECT m.dictionaryId, m.expression, m.mode, m.data, m.frequency, m.reading
                 FROM term_meta m
                 JOIN dictionaries d ON d.id = m.dictionaryId
                 WHERE d.enabled = 1 AND m.expression IN ($placeholders)
@@ -188,11 +190,19 @@ class DictionaryStore(private val database: SqliteDatabase) {
                 chunk,
             )
             rows.mapTo(result) { row ->
+                val mode = row[2] as String
+                val data = row[3] as String
                 TermMetaRecord(
                     dictionaryId = (row[0] as Number).toLong(),
                     expression = row[1] as String,
-                    mode = row[2] as String,
-                    data = row[3] as String,
+                    mode = mode,
+                    data = data,
+                    frequency = when {
+                        mode != "freq" -> null
+                        row[4] != null -> TermFrequency((row[4] as Number).toDouble(), row[5] as String?)
+                        // A row that [MetadataBackfill] has not reached yet.
+                        else -> TermFrequency.parse(data)
+                    },
                 )
             }
         }

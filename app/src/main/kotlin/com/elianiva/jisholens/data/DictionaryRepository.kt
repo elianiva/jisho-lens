@@ -7,8 +7,10 @@ import com.elianiva.jisholens.dictionary.Furigana
 import com.elianiva.jisholens.dictionary.FtsReindexer
 import com.elianiva.jisholens.dictionary.GlossaryCompactor
 import com.elianiva.jisholens.dictionary.ImportSummary
+import com.elianiva.jisholens.dictionary.MetadataBackfill
 import com.elianiva.jisholens.dictionary.ScanMatch
 import com.elianiva.jisholens.dictionary.TagRecord
+import com.elianiva.jisholens.dictionary.TermFrequency
 import com.elianiva.jisholens.dictionary.TermResult
 import com.elianiva.jisholens.dictionary.YomitanArchive
 import com.elianiva.jisholens.dictionary.YomitanImporter
@@ -50,12 +52,19 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
     }
 
     /**
-     * Rewrites the glossary blocks of a database imported before version 2, one block per
-     * writer turn, and lookups go on while it runs.
+     * Brings a database imported by an older version up to date, one step per writer turn,
+     * and lookups go on while it runs. Version 2 rewrote the glossary blocks; version 3
+     * fills the part-of-speech and frequency columns.
      */
-    suspend fun compactGlossaries() {
-        val compactor = onWriter { GlossaryCompactor(database.sqlite).takeIf { it.needed() } } ?: return
-        while (onWriter { compactor.step() }) onReader { changed() }
+    suspend fun upgradeDatabase() {
+        val compactor = onWriter { GlossaryCompactor(database.sqlite).takeIf { it.needed() } }
+        if (compactor != null) {
+            while (onWriter { compactor.step() }) onReader { changed() }
+        }
+        // A row the backfill has not reached is read the old way, so cached rows stay valid.
+        val backfill = onWriter { MetadataBackfill(database.sqlite).takeIf { it.needed() } } ?: return
+        while (onWriter { backfill.step() }) Unit
+        onWriter { database.checkpoint() }
         onReader { changed() }
     }
 
@@ -189,7 +198,7 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
                         EntryTag(name = name, notes = tags[name]?.notes?.takeIf { it.isNotBlank() })
                     },
                     glossary = term.glossary,
-                    frequency = meta.frequencies[term.expression],
+                    frequency = meta.frequency(term.expression, term.reading),
                     score = term.score,
                     deinflection = null,
                     pitch = meta.pitches[term.expression].orEmpty(),
@@ -212,19 +221,24 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
             .distinct()
 
     private class TermMeta(
-        val frequencies: Map<String, Double>,
+        /** Each expression's ranks in dictionary priority order. */
+        val frequencies: Map<String, List<TermFrequency>>,
         val pitches: Map<String, List<PitchAccent>>,
-    )
+    ) {
+        /** The first rank that counts for [reading]: one for any reading, or one for this reading. */
+        fun frequency(expression: String, reading: String): Double? =
+            frequencies[expression]?.firstOrNull { it.reading == null || it.reading == reading }?.value
+    }
 
     /** One pass over `term_meta` for every expression in [terms]. */
     private fun termMeta(terms: List<TermResult>): TermMeta {
         val expressions = terms.flatMap { listOf(it.expression, it.reading) }.toSet()
-        val frequencies = HashMap<String, Double>()
+        val frequencies = HashMap<String, MutableList<TermFrequency>>()
         val pitches = HashMap<String, MutableList<PitchAccent>>()
         for (record in store.termMeta(expressions)) {
             when (record.mode) {
-                "freq" -> TermMetaParser.frequency(record.data)?.let {
-                    frequencies.putIfAbsent(record.expression, it)
+                "freq" -> record.frequency?.let {
+                    frequencies.getOrPut(record.expression) { ArrayList(2) }.add(it)
                 }
                 "pitch" -> {
                     val accents = pitches.getOrPut(record.expression) { ArrayList(1) }

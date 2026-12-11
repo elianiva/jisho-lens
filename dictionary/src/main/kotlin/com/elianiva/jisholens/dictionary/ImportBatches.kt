@@ -36,6 +36,7 @@ internal class TermBatch(
     private val termTags = arrayOfNulls<String>(capacity)
     private val expressionReverse = arrayOfNulls<String>(capacity)
     private val readingReverse = arrayOfNulls<String>(capacity)
+    private val glossaryPartsOfSpeech = arrayOfNulls<String>(capacity)
 
     override var size = 0
         private set
@@ -44,8 +45,8 @@ internal class TermBatch(
         INSERT INTO terms (
             id, dictionaryId, expression, reading, definitionTags, rules, score,
             glossaryBlock, glossaryOffset, glossaryLength,
-            sequence, termTags, expressionReverse, readingReverse
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            sequence, termTags, expressionReverse, readingReverse, glossaryPartsOfSpeech
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """
 
     fun add(
@@ -62,6 +63,7 @@ internal class TermBatch(
         termTags: String,
         expressionReverse: String,
         readingReverse: String,
+        glossaryPartsOfSpeech: String,
     ) {
         ids[size] = id
         expressions[size] = expression
@@ -77,6 +79,7 @@ internal class TermBatch(
         this.termTags[size] = termTags
         this.expressionReverse[size] = expressionReverse
         this.readingReverse[size] = readingReverse
+        this.glossaryPartsOfSpeech[size] = glossaryPartsOfSpeech
         size++
     }
 
@@ -95,6 +98,7 @@ internal class TermBatch(
         arguments.add(termTags[row])
         arguments.add(expressionReverse[row])
         arguments.add(readingReverse[row])
+        arguments.add(glossaryPartsOfSpeech[row])
     }
 
     override fun clear() {
@@ -141,17 +145,25 @@ internal class TermMetaBatch(
     private val expressions = arrayOfNulls<String>(capacity)
     private val modes = arrayOfNulls<String>(capacity)
     private val data = arrayOfNulls<String>(capacity)
+    private val frequencies = DoubleArray(capacity)
+    private val hasFrequency = BooleanArray(capacity)
+    private val readings = arrayOfNulls<String>(capacity)
 
     override var size = 0
         private set
 
-    override val sql: String = "INSERT INTO term_meta (id, dictionaryId, expression, mode, data) VALUES (?, ?, ?, ?, ?)"
+    override val sql: String =
+        "INSERT INTO term_meta (id, dictionaryId, expression, mode, data, frequency, reading) VALUES (?, ?, ?, ?, ?, ?, ?)"
 
-    fun add(id: Long, expression: String, mode: String, value: String) {
+    /** [frequency] is the parsed `freq` value, null for other modes or data with no number. */
+    fun add(id: Long, expression: String, mode: String, value: String, frequency: TermFrequency?) {
         ids[size] = id
         expressions[size] = expression
         modes[size] = mode
         data[size] = value
+        frequencies[size] = frequency?.value ?: 0.0
+        hasFrequency[size] = frequency != null
+        readings[size] = frequency?.reading
         size++
     }
 
@@ -161,6 +173,8 @@ internal class TermMetaBatch(
         arguments.add(expressions[row])
         arguments.add(modes[row])
         arguments.add(data[row])
+        arguments.add(if (hasFrequency[row]) frequencies[row] else null)
+        arguments.add(readings[row])
     }
 
     override fun clear() {

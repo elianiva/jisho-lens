@@ -27,6 +27,8 @@ private class TermRow(
     val score: Double,
     val sequence: Long?,
     val glossary: GlossaryLocation,
+    /** The glossary's part-of-speech codes, or null on a row the backfill has not reached. */
+    val glossaryPartsOfSpeech: String?,
 ) {
     /** Filled on first use by [DictionaryLookup.partsOfSpeech]; rows live in a cache, so once per row. */
     var partsOfSpeech: Set<String>? = null
@@ -619,8 +621,10 @@ class DictionaryLookup(private val database: SqliteDatabase) {
      */
     private fun partsOfSpeech(row: TermRow): Set<String> {
         row.partsOfSpeech?.let { return it }
-        return partsOfSpeech(row.rules, row.definitionTags) { glossaries.glossary(row.glossary) }
-            .also { row.partsOfSpeech = it }
+        return partsOfSpeech(row.rules, row.definitionTags) {
+            row.glossaryPartsOfSpeech?.split(' ')?.filter { it.isNotEmpty() }
+                ?: glossaries.text(row.glossary)?.let(Glossary::partOfSpeechTags).orEmpty()
+        }.also { row.partsOfSpeech = it }
     }
 
     /** Full results for [hits], in order, reading each glossary block once. */
@@ -663,6 +667,7 @@ class DictionaryLookup(private val database: SqliteDatabase) {
             offset = (row[12] as Number).toInt(),
             length = (row[13] as Number).toInt(),
         ),
+        glossaryPartsOfSpeech = row[14] as String?,
     )
 
     fun kanji(character: String, limit: Int = 8): List<KanjiResult> {
@@ -727,7 +732,7 @@ class DictionaryLookup(private val database: SqliteDatabase) {
     private companion object {
         const val ROW_COLUMNS = "t.id, t.dictionaryId, d.title, d.priority, t.expression, t.reading, " +
             "t.definitionTags, t.termTags, t.rules, t.score, t.sequence, " +
-            "t.glossaryBlock, t.glossaryOffset, t.glossaryLength"
+            "t.glossaryBlock, t.glossaryOffset, t.glossaryLength, t.glossaryPartsOfSpeech"
 
         /** The order every query used: dictionary priority, then score, then the shorter headword. */
         val ROW_ORDER: Comparator<TermRow> = compareBy<TermRow> { it.priority }

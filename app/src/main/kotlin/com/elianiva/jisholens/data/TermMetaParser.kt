@@ -7,23 +7,9 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 
 object TermMetaParser {
-    /** Reads Yomitan's number, string, or `{value, displayValue}` frequency data. */
-    fun frequency(data: String): Double? = runCatching {
-        when (val element = Json.parseToJsonElement(data)) {
-            is JsonPrimitive -> element.doubleOrNull ?: element.contentOrNull?.toDoubleOrNull()
-            // BCCWJ stores the count under `frequency` instead of `value`.
-            is JsonObject -> {
-                val value = (element["value"] ?: element["frequency"]) as? JsonPrimitive
-                value?.doubleOrNull ?: value?.contentOrNull?.toDoubleOrNull()
-            }
-            else -> null
-        }
-    }.getOrNull()
-
     /**
      * Reads Yomitan's `pitch` data:
      * `{"reading":"たべる","pitches":[{"position":1,"tags":[]}]}`.
