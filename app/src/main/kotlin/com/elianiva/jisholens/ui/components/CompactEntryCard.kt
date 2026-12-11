@@ -123,7 +123,8 @@ fun CompactEntryCard(
                 if (position != null) MonoLabel(position)
             }
         }
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // A long reading moves under the headword instead of squeezing it to nothing.
+        FlowRow(itemVerticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val hasRuby = entry.ruby.any { it.reading != null }
             if (onKanji != null && hasRuby) {
                 RubyText(
@@ -132,7 +133,7 @@ fun CompactEntryCard(
                     readingStyle = MaterialTheme.typography.labelMedium,
                     readingColor = muted,
                     onKanji = onKanji,
-                    modifier = Modifier.weight(1f, fill = false).sharedEntryWord(entry),
+                    modifier = Modifier.sharedEntryWord(entry),
                 )
             } else {
                 Text(
@@ -140,7 +141,7 @@ fun CompactEntryCard(
                     style = MaterialTheme.typography.displayMediumEmphasized.headword,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false).sharedEntryWord(entry),
+                    modifier = Modifier.sharedEntryWord(entry),
                 )
                 if (entry.reading.isNotBlank() && entry.reading != entry.expression) {
                     Text(
