@@ -23,22 +23,40 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.coroutines.CoroutineContext
 
+/**
+ * Lookups and listings run on one reader thread over the reader connection, and imports
+ * and settings changes on one writer thread over the writer connection, so a long import
+ * never makes a tap wait. Every cache lives on the reader thread: a write clears them
+ * there once it has committed.
+ */
 class DictionaryRepository(private val database: DictionaryDatabase) {
-    private val dispatcher: CoroutineContext = Dispatchers.IO.limitedParallelism(1)
+    private val readDispatcher: CoroutineContext = Dispatchers.IO.limitedParallelism(1)
+    private val writeDispatcher: CoroutineContext = Dispatchers.IO.limitedParallelism(1)
 
-    private val store: DictionaryStore by lazy { DictionaryStore(database.sqlite) }
-    private val lookup: DictionaryLookup by lazy { DictionaryLookup(database.sqlite) }
+    private val store: DictionaryStore by lazy { DictionaryStore(database.reader) }
+    private val writeStore: DictionaryStore by lazy { DictionaryStore(database.sqlite) }
+    private val lookup: DictionaryLookup by lazy { DictionaryLookup(database.reader) }
 
     /** Tags by name, read once; every entry list needs them. */
     private var tagsByName: Map<String, TagRecord>? = null
 
     /**
+     * Entries by term id, without the conjugation that reached them. A tap on a word seen
+     * before builds its entries from here instead of reading `term_meta` and aligning
+     * furigana again.
+     */
+    private val entriesById = object : LinkedHashMap<Long, Entry>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Entry>?) = size > ENTRY_CACHE
+    }
+
+    /**
      * Rewrites the glossary blocks of a database imported before version 2, one block per
-     * database turn, so lookups run between the steps instead of waiting for the whole job.
+     * writer turn, and lookups go on while it runs.
      */
     suspend fun compactGlossaries() {
-        val compactor = onDb { GlossaryCompactor(database.sqlite).takeIf { it.needed() } } ?: return
-        while (onDb { compactor.step().also { lookup.invalidate() } }) Unit
+        val compactor = onWriter { GlossaryCompactor(database.sqlite).takeIf { it.needed() } } ?: return
+        while (onWriter { compactor.step() }) onReader { changed() }
+        onReader { changed() }
     }
 
     suspend fun dictionaries(): List<DictionaryRecord> = onDb { store.list() }
@@ -87,17 +105,22 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
         rankCandidates(matches.map { match -> match.toScanWord(entriesById) })
     }
 
-    suspend fun setEnabled(id: Long, enabled: Boolean) = onDb {
-        store.setEnabled(id, enabled)
-        changed()
+    suspend fun setEnabled(id: Long, enabled: Boolean) {
+        onWriter { writeStore.setEnabled(id, enabled) }
+        onReader { changed() }
     }
 
-    suspend fun move(id: Long, delta: Int): Boolean = onDb { store.move(id, delta).also { changed() } }
+    suspend fun move(id: Long, delta: Int): Boolean =
+        onWriter { writeStore.move(id, delta) }.also { onReader { changed() } }
 
-    suspend fun delete(id: Long) = onDb {
-        store.delete(id)
-        changed()
-        database.sqlite.execute("VACUUM")
+    suspend fun delete(id: Long) {
+        onWriter { writeStore.delete(id) }
+        onReader { changed() }
+        // Lookups read through the reader connection meanwhile, so the rewrite does not block them.
+        onWriter {
+            database.sqlite.execute("VACUUM")
+            database.checkpoint()
+        }
     }
 
     suspend fun import(
@@ -105,18 +128,18 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
         alias: String? = null,
         onProgress: (String) -> Unit = {},
         shouldContinue: () -> Boolean = { true },
-    ): ImportSummary = onDb {
+    ): ImportSummary = onWriter {
         YomitanArchive.open(archiveFile).use { archive ->
             YomitanImporter(
                 database = database.sqlite,
                 onProgress = onProgress,
                 shouldContinue = shouldContinue,
             ).import(archive, alias)
-        }.also { changed() }
-    }
+        }.also { database.checkpoint() }
+    }.also { onReader { changed() } }
 
     /** Rebuilds the search index from the stored glossaries; nothing is downloaded. Returns the terms indexed. */
-    suspend fun reindex(id: Long): Int = onDb { FtsReindexer(database.sqlite).reindex(id) }
+    suspend fun reindex(id: Long): Int = onWriter { FtsReindexer(database.sqlite).reindex(id) }
 
     suspend fun media(dictionaryId: Long, path: String): ByteArray? = onDb {
         store.media(dictionaryId, path)?.data
@@ -126,36 +149,59 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
 
     fun fileSize(): Long = database.fileSize()
 
-    private suspend fun <T> onDb(block: () -> T): T = withContext(dispatcher) { block() }
+    /** A read: lookups, listings, and every cache. */
+    private suspend fun <T> onDb(block: () -> T): T = withContext(readDispatcher) { block() }
 
-    /** The dictionaries changed, so cached rows, lines, and tags are stale. */
+    private suspend fun <T> onReader(block: () -> T): T = onDb(block)
+
+    private suspend fun <T> onWriter(block: () -> T): T = withContext(writeDispatcher) { block() }
+
+    /** The dictionaries changed, so cached rows, lines, entries, and tags are stale. Reader thread only. */
     private fun changed() {
         lookup.invalidate()
         tagsByName = null
+        entriesById.clear()
     }
 
     private fun entries(terms: List<TermResult>): List<Entry> {
         if (terms.isEmpty()) return emptyList()
-        val tags = tagsByName ?: store.tags().associateBy { it.name }.also { tagsByName = it }
-        val meta = termMeta(terms)
+        // Collected here first: a scan of a long text can hold more entries than the cache.
+        val found = HashMap<Long, Entry>(terms.size * 2)
+        val missing = ArrayList<TermResult>()
+        for (term in terms) {
+            if (term.termId in found) continue
+            val cached = entriesById[term.termId]
+            if (cached != null) found[term.termId] = cached else missing.add(term)
+        }
+        if (missing.isNotEmpty()) {
+            val tags = tagsByName ?: store.tags().associateBy { it.name }.also { tagsByName = it }
+            val meta = termMeta(missing)
+            for (term in missing) {
+                if (term.termId in found) continue
+                val entry = Entry(
+                    termId = term.termId,
+                    dictionaryId = term.dictionaryId,
+                    dictionaryTitle = term.dictionaryTitle,
+                    expression = term.expression,
+                    reading = term.reading,
+                    ruby = Furigana.align(term.expression, term.reading),
+                    tags = splitTags(term).map { name ->
+                        EntryTag(name = name, notes = tags[name]?.notes?.takeIf { it.isNotBlank() })
+                    },
+                    glossary = term.glossary,
+                    frequency = meta.frequencies[term.expression],
+                    score = term.score,
+                    deinflection = null,
+                    pitch = meta.pitches[term.expression].orEmpty(),
+                )
+                found[term.termId] = entry
+                entriesById[term.termId] = entry
+            }
+        }
         return terms.map { term ->
-            Entry(
-                termId = term.termId,
-                dictionaryId = term.dictionaryId,
-                dictionaryTitle = term.dictionaryTitle,
-                expression = term.expression,
-                reading = term.reading,
-                ruby = Furigana.align(term.expression, term.reading),
-                tags = splitTags(term).map { name ->
-                    EntryTag(name = name, notes = tags[name]?.notes?.takeIf { it.isNotBlank() })
-                },
-                glossary = term.glossary,
-                frequency = meta.frequencies[term.expression],
-                score = term.score,
-                deinflection = term.deinflection?.originalText,
-                deinflectionReasons = term.deinflection?.reasons.orEmpty(),
-                pitch = meta.pitches[term.expression].orEmpty(),
-            )
+            val entry = found.getValue(term.termId)
+            val deinflection = term.deinflection ?: return@map entry
+            entry.copy(deinflection = deinflection.originalText, deinflectionReasons = deinflection.reasons)
         }
     }
 
@@ -202,3 +248,6 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
         priority = priority,
     )
 }
+
+/** About a dozen taps of entries. */
+private const val ENTRY_CACHE = 1024

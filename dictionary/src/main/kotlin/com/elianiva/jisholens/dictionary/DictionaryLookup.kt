@@ -491,12 +491,12 @@ class DictionaryLookup(private val database: SqliteDatabase) {
         val values = LinkedHashSet<String>()
         for (form in forms) values.addAll(variants(form.text))
         val hits = ArrayList<Hit>()
+        val folded = forms.map { Kana.toHiragana(it.text) }
         for (row in union(rows(values), values)) {
-            val expression = Kana.toHiragana(row.expression)
-            val reading = Kana.toHiragana(row.reading)
-            val candidates = forms.filter { Kana.toHiragana(it.text) == expression } +
-                forms.filter { Kana.toHiragana(it.text) == reading }
-            val form = candidates.firstOrNull { matchesForm(row, it) } ?: continue
+            // A form spelled as the headword goes before one that only shares its reading.
+            val form = formFor(row, forms, folded, Kana.toHiragana(row.expression))
+                ?: formFor(row, forms, folded, Kana.toHiragana(row.reading))
+                ?: continue
             hits.add(Hit(row, form))
         }
         hits.sortWith(
@@ -506,6 +506,14 @@ class DictionaryLookup(private val database: SqliteDatabase) {
                 .thenBy { it.row.expression },
         )
         return hits.take(limit)
+    }
+
+    /** The first of [forms], whose kana-folded texts are [folded], that spells [text] and fits [row]. */
+    private fun formFor(row: TermRow, forms: List<Deinflection>, folded: List<String>, text: String): Deinflection? {
+        for (index in forms.indices) {
+            if (folded[index] == text && matchesForm(row, forms[index])) return forms[index]
+        }
+        return null
     }
 
     /** The dictionary form each chain reaches, keyed by the chain's surface. */
@@ -559,13 +567,13 @@ class DictionaryLookup(private val database: SqliteDatabase) {
                 val formValues = LinkedHashSet<String>()
                 for (form in forms) formValues.addAll(variants(form.text))
                 val hits = ArrayList<Hit>(2)
+                val folded = forms.map { Kana.toHiragana(it.text) }
                 for (row in union(rows, formValues)) {
                     val expression = Kana.toHiragana(row.expression)
                     val reading = Kana.toHiragana(row.reading)
-                    val form = forms.firstOrNull { form ->
-                        val text = Kana.toHiragana(form.text)
-                        (text == expression || text == reading) && matchesForm(row, form)
-                    } ?: continue
+                    val form = forms.indices.firstOrNull { index ->
+                        (folded[index] == expression || folded[index] == reading) && matchesForm(row, forms[index])
+                    }?.let(forms::get) ?: continue
                     hits.add(Hit(row, form))
                     if (hits.size >= limitPerWord) break
                 }
@@ -576,8 +584,12 @@ class DictionaryLookup(private val database: SqliteDatabase) {
         override fun resolves(surface: String): Boolean =
             surface in exact || surface in deinflected || surface in seeded
 
-        override fun readings(surface: String): Set<String> =
+        private val readingsBySurface = HashMap<String, Set<String>>()
+
+        // The segmenter asks for the same surfaces many times while it groups a line.
+        override fun readings(surface: String): Set<String> = readingsBySurface.getOrPut(surface) {
             exact[surface].orEmpty().mapTo(HashSet()) { Kana.toHiragana(it.reading) }
+        }
 
         fun isExact(surface: String): Boolean = surface in exact
 

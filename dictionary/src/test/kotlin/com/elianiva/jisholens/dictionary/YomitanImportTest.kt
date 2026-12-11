@@ -323,6 +323,33 @@ class YomitanImportTest {
     }
 
     @Test
+    fun `term metadata follows dictionary order and skips disabled dictionaries`() {
+        Fixtures.database().use { database ->
+            fun frequencyFiles(title: String, value: Int) = mapOf(
+                "index.json" to """{"title":"$title","format":3}""".toByteArray(),
+                "term_meta_bank_1.json" to """[["食べる","freq",$value]]""".toByteArray(),
+            )
+            Fixtures.archive(version3Files()).use { YomitanImporter(database).import(it) }
+            Fixtures.archive(frequencyFiles("Freq A", 7)).use { YomitanImporter(database).import(it) }
+            Fixtures.archive(frequencyFiles("Freq B", 9)).use { YomitanImporter(database).import(it) }
+            val store = DictionaryStore(database)
+            fun first() = store.termMeta(listOf("食べる")).first { it.mode == "freq" }.data
+            val b = store.findByTitle("Freq B")!!
+            assertEquals(setOf("freq"), b.termMetaModes)
+            assertEquals(setOf("freq", "pitch"), store.findByTitle("Test Dictionary")!!.termMetaModes)
+
+            // Test Dictionary leads, then A, then B.
+            assertEquals("100", first())
+            store.move(b.id, -1)
+            store.move(b.id, -1)
+            assertEquals("9", first())
+            store.setEnabled(b.id, false)
+            assertEquals("100", first())
+            assertTrue(store.termMeta(listOf("食べる")).none { it.dictionaryId == b.id })
+        }
+    }
+
+    @Test
     fun `cancels an import and rolls back`() {
         Fixtures.database().use { database ->
             var progressCalls = 0

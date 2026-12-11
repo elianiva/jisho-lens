@@ -49,8 +49,10 @@ class YomitanImporter(
                 enabled = previous?.enabled ?: true,
             )
             // Indexes are rebuilt once at the end: maintaining six b-trees for
-            // every inserted row is the slowest part of a bulk load.
-            DictionarySchema.dropIndexes(database)
+            // every inserted row is the slowest part of a bulk load. Only the tables
+            // this archive fills lose theirs, so a small pitch or frequency import
+            // does not rebuild the term indexes of every other dictionary.
+            DictionarySchema.dropIndexes(database, bulkTables(archive))
 
             val imported = LinkedHashMap<String, Int>()
             imported["tags"] = importTags(archive, dictionaryId, index)
@@ -345,6 +347,15 @@ class YomitanImporter(
         }
         builder.append(']')
         return builder.toString()
+    }
+
+    /** The large tables [archive] writes rows into. Tags are a few hundred rows, so they keep their index. */
+    private fun bulkTables(archive: YomitanArchive): Set<String> = buildSet {
+        if (archive.bankNames("term_bank_").isNotEmpty()) addAll(listOf("terms", "glossary_blocks"))
+        if (archive.bankNames("term_meta_bank_").isNotEmpty()) add("term_meta")
+        if (archive.bankNames("kanji_bank_").isNotEmpty()) add("kanji")
+        if (archive.bankNames("kanji_meta_bank_").isNotEmpty()) add("kanji_meta")
+        if (archive.mediaNames().isNotEmpty()) add("media")
     }
 
     private fun needsReverseIndexes(): Boolean =

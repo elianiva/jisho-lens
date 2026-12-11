@@ -84,10 +84,20 @@ class DictionaryStore(private val database: SqliteDatabase) {
         }
     }
 
-    /** One grouped query for the modes of every dictionary, so a list refresh stays cheap. */
+    /**
+     * The modes of every dictionary. Each pair is one probe of the (dictionaryId, mode)
+     * index, so a list refresh does not scan the million rows a frequency dictionary has.
+     */
     private fun termMetaModes(): Map<Long, Set<String>> {
         val modes = HashMap<Long, MutableSet<String>>()
-        for (row in database.query("SELECT DISTINCT dictionaryId, mode FROM term_meta")) {
+        val known = TERM_META_MODES.joinToString(" UNION ALL ") { "SELECT '$it' AS mode" }
+        val rows = database.query(
+            """
+            SELECT d.id, m.mode FROM dictionaries d, ($known) m
+            WHERE EXISTS (SELECT 1 FROM term_meta t WHERE t.dictionaryId = d.id AND t.mode = m.mode)
+            """,
+        )
+        for (row in rows) {
             modes.getOrPut((row[0] as Number).toLong()) { HashSet() }.add(row[1] as String)
         }
         return modes
@@ -156,7 +166,11 @@ class DictionaryStore(private val database: SqliteDatabase) {
         }
     }
 
-    /** Returns term metadata for the expressions, in one query per 400 keys. */
+    /**
+     * Returns the term metadata of enabled dictionaries for the expressions, in one query
+     * per 400 keys, in dictionary priority order, so the first value per expression is
+     * the one the reader ranked highest.
+     */
     fun termMeta(expressions: Collection<String>): List<TermMetaRecord> {
         if (expressions.isEmpty()) return emptyList()
         val seen = LinkedHashSet(expressions)
@@ -164,7 +178,13 @@ class DictionaryStore(private val database: SqliteDatabase) {
         for (chunk in seen.chunked(400)) {
             val placeholders = chunk.joinToString(", ") { "?" }
             val rows = database.query(
-                "SELECT dictionaryId, expression, mode, data FROM term_meta WHERE expression IN ($placeholders)",
+                """
+                SELECT m.dictionaryId, m.expression, m.mode, m.data
+                FROM term_meta m
+                JOIN dictionaries d ON d.id = m.dictionaryId
+                WHERE d.enabled = 1 AND m.expression IN ($placeholders)
+                ORDER BY d.priority, m.id
+                """,
                 chunk,
             )
             rows.mapTo(result) { row ->
@@ -221,6 +241,11 @@ class DictionaryStore(private val database: SqliteDatabase) {
         val record = findByTitle(title) ?: return false
         delete(record.id)
         return true
+    }
+
+    private companion object {
+        /** The `term_meta` modes Yomitan defines. */
+        val TERM_META_MODES = listOf("freq", "pitch", "ipa")
     }
 
     private fun parseCounts(value: String?): Map<String, Int> {

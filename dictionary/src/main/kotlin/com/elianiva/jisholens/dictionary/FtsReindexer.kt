@@ -16,21 +16,28 @@ class FtsReindexer(
         )
         val batch = TermFtsBatch(batchSize)
         var total = 0
-        val blockIds = database.query(
-            "SELECT id FROM glossary_blocks WHERE dictionaryId = ? ORDER BY id",
-            listOf(dictionaryId),
-        ).map { it[0] as Long }
-        for (blockId in blockIds) {
-            val data = database.query("SELECT data FROM glossary_blocks WHERE id = ?", listOf(blockId))
-                .firstOrNull()?.get(0) as? ByteArray ?: continue
-            val block = JsonCompression.inflate(data)
+        // One pass over the dictionary's terms, a page at a time by id. The importer writes
+        // ids in block order, so each block inflates once. Asking for the terms of each
+        // block in turn scanned every term of the dictionary once per block.
+        var blockId = Long.MIN_VALUE
+        var block: ByteArray? = null
+        var after = Long.MIN_VALUE
+        while (true) {
             val rows = database.query(
-                "SELECT id, expression, reading, glossaryOffset, glossaryLength FROM terms " +
-                    "WHERE dictionaryId = ? AND glossaryBlock = ?",
-                listOf(dictionaryId, blockId),
+                "SELECT id, expression, reading, glossaryBlock, glossaryOffset, glossaryLength FROM terms " +
+                    "WHERE dictionaryId = ? AND id > ? ORDER BY id LIMIT ?",
+                listOf(dictionaryId, after, PAGE),
             )
+            if (rows.isEmpty()) break
             for (row in rows) {
-                val json = String(block, (row[3] as Number).toInt(), (row[4] as Number).toInt(), Charsets.UTF_8)
+                val rowBlock = (row[3] as Number).toLong()
+                if (rowBlock != blockId) {
+                    blockId = rowBlock
+                    block = (database.query("SELECT data FROM glossary_blocks WHERE id = ?", listOf(rowBlock))
+                        .firstOrNull()?.get(0) as? ByteArray)?.let(JsonCompression::inflate)
+                }
+                val data = block ?: continue
+                val json = String(data, (row[4] as Number).toInt(), (row[5] as Number).toInt(), Charsets.UTF_8)
                 batch.add(
                     id = row[0] as Long,
                     expression = FtsText.indexText(row[1] as String),
@@ -40,9 +47,14 @@ class FtsReindexer(
                 total++
                 if (batch.size == batchSize) flush(batch)
             }
-            flush(batch)
+            after = rows.last()[0] as Long
         }
+        flush(batch)
         total
+    }
+
+    private companion object {
+        const val PAGE = 5_000
     }
 
     private fun flush(batch: TermFtsBatch) {

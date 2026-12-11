@@ -145,25 +145,33 @@ object DictionarySchema {
         """,
     )
 
+    /** Every index serves a query or a delete by dictionary; none exists for a column nothing filters on. */
     val indexStatements: List<String> = listOf(
         "CREATE UNIQUE INDEX IF NOT EXISTS index_dictionaries_title ON dictionaries(title)",
         "CREATE INDEX IF NOT EXISTS index_dictionaries_priority ON dictionaries(priority)",
         "CREATE INDEX IF NOT EXISTS index_terms_dictionaryId ON terms(dictionaryId)",
         "CREATE INDEX IF NOT EXISTS index_terms_expression ON terms(expression)",
         "CREATE INDEX IF NOT EXISTS index_terms_reading ON terms(reading)",
-        "CREATE INDEX IF NOT EXISTS index_terms_sequence ON terms(sequence)",
         "CREATE INDEX IF NOT EXISTS index_glossary_blocks_dictionaryId ON glossary_blocks(dictionaryId)",
-        "CREATE INDEX IF NOT EXISTS index_term_meta_dictionaryId ON term_meta(dictionaryId)",
+        // Answers both a delete by dictionary and whether a dictionary has a mode, without a scan.
+        "CREATE INDEX IF NOT EXISTS index_term_meta_dictionaryId_mode ON term_meta(dictionaryId, mode)",
         "CREATE INDEX IF NOT EXISTS index_term_meta_expression ON term_meta(expression)",
-        "CREATE INDEX IF NOT EXISTS index_term_meta_mode ON term_meta(mode)",
         "CREATE INDEX IF NOT EXISTS index_kanji_dictionaryId ON kanji(dictionaryId)",
         "CREATE INDEX IF NOT EXISTS index_kanji_character ON kanji(character)",
         "CREATE INDEX IF NOT EXISTS index_kanji_meta_dictionaryId ON kanji_meta(dictionaryId)",
-        "CREATE INDEX IF NOT EXISTS index_kanji_meta_character ON kanji_meta(character)",
         "CREATE INDEX IF NOT EXISTS index_tags_dictionaryId ON tags(dictionaryId)",
-        "CREATE INDEX IF NOT EXISTS index_tags_name ON tags(name)",
-        "CREATE INDEX IF NOT EXISTS index_media_dictionaryId ON media(dictionaryId)",
-        "CREATE INDEX IF NOT EXISTS index_media_path ON media(path)",
+        "CREATE INDEX IF NOT EXISTS index_media_dictionaryId_path ON media(dictionaryId, path)",
+    )
+
+    /** Indexes that earlier versions created and nothing reads any more. */
+    private val retiredIndexNames: List<String> = listOf(
+        "index_terms_sequence",
+        "index_term_meta_dictionaryId",
+        "index_term_meta_mode",
+        "index_kanji_meta_character",
+        "index_tags_name",
+        "index_media_dictionaryId",
+        "index_media_path",
     )
 
     /**
@@ -175,8 +183,9 @@ object DictionarySchema {
         "CREATE INDEX IF NOT EXISTS index_terms_readingReverse ON terms(readingReverse)",
     )
 
-    private val indexNames: List<String> = (indexStatements + reverseIndexStatements)
-        .map { it.substringAfter("INDEX IF NOT EXISTS ").substringBefore(" ON ") }
+    private fun name(statement: String) = statement.substringAfter("INDEX IF NOT EXISTS ").substringBefore(" ON ")
+
+    private fun table(statement: String) = statement.substringAfter(" ON ").substringBefore("(")
 
     fun ensure(database: SqliteDatabase) {
         val existing = database.query(
@@ -185,6 +194,7 @@ object DictionarySchema {
         if (existing.isEmpty()) {
             create(database)
         } else {
+            retiredIndexNames.forEach { database.execute("DROP INDEX IF EXISTS $it") }
             createIndexes(database)
         }
     }
@@ -201,8 +211,15 @@ object DictionarySchema {
         indexStatements.forEach { database.execute(it) }
     }
 
-    fun dropIndexes(database: SqliteDatabase) {
-        indexNames.forEach { database.execute("DROP INDEX IF EXISTS $it") }
+    /**
+     * Drops the indexes on [tables] only, so a bulk load into them skips per-row index
+     * upkeep while the indexes of every other table, such as the terms of a large
+     * dictionary beside a small pitch import, stay as they are.
+     */
+    fun dropIndexes(database: SqliteDatabase, tables: Set<String>) {
+        (indexStatements + reverseIndexStatements)
+            .filter { table(it) in tables }
+            .forEach { database.execute("DROP INDEX IF EXISTS ${name(it)}") }
     }
 
     fun createReverseIndexes(database: SqliteDatabase) {
