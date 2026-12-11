@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.0.0-rc.8] - 2026-12-11
+
 ### Changed
 
 - open the screen lens from the assistant gesture instead of a Quick Settings tile. Set Jisho Lens as the digital assistant once, then swipe from a bottom corner or hold the power button in any app. Android hands over its screenshot, so there is no consent dialog, no sharing notification or status bar chip, and no "The screen was not captured" error
