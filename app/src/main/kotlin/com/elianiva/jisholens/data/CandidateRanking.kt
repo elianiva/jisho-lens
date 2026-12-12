@@ -8,11 +8,15 @@ import com.elianiva.jisholens.domain.ScanWord
  * means a more common word. Entries without a rank sort last; the term score and the
  * dictionary order break the remaining ties.
  */
-internal fun rankEntries(entries: List<Entry>): List<Entry> = entries.sortedWith(
-    compareBy<Entry> { it.frequency == null }
-        .thenBy { it.frequency ?: Double.MAX_VALUE }
-        .thenByDescending { it.score },
-)
+internal fun rankEntries(entries: List<Entry>): List<Entry> = entries
+    // A word must not list one entry twice: the full entry keys its list by term and
+    // dictionary, and a repeat crashes it. The lookup's first copy carries its best reading.
+    .distinctBy { it.termId to it.dictionaryId }
+    .sortedWith(
+        compareBy<Entry> { it.frequency == null }
+            .thenBy { it.frequency ?: Double.MAX_VALUE }
+            .thenByDescending { it.score },
+    )
 
 /**
  * Orders the words that start at one position. The dictionary layer already ranked

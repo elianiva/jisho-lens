@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- keep a word from listing the same entry twice, which crashed the full entry
+
 ## [2.0.0-rc.13] - 2026-12-12
 
 ### Changed

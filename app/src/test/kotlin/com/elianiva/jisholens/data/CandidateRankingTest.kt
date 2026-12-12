@@ -43,6 +43,14 @@ class CandidateRankingTest {
     }
 
     @Test
+    fun `a word lists each entry once, keeping the lookup's first copy`() {
+        val first = entry(1, 20.0).copy(deinflection = "食べた")
+        val ranked = rankEntries(listOf(first, entry(2, 500.0), entry(1, 20.0), entry(2, 500.0).copy(dictionaryId = 2)))
+        assertEquals(listOf(1L to 1L, 2L to 1L, 2L to 2L), ranked.map { it.termId to it.dictionaryId })
+        assertEquals("食べた", ranked.first().deinflection)
+    }
+
+    @Test
     fun `an unranked entry loses to a ranked one with the same score`() {
         val ranked = rankEntries(listOf(entry(1, null, score = 9.0), entry(2, 900.0, score = 1.0)))
         assertEquals(listOf(2L, 1L), ranked.map { it.termId })
