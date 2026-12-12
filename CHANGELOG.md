@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.0.0-rc.14] - 2026-12-12
+
 ### Changed
 
 - open a word's full entry without building every sense at once, so entries with dozens of senses such as か and 掛ける open straight away
