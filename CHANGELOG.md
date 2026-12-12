@@ -6,8 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- open a word's full entry without building every sense at once, so entries with dozens of senses such as か and 掛ける open straight away
+- lay out full entries by what each part is: part of speech and usage labels as colored pills, numbered senses on mint coins with their glosses on one line, notes on a small sun card, examples on lilac cards with the keyword marked, and cross-references as linked cards; example footnote numbers are gone
+
 ### Fixed
 
+- set Japanese example sentences in full entries as one line of text with furigana over the kanji, instead of splitting them with a space after every kanji and dropping the readings
 - keep a word from listing the same entry twice, which crashed the full entry
 
 ## [2.0.0-rc.13] - 2026-12-12

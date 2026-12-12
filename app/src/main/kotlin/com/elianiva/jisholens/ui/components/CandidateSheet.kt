@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -350,13 +351,14 @@ fun ExpandedEntrySheet(
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             }
-            LazyColumn(
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                items(entries, key = { "${it.termId}:${it.dictionaryId}" }) { entry ->
-                    EntryCard(
+            // Each sense is its own row, so a word with dozens of them opens without building them all.
+            val rows = remember(entries) { entries.map { glossaryRows(it.glossary) } }
+            LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
+                entries.forEachIndexed { index, entry ->
+                    if (index > 0) item { Spacer(Modifier.height(16.dp)) }
+                    entryCardItems(
                         entry = entry,
+                        rows = rows[index],
                         loadMedia = loadMedia,
                         onQuery = onQuery,
                         onKanji = onKanji,

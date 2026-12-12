@@ -37,6 +37,30 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.SubdirectoryArrowRight
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.elianiva.jisholens.ui.theme.palette
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -75,22 +99,29 @@ fun GlossaryContent(
         is JsonArray -> {
             // Both walk the whole subtree, so they run once per glossary, not on every
             // recomposition of a card that scrolls back into view.
-            val block = remember(element) { element.any(::isBlock) }
-            if (block) {
+            val groups = remember(element) { if (element.any(::isBlock)) grouped(element) else null }
+            if (isPillRun(element)) {
+                PillRow(element, modifier)
+            } else if (groups != null) {
                 Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    element.forEach { child ->
+                    groups.forEach { child ->
                         GlossaryContent(child, dictionaryId, loadMedia, onQuery)
                     }
                 }
             } else {
                 val query by rememberUpdatedState(onQuery)
                 val linkColor = MaterialTheme.colorScheme.primary
-                Text(
-                    text = remember(element, linkColor) { inline(element, { query(it) }, linkColor) },
-                    modifier = modifier,
-                    style = glossaryStyle(),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+                val text = remember(element, linkColor) { inline(element, { query(it) }, linkColor) }
+                if (text.hasStringAnnotations(RUBY, 0, text.length)) {
+                    FuriganaText(text, modifier)
+                } else {
+                    Text(
+                        text = text,
+                        modifier = modifier,
+                        style = glossaryStyle(),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
             }
         }
         is JsonObject -> BlockElement(element, dictionaryId, loadMedia, onQuery, modifier)
@@ -100,6 +131,268 @@ fun GlossaryContent(
             style = glossaryStyle(),
             color = MaterialTheme.colorScheme.onSurface,
         )
+    }
+}
+
+/** Marks a ruby base in inline text; the annotation holds its reading. */
+private const val RUBY = "ruby"
+
+/**
+ * Inline text with furigana over its ruby bases. The lines are set tall with the glyphs at the
+ * bottom, and each reading is drawn centered in the room above its base, so the sentence still
+ * wraps, links, and styles like any other text.
+ */
+@Composable
+private fun FuriganaText(text: AnnotatedString, modifier: Modifier) {
+    val base = glossaryStyle()
+    val style = base.copy(
+        lineHeight = base.fontSize * 1.8f,
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Bottom, LineHeightStyle.Trim.None),
+    )
+    val readingStyle = base.copy(
+        fontSize = base.fontSize * 0.55f,
+        lineHeight = TextUnit.Unspecified,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    val measurer = rememberTextMeasurer()
+    val rubies = remember(text) { text.getStringAnnotations(RUBY, 0, text.length) }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    Text(
+        text = text,
+        modifier = modifier.drawWithContent {
+            drawContent()
+            val result = layout ?: return@drawWithContent
+            val glyphTop = base.fontSize.toPx() * 0.9f
+            for (ruby in rubies) {
+                // A base that wraps keeps its reading over the part on the first line.
+                val line = result.getLineForOffset(ruby.start)
+                val last = minOf(ruby.end, result.getLineEnd(line, visibleEnd = true)) - 1
+                if (last < ruby.start) continue
+                val left = result.getBoundingBox(ruby.start).left
+                val right = result.getBoundingBox(last).right
+                val reading = measurer.measure(ruby.item, readingStyle, softWrap = false)
+                val top = result.getLineBaseline(line) - glyphTop - reading.size.height
+                drawText(reading, topLeft = Offset((left + right - reading.size.width) / 2f, top))
+            }
+        },
+        style = style,
+        color = MaterialTheme.colorScheme.onSurface,
+        onTextLayout = { layout = it },
+    )
+}
+
+/**
+ * One piece of a glossary in a lazy list: a block with no blocks left to split inside it.
+ * [indent] is the room the lists around it take, [markers] are the sense numbers and bullets
+ * that start on this row, each with its width, and [top] is the space above it.
+ */
+class GlossaryRow(
+    val element: JsonElement,
+    val indent: Dp,
+    val markers: List<Pair<String, Dp>>,
+    val top: Dp,
+)
+
+/**
+ * Splits a glossary into the rows a lazy list shows one by one. Lists and the containers
+ * around them are opened up; a run of inline text, a row of pills, a note, an example, a
+ * cross-reference, a table, or an image is one row.
+ */
+fun glossaryRows(glossary: JsonElement): List<GlossaryRow> = buildList {
+    // [start] is where this content begins, [lead] are the markers that sit just before it,
+    // and [top] is the space above its first row.
+    fun split(element: JsonElement, start: Dp, lead: List<Pair<String, Dp>>, top: Dp) {
+        val tag = (element as? JsonObject)?.let(::tagOf)
+        val role = (element as? JsonObject)?.let(::roleOf)
+        when {
+            element is JsonArray && !isPillRun(element) && element.any(::isBlock) ->
+                grouped(element).forEachIndexed { index, child ->
+                    split(child, start, if (index == 0) lead else emptyList(), if (index == 0) top else ROW_GAP)
+                }
+            role == "sense-groups" ->
+                childrenOf((element as JsonObject)["content"]).forEachIndexed { index, child ->
+                    val content = (child as? JsonObject)?.get("content") ?: child
+                    split(content, start, if (index == 0) lead else emptyList(), if (index == 0) top else GROUP_GAP)
+                }
+            (tag == "ul" || tag == "ol") && role !in LEAF_ROLES -> {
+                val items = childrenOf((element as JsonObject)["content"])
+                val width = if (tag == "ol") BADGE_WIDTH else BULLET_WIDTH
+                items.forEachIndexed { index, child ->
+                    val marker = (if (tag == "ol") "${index + 1}" else BULLET) to width
+                    val content = (child as? JsonObject)?.get("content") ?: child
+                    split(
+                        content,
+                        start + width,
+                        (if (index == 0) lead else emptyList()) + marker,
+                        if (index == 0) top else if (tag == "ol") SENSE_GAP else ROW_GAP,
+                    )
+                }
+            }
+            element is JsonObject && role !in LEAF_ROLES && tag !in setOf("table", "img", "ruby") &&
+                element["content"]?.let(::isBlock) == true ->
+                split(element["content"]!!, start, lead, top)
+            else -> add(GlossaryRow(element, start - lead.fold(0.dp) { sum, (_, width) -> sum + width }, lead, top))
+        }
+    }
+    split(glossary, 0.dp, emptyList(), 0.dp)
+}
+
+private val ROW_GAP = 8.dp
+private val SENSE_GAP = 14.dp
+private val GROUP_GAP = 22.dp
+private val BADGE_WIDTH = 34.dp
+private val BULLET_WIDTH = 18.dp
+private const val BULLET = "\u2022"
+
+/** Elements that draw themselves as one piece, instead of as the blocks inside them. */
+private val LEAF_ROLES = setOf("glossary", "sense-note", "example-sentence", "xref")
+
+/** One row from [glossaryRows]: its markers, then its content. */
+@Composable
+fun GlossaryRowContent(
+    row: GlossaryRow,
+    dictionaryId: Long,
+    loadMedia: suspend (Long, String) -> ByteArray?,
+    onQuery: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier) {
+        Spacer(Modifier.width(row.indent))
+        row.markers.forEach { (marker, width) -> ListMarker(marker, Modifier.width(width)) }
+        GlossaryContent(row.element, dictionaryId, loadMedia, onQuery, Modifier.weight(1f))
+    }
+}
+
+/** A sense number on a mint coin, or a small bullet. */
+@Composable
+private fun ListMarker(marker: String, modifier: Modifier) {
+    Box(modifier.padding(top = 1.dp)) {
+        if (marker == BULLET) {
+            Box(
+                Modifier
+                    .padding(start = 2.dp, top = 10.dp)
+                    .size(5.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.palette.mint.strong.copy(alpha = 0.6f)),
+            )
+        } else {
+            Box(
+                Modifier.size(24.dp).clip(CircleShape).background(MaterialTheme.palette.mint.wash),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = marker,
+                    style = MaterialTheme.typography.labelMediumEmphasized,
+                    color = MaterialTheme.palette.mint.strong,
+                )
+            }
+        }
+    }
+}
+
+/** Part of speech, usage, field, and dialect labels as pills, each kind in its own hue. */
+@Composable
+private fun PillRow(pills: JsonArray, modifier: Modifier) {
+    val palette = MaterialTheme.palette
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        pills.forEach { pill ->
+            val label = plainText(pill).trim()
+            if (label.isEmpty()) return@forEach
+            val hue = when ((pill as? JsonObject)?.let(::roleOf)) {
+                "part-of-speech-info" -> palette.mint
+                "misc-info" -> palette.sun
+                "field-info" -> palette.sky
+                "dialect-info" -> palette.lilac
+                else -> palette.berry
+            }
+            val title = ((pill as? JsonObject)?.get("title") as? JsonPrimitive)?.contentOrNull
+            Text(
+                text = label,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(hue.wash)
+                    .then(if (title != null) Modifier.semantics { contentDescription = title } else Modifier)
+                    .padding(horizontal = 11.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.labelLargeEmphasized,
+                color = hue.strong,
+            )
+        }
+    }
+}
+
+/** A sense note: a small sun label and the note beside it. */
+@Composable
+private fun NoteCallout(element: JsonObject, onQuery: (String) -> Unit, modifier: Modifier) {
+    val sun = MaterialTheme.palette.sun
+    val linkColor = MaterialTheme.colorScheme.primary
+    val body = remember(element, linkColor) { inline(findRole(element, "sense-note-content") ?: element, onQuery, linkColor) }
+    Row(
+        modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(sun.wash.copy(alpha = 0.7f))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        MonoLabel("NOTE", Modifier.padding(top = 3.dp), color = sun.strong)
+        Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+/** An example on a lilac card: the Japanese with furigana and the keyword marked, then its English. */
+@Composable
+private fun ExampleSentence(
+    element: JsonObject,
+    dictionaryId: Long,
+    loadMedia: suspend (Long, String) -> ByteArray?,
+    onQuery: (String) -> Unit,
+    modifier: Modifier,
+) {
+    val lilac = MaterialTheme.palette.lilac
+    val linkColor = MaterialTheme.colorScheme.primary
+    val japanese = findRole(element, "example-sentence-a")
+    val english = remember(element, linkColor) {
+        findRole(element, "example-sentence-b")?.let { inline(it, onQuery, linkColor) }
+    }
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(lilac.wash.copy(alpha = 0.55f))
+            .padding(start = 14.dp, top = 8.dp, end = 14.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (japanese != null) GlossaryContent(japanese, dictionaryId, loadMedia, onQuery)
+        if (english != null && english.isNotBlank()) {
+            Text(english, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** A cross-reference: an arrow, the linked word, and what that sense of it means. */
+@Composable
+private fun CrossReference(element: JsonObject, onQuery: (String) -> Unit, modifier: Modifier) {
+    val linkColor = MaterialTheme.colorScheme.primary
+    val word = remember(element, linkColor) { findRole(element, "xref-content")?.let { inline(it, onQuery, linkColor) } }
+    val gloss = remember(element) { findRole(element, "xref-glossary")?.let { plainText(it).trim() } }
+    Row(
+        modifier
+            .clip(RoundedCornerShape(14.dp))
+            .border(1.5.dp, MaterialTheme.palette.faint, RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            Icons.Rounded.SubdirectoryArrowRight,
+            contentDescription = "See also",
+            modifier = Modifier.padding(top = 2.dp).size(18.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (word != null) Text(word, style = glossaryStyle())
+            if (!gloss.isNullOrEmpty()) {
+                Text(gloss, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 
@@ -113,17 +406,25 @@ private fun BlockElement(
 ) {
     val tag = tagOf(element)
     val content = element["content"]
+    when (roleOf(element)) {
+        "example-sentence" -> return ExampleSentence(element, dictionaryId, loadMedia, onQuery, modifier)
+        "sense-note" -> return NoteCallout(element, onQuery, modifier)
+        "xref" -> return CrossReference(element, onQuery, modifier)
+        "sense-groups" -> return Column(modifier, verticalArrangement = Arrangement.spacedBy(GROUP_GAP)) {
+            childrenOf(content).forEach { child ->
+                GlossaryContent((child as? JsonObject)?.get("content") ?: child, dictionaryId, loadMedia, onQuery)
+            }
+        }
+    }
     when (tag) {
         "ul", "ol" -> {
-            Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier, verticalArrangement = Arrangement.spacedBy(if (tag == "ol") SENSE_GAP else ROW_GAP)) {
                 childrenOf(content).forEachIndexed { index, child ->
                     val item = child as? JsonObject
                     Row(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = if (tag == "ol") "${index + 1}." else "\u2022",
-                            modifier = Modifier.padding(end = 10.dp),
-                            style = glossaryStyle().copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.primary,
+                        ListMarker(
+                            if (tag == "ol") "${index + 1}" else BULLET,
+                            Modifier.width(if (tag == "ol") BADGE_WIDTH else BULLET_WIDTH),
                         )
                         GlossaryContent(
                             element = item?.get("content") ?: child,
@@ -239,7 +540,8 @@ private const val MAX_IMAGE_SIDE = 1080
 
 private fun isBlock(element: JsonElement): Boolean = when (element) {
     is JsonArray -> element.any(::isBlock)
-    is JsonObject -> tagOf(element) in blockTags ||
+    // A list of glosses reads as one line, so it sits inline.
+    is JsonObject -> roleOf(element) != "glossary" && tagOf(element) in blockTags ||
         (tagOf(element).isEmpty() && element["content"]?.let(::isBlock) == true)
     else -> false
 }
@@ -249,6 +551,38 @@ private fun childrenOf(content: JsonElement?): List<JsonElement> = when (content
     null, JsonNull -> emptyList()
     is JsonArray -> content
     else -> listOf(content)
+}
+
+/** What Jitendex and the yomidevs JMdict say an element is, such as `example-sentence`. */
+private fun roleOf(element: JsonObject): String? =
+    ((element["data"] as? JsonObject)?.get("content") as? JsonPrimitive)?.contentOrNull
+
+/** A label such as `particle` or `colloquial`, which the dictionaries style as a tag. */
+private fun isPill(element: JsonElement): Boolean =
+    element is JsonObject && ((element["data"] as? JsonObject)?.get("class") as? JsonPrimitive)?.contentOrNull == "tag"
+
+/** A run of tags with nothing else in it but blank space. */
+private fun isPillRun(element: JsonArray): Boolean =
+    element.any(::isPill) && element.all { isPill(it) || (it is JsonPrimitive && it.contentOrNull.isNullOrBlank()) }
+
+/** [children] with each stretch of inline pieces between blocks gathered into one array, so it reads as one line. */
+private fun grouped(children: JsonArray): List<JsonElement> {
+    val out = ArrayList<JsonElement>()
+    val run = ArrayList<JsonElement>()
+    fun flush() {
+        if (run.any { !(it is JsonPrimitive && it.contentOrNull.isNullOrBlank()) }) out.add(JsonArray(run.toList()))
+        run.clear()
+    }
+    for (child in children) if (isBlock(child)) { flush(); out.add(child) } else run.add(child)
+    flush()
+    return out
+}
+
+/** The first element under [element] with the given [role]. */
+private fun findRole(element: JsonElement, role: String): JsonElement? = when (element) {
+    is JsonArray -> element.firstNotNullOfOrNull { findRole(it, role) }
+    is JsonObject -> if (roleOf(element) == role) element else findRole(element["content"] ?: JsonNull, role)
+    else -> null
 }
 
 private fun tagOf(element: JsonObject): String =
@@ -264,23 +598,51 @@ private fun AnnotatedString.Builder.appendInline(element: JsonElement, onQuery: 
         JsonNull -> Unit
         is JsonPrimitive -> append(element.contentOrNull.orEmpty())
         is JsonArray -> element.forEachIndexed { index, child ->
-            if (index > 0) append(' ')
+            // Pieces of English read as separate words, but Japanese runs together: a space
+            // here would split 数分間 into 数 分 間.
+            if (index > 0) {
+                val before = visibleText(element[index - 1]).lastOrNull()
+                val after = visibleText(child).firstOrNull()
+                if (before != null && after != null && !before.isWhitespace() && !after.isWhitespace() &&
+                    !(isJapanese(before) && isJapanese(after)) && before !in "([{（「『" && after !in ")]}）」』,.;:!?、。"
+                ) {
+                    append(' ')
+                }
+            }
             appendInline(child, onQuery, linkColor)
         }
         is JsonObject -> {
             val tag = tagOf(element)
+            when (roleOf(element)) {
+                // Footnote numbers point at sources the card does not show.
+                "attribution-footnote", "reference-label" -> return
+                // The glosses of one sense on one line, a mint dot between each that never starts a line.
+                "glossary" -> {
+                    childrenOf(element["content"]).forEachIndexed { index, item ->
+                        if (index > 0) withStyle(SpanStyle(color = linkColor, fontWeight = FontWeight.Bold)) { append("\u00A0\u00A0·  ") }
+                        appendInline((item as? JsonObject)?.get("content") ?: item, onQuery, linkColor)
+                    }
+                    return
+                }
+                "example-keyword" -> {
+                    withStyle(SpanStyle(color = linkColor, fontWeight = FontWeight.Bold)) {
+                        appendInline(element["content"] ?: JsonNull, onQuery, linkColor)
+                    }
+                    return
+                }
+            }
             when (tag) {
                 "br" -> append('\n')
                 "rt", "rp" -> Unit
+                // The base goes in the text; FuriganaText draws the reading above it.
                 "ruby" -> {
                     val children = (element["content"] as? JsonArray).orEmpty()
                     val base = children.firstOrNull { tagOf(it as? JsonObject ?: JsonObject(emptyMap())) != "rt" }
-                    val reading = children.firstOrNull {
-                        tagOf(it as? JsonObject ?: JsonObject(emptyMap())) == "rt"
-                    }
+                    val reading = children.firstOrNull { tagOf(it as? JsonObject ?: JsonObject(emptyMap())) == "rt" }
+                    val start = length
                     appendInline(base ?: JsonNull, onQuery, linkColor)
-                    val readingText = reading?.let { inline(it, onQuery, linkColor).text }.orEmpty()
-                    if (readingText.isNotBlank()) append("（$readingText）")
+                    val readingText = plainText(reading ?: JsonNull).trim()
+                    if (readingText.isNotEmpty() && length > start) addStringAnnotation(RUBY, readingText, start, length)
                 }
                 "a" -> {
                     val href = (element["href"] as? JsonPrimitive)?.contentOrNull
@@ -359,6 +721,24 @@ private fun rubySegments(element: JsonObject): List<com.elianiva.jisholens.dicti
     val baseText = plainText(base ?: JsonNull)
     val readingText = plainText(reading ?: JsonNull)
     return listOf(com.elianiva.jisholens.dictionary.RubySegment(baseText, readingText.ifBlank { null }))
+}
+
+/** Kana, kanji, and Japanese punctuation, which run together without spaces. */
+private fun isJapanese(char: Char): Boolean {
+    val block = Character.UnicodeBlock.of(char)
+    return block == Character.UnicodeBlock.HIRAGANA ||
+        block == Character.UnicodeBlock.KATAKANA ||
+        block == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS ||
+        block == Character.UnicodeBlock.CJK_SYMBOLS_AND_PUNCTUATION ||
+        block == Character.UnicodeBlock.HALFWIDTH_AND_FULLWIDTH_FORMS
+}
+
+/** The text an inline element shows: furigana and its parentheses are left out. */
+private fun visibleText(element: JsonElement): String = when (element) {
+    JsonNull -> ""
+    is JsonPrimitive -> element.contentOrNull.orEmpty()
+    is JsonArray -> element.joinToString("") { visibleText(it) }
+    is JsonObject -> if (tagOf(element) in setOf("rt", "rp")) "" else visibleText(element["content"] ?: JsonNull)
 }
 
 private fun plainText(element: JsonElement): String = when (element) {
