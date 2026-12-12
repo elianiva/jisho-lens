@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.0.0-rc.12] - 2026-12-12
+
 ### Changed
 
 - nest the inflection ladder on the scan card: the word on the page is the outer box with its meaning, and each rule, under an arrow, opens one box further in, down to the dictionary form
