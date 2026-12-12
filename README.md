@@ -27,7 +27,7 @@ The native app does not read the 1.x database. Import a Yomitan `.zip` dictionar
 - Open a `.txt`, `.srt`, or `.vtt` file from the system file picker and read it as lines you can tap. A tap offers the same candidates and entry sheet as the lens.
 - Segment with Kuromoji and IPADIC, so a conjugated phrase, a compound, a katakana loanword, or a keigo phrase resolves to the entry a reader wants. A tap offers the overlapping words at that character, not only the longest one.
 - Search Japanese words, kanji, kana, and English glosses.
-- Deinflect conjugated input, so 食べさせられた finds 食べる. The entry names the chain of rules in plain English and the meaning they produce, such as "was made to eat", and the scan card lays the chain out as a ladder from 食べる down to the word on the page.
+- Deinflect conjugated input, so 食べさせられた finds 食べる. The entry names the chain of rules in plain English and the meaning they produce, such as "was made to eat", and the scan card nests the chain in boxes, from the word on the page down to 食べる.
 - Tap a kanji in an entry headword to open its readings, meanings, grade, JLPT level, frequency, stroke count, radical, and a short list of dictionary words that use it.
 - Save a note or mnemonic on a headword. Notes stay on the device.
 - Hear a headword, or the selected sentence in the lens, with the device's Japanese text-to-speech voice. The control hides when the device has no offline Japanese voice.

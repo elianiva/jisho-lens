@@ -3,6 +3,7 @@ package com.elianiva.jisholens.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.StickyNote2
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,6 +43,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -48,7 +51,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.elianiva.jisholens.dictionary.Glossary
 import com.elianiva.jisholens.domain.Entry
@@ -316,64 +318,89 @@ fun PitchDots(accent: PitchAccent, fallbackReading: String, modifier: Modifier =
 }
 
 /**
- * How the word on the page was built, top to bottom: each row is the word one rule later
- * with the ending that rule added, its meaning on the right, and the rule names the line
- * between two rows. The last row is the word on the page and what it means.
+ * How the word on the page was built, read from the outside in: the outer box is the word on
+ * the page and what it means, and each rule, under an arrow, opens one box further in, down to
+ * the dictionary form in the middle. Each box is one shade deeper than the one around it.
  */
 @Composable
 private fun InflectionLadder(steps: List<LadderStep>, modifier: Modifier = Modifier) {
     val lilac = MaterialTheme.palette.lilac
     val card = MaterialTheme.colorScheme.surfaceContainerLow
+    val fills = listOf(
+        card,
+        lerp(lilac.wash, card, 0.55f),
+        lilac.wash,
+        lerp(lilac.wash, lilac.strong, 0.12f),
+    )
+    NestedStep(steps, steps.lastIndex, depth = 0, fills = fills, modifier = modifier.fillMaxWidth())
+}
+
+@Composable
+private fun NestedStep(
+    steps: List<LadderStep>,
+    index: Int,
+    depth: Int,
+    fills: List<Color>,
+    modifier: Modifier = Modifier,
+) {
+    val step = steps[index]
+    val outer = depth == 0
+    val lilac = MaterialTheme.palette.lilac
+    val card = MaterialTheme.colorScheme.surfaceContainerLow
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val softEnding = lerp(lilac.strong, card, 0.28f)
-    val hairline = lerp(lilac.strong, card, 0.84f)
-    val wordStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold).headword
+    val shape = RoundedCornerShape((22 - depth * 3).coerceAtLeast(12).dp)
     Column(
         modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(lerp(lilac.wash, card, 0.55f))
-            .padding(horizontal = 18.dp, vertical = 16.dp),
+            .clip(shape)
+            .background(fills[depth.coerceAtMost(fills.lastIndex)])
+            .then(if (outer) Modifier.border(1.dp, lerp(lilac.strong, card, 0.45f), shape) else Modifier)
+            .padding(horizontal = 12.dp, vertical = if (step.rule == null) 10.dp else 12.dp),
     ) {
-        steps.forEachIndexed { index, step ->
-            if (step.rule != null) {
-                Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Spacer(Modifier.weight(1f).height(1.dp).background(hairline))
-                    Text(
-                        text = buildAnnotatedString {
-                            withStyle(SpanStyle(color = softEnding)) { append("+ ") }
-                            append(step.rule.uppercase())
-                        },
-                        modifier = Modifier.padding(horizontal = 10.dp),
-                        style = MonoStyle.copy(fontSize = 10.5.sp),
-                        color = muted,
-                        maxLines = 1,
-                    )
-                    Spacer(Modifier.weight(1f).height(1.dp).background(hairline))
-                }
+        val word = buildAnnotatedString {
+            append(step.form.removeSuffix(step.ending))
+            withStyle(SpanStyle(color = if (outer) lilac.strong else softEnding)) { append(step.ending) }
+        }
+        // A long meaning wraps under the word and stays right-aligned.
+        FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = word,
+                style = if (outer) {
+                    MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).headword
+                } else {
+                    MaterialTheme.typography.bodyMedium.headword
+                },
+            )
+            step.meaning?.let { meaning ->
+                Text(
+                    text = meaning,
+                    modifier = Modifier.weight(1f),
+                    style = if (outer) MaterialTheme.typography.titleMediumEmphasized else MaterialTheme.typography.bodyMedium,
+                    color = if (outer) MaterialTheme.colorScheme.onSurface else muted,
+                    textAlign = TextAlign.End,
+                )
             }
-            val last = index == steps.lastIndex
-            val word = buildAnnotatedString {
-                append(step.form.removeSuffix(step.ending))
-                withStyle(SpanStyle(color = if (last) lilac.strong else softEnding)) { append(step.ending) }
-            }
-            // A long meaning wraps under the word and stays right-aligned.
-            FlowRow(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
+        }
+        if (step.rule != null) {
+            // The rule this box added; the box inside is the word before it.
+            Row(
+                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(word, style = if (last) MaterialTheme.typography.titleMedium.headword else wordStyle)
-                step.meaning?.let { meaning ->
-                    Text(
-                        text = meaning,
-                        modifier = Modifier.weight(1f),
-                        style = if (last) MaterialTheme.typography.titleMediumEmphasized else MaterialTheme.typography.bodyMedium,
-                        color = if (last) MaterialTheme.colorScheme.onSurface else muted,
-                        textAlign = TextAlign.End,
-                    )
-                }
+                Icon(Icons.Rounded.ArrowDownward, null, Modifier.size(12.dp), tint = softEnding)
+                Text(
+                    text = step.rule,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = lerp(lilac.strong, muted, 0.35f),
+                    maxLines = 1,
+                )
             }
+            NestedStep(steps, index - 1, depth + 1, fills, Modifier.fillMaxWidth())
         }
     }
 }
