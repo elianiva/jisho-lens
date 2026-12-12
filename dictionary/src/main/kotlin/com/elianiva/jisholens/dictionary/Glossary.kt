@@ -34,20 +34,36 @@ object Glossary {
         }
     }
 
-    private fun collectGlossaryLists(element: JsonElement, out: MutableList<String>) {
+    /**
+     * One line per sense, its glosses joined with commas: "composition, synthesis". Only
+     * Jitendex's `glossary` lists count, so the part-of-speech pills beside them stay out.
+     * Empty for a glossary without those lists.
+     */
+    fun senseLines(glossary: JsonElement): List<String> = ArrayList<String>().also { out ->
+        collectGlossaryLists(glossary, out, joined = true)
+    }
+
+    private fun collectGlossaryLists(element: JsonElement, out: MutableList<String>, joined: Boolean = false) {
         when (element) {
-            is JsonArray -> element.forEach { collectGlossaryLists(it, out) }
+            is JsonArray -> element.forEach { collectGlossaryLists(it, out, joined) }
             is JsonObject -> {
                 val marker = ((element["data"] as? JsonObject)?.get("content") as? JsonPrimitive)?.contentOrNull
                 val content = element["content"]
                 when {
-                    marker == "glossary" -> when (content) {
-                        is JsonArray -> content.forEach { out.add(text(it)) }
-                        null -> Unit
-                        else -> out.add(text(content))
+                    marker == "glossary" -> {
+                        val items = when (content) {
+                            is JsonArray -> content.map { text(it) }
+                            null -> emptyList()
+                            else -> listOf(text(content))
+                        }.filter(String::isNotBlank)
+                        if (joined) {
+                            if (items.isNotEmpty()) out.add(items.joinToString(", "))
+                        } else {
+                            out.addAll(items)
+                        }
                     }
                     marker == "extra-info" || marker == "attribution" -> Unit
-                    content != null -> collectGlossaryLists(content, out)
+                    content != null -> collectGlossaryLists(content, out, joined)
                 }
             }
             else -> Unit

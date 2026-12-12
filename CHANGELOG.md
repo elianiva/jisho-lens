@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- keep part-of-speech labels such as "noun suru transitive no-adj" and "1-dan transitive" out of the scan card's meanings and out of the inflection ladder, which read "was made to 1-dan transitive to eat" for 食べさせられた
+- count a Jitendex sense as one line on the scan card, so 合成 shows composition, synthesis as sense 1 and composite photo as sense 2, instead of synthesis as a sense of its own
+
 ## [2.0.0-rc.14] - 2026-12-12
 
 ### Changed

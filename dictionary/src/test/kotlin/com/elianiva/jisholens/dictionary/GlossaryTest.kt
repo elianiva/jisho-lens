@@ -91,6 +91,25 @@ class GlossaryTest {
         assertEquals("", Glossary.text("[]"))
         assertEquals("", Glossary.text("""[""]"""))
     }
+
+    @Test
+    fun `reads one line per sense without the part of speech pills`() {
+        val pill = { code: String, name: String -> """{"tag":"span","data":{"code":"$code","content":"part-of-speech-info"},"content":"$name"}""" }
+        val sense = { glosses: String -> """{"tag":"li","data":{"content":"sense"},"content":[{"tag":"ul","data":{"content":"glossary"},"content":[$glosses]}]}""" }
+        val json = """
+            [{"type":"structured-content","content":[
+                {"tag":"li","data":{"content":"sense-group"},"content":[${pill("n", "noun")},${pill("vs", "suru")},
+                    ${sense("""{"tag":"li","content":"composition"},{"tag":"li","content":"synthesis"}""")}]},
+                {"tag":"li","data":{"content":"sense-group"},"content":[${pill("n", "noun")},
+                    ${sense("""{"tag":"li","content":"composite photo"}""")},
+                    ${sense("""{"tag":"li","content":"composition"}""")}]}
+            ]}]
+        """.trimIndent()
+        assertEquals(
+            listOf("composition, synthesis", "composite photo", "composition"),
+            Glossary.senseLines(kotlinx.serialization.json.Json.parseToJsonElement(json)),
+        )
+    }
 }
 
 class ImageSizeTest {

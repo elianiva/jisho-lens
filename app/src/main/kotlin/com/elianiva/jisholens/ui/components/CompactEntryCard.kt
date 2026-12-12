@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.elianiva.jisholens.dictionary.Glossary
+import kotlinx.serialization.json.JsonArray
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.PitchAccent
 import com.elianiva.jisholens.domain.PitchShape
@@ -96,9 +97,9 @@ fun CompactEntryCard(
     val haptic = LocalHapticFeedback.current
     val palette = MaterialTheme.palette
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val gloss = remember(entry) { Glossary.text(entry.glossary) }
-    val phrase = remember(entry) { deinflectionPhrase(entry.deinflectionReasons, gloss) }
-    val ladder = remember(entry) { deinflectionLadder(entry.deinflectionReasons, entry.deinflectionForms, gloss) }
+    val senses = remember(entry) { senses(entry.glossary) }
+    val phrase = remember(entry) { deinflectionPhrase(entry.deinflectionReasons, senses.firstOrNull()) }
+    val ladder = remember(entry) { deinflectionLadder(entry.deinflectionReasons, entry.deinflectionForms, senses.firstOrNull()) }
     Column(
         modifier
             .fillMaxWidth()
@@ -160,7 +161,6 @@ fun CompactEntryCard(
         if (pitch != null) PitchDots(pitch, entry.reading, Modifier.padding(top = 6.dp, bottom = 2.dp))
         EntryChips(entry, pitch, Modifier.padding(top = 6.dp))
         if (ladder.isNotEmpty()) InflectionLadder(ladder, Modifier.padding(top = 16.dp))
-        val senses = remember(gloss) { senses(gloss) }
         if (senses.isNotEmpty()) TwoSenses(senses, Modifier.padding(top = if (ladder.isEmpty()) 10.dp else 16.dp))
         if (ladder.isEmpty()) phrase?.meaning?.let { meaning ->
             Text(
@@ -447,9 +447,14 @@ private fun TwoSenses(senses: List<String>, modifier: Modifier = Modifier) {
     }
 }
 
-/** The senses of a flattened gloss, which joins them with `;`. */
-internal fun senses(gloss: String): List<String> =
-    gloss.split(';').map(String::trim).filter(String::isNotEmpty)
+/**
+ * One line per sense. Jitendex marks its gloss lists, which leaves out the part-of-speech
+ * pills; any other glossary is flattened, which joins its senses with `;`.
+ */
+internal fun senses(glossary: JsonArray): List<String> =
+    Glossary.senseLines(glossary).ifEmpty {
+        Glossary.text(glossary).split(';').map(String::trim).filter(String::isNotEmpty)
+    }
 
 /** Where the lead gloss of a sense ends: at its first comma outside parentheses. */
 private fun leadGlossEnd(sense: String): Int {

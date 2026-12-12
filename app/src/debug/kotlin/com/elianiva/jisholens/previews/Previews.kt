@@ -196,6 +196,12 @@ fun CompactEntryDeinflectedDark() = Frame(true) {
     Box(Modifier.padding(16.dp)) { CompactEntryCard(Samples.taberareta, onExpand = {}, onSpeak = {}) }
 }
 
+@Preview(name = "Compact entry suru noun", widthDp = W, heightDp = 520)
+@Composable
+fun CompactEntrySuruNoun() = Frame(false) {
+    Box(Modifier.padding(16.dp)) { CompactEntryCard(Samples.gousei, onExpand = {}, onSpeak = {}) }
+}
+
 @Preview(name = "Scan home", widthDp = W, heightDp = H)
 @Composable
 fun ScanHomeReady() = Frame(false) { Home(dark = false) }

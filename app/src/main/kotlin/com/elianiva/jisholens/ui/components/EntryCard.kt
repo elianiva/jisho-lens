@@ -36,7 +36,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.elianiva.jisholens.dictionary.Glossary
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.EntryTag
 import com.elianiva.jisholens.domain.deinflectionPhrase
@@ -139,8 +138,7 @@ fun LazyListScope.entryCardItems(
 @Composable
 private fun EntryHeader(entry: Entry, onKanji: ((Char) -> Unit)?, onSpeak: (() -> Unit)?) {
     var selectedTag by remember { mutableStateOf<EntryTag?>(null) }
-    val gloss = remember(entry) { Glossary.text(entry.glossary) }
-    val phrase = remember(entry) { deinflectionPhrase(entry.deinflectionReasons, gloss) }
+    val phrase = remember(entry) { deinflectionPhrase(entry.deinflectionReasons, senses(entry.glossary).firstOrNull()) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

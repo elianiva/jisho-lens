@@ -59,6 +59,45 @@ internal object Samples {
         deinflectionForms = listOf("食べさせられた", "食べさせられ", "食べさせられる", "食べさせる", "食べる"),
     )
 
+    /** A suru noun as Jitendex writes it: part-of-speech pills beside each sense group's gloss lists. */
+    val gousei = Entry(
+        termId = 6,
+        dictionaryId = 1,
+        dictionaryTitle = "Jitendex",
+        expression = "合成",
+        reading = "ごうせい",
+        ruby = Furigana.align("合成", "ごうせい"),
+        tags = emptyList(),
+        glossary = glossary(
+            """
+            [{"type":"structured-content","content":[{"tag":"ol","content":[
+              {"tag":"li","data":{"content":"sense-group"},"content":[
+                {"tag":"span","data":{"code":"n","content":"part-of-speech-info"},"content":"noun"},
+                {"tag":"span","data":{"code":"vs","content":"part-of-speech-info"},"content":"suru"},
+                {"tag":"span","data":{"code":"vt","content":"part-of-speech-info"},"content":"transitive"},
+                {"tag":"span","data":{"code":"adj-no","content":"part-of-speech-info"},"content":"no-adj"},
+                {"tag":"ol","content":[{"tag":"li","data":{"content":"sense"},"content":[
+                  {"tag":"ul","data":{"content":"glossary"},"content":[
+                    {"tag":"li","content":"composition"},{"tag":"li","content":"synthesis"},
+                    {"tag":"li","content":"compounding"},{"tag":"li","content":"combining"}
+                  ]}
+                ]}]}
+              ]},
+              {"tag":"li","data":{"content":"sense-group"},"content":[
+                {"tag":"span","data":{"code":"n","content":"part-of-speech-info"},"content":"noun"},
+                {"tag":"ol","content":[
+                  {"tag":"li","data":{"content":"sense"},"content":[{"tag":"ul","data":{"content":"glossary"},"content":[{"tag":"li","content":"composite photo"}]}]},
+                  {"tag":"li","data":{"content":"sense"},"content":[{"tag":"ul","data":{"content":"glossary"},"content":[{"tag":"li","content":"(function) composition"}]}]}
+                ]}
+              ]}
+            ]}]}]
+            """.trimIndent(),
+        ),
+        frequency = 6120.0,
+        score = 8.0,
+        deinflection = null,
+    )
+
     val tabeta = taberu.copy(
         termId = 5,
         deinflection = "食べた",
