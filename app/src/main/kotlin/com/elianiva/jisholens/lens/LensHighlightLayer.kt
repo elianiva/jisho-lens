@@ -1,5 +1,8 @@
 package com.elianiva.jisholens.lens
 
+import androidx.compose.ui.graphics.asAndroidBitmap
+import android.graphics.Color as AndroidColor
+import android.graphics.Bitmap
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateRectAsState
@@ -26,9 +29,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -64,7 +69,7 @@ import com.elianiva.jisholens.ui.theme.palette
 
 /**
  * The plane over the page: a soft wash per Japanese line, a mint wash that springs to the
- * selected word, and in study mode furigana and a dotted underline under unknown words.
+ * selected word, and in study mode furigana over the kanji and a marker under unknown words.
  */
 @Composable
 internal fun HighlightLayer(
@@ -80,6 +85,8 @@ internal fun HighlightLayer(
     topBarBottom: () -> Float,
 ) {
     val palette = MaterialTheme.palette
+    val surface = MaterialTheme.colorScheme.surface
+    val onSurface = MaterialTheme.colorScheme.onSurface
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val motion = LocalDecorativeMotion.current
@@ -90,12 +97,15 @@ internal fun HighlightLayer(
     var finger by remember { mutableStateOf<Offset?>(null) }
     val ready = canvas.width > 0 && canvas.height > 0 && screenSize.width > 0 && screenSize.height > 0
     val hairline = if (ready) border / fitScale(canvas, screenSize.width, screenSize.height) else border
-    val dash = remember(hairline) { PathEffect.dashPathEffect(floatArrayOf(5f * hairline / 1.5f, 4f * hairline / 1.5f)) }
     val loupe = remember { Path() }
     // Furigana are laid out once per page and per known-word change, not on every frame
     // that a sliding finger or an animation redraws.
-    val studyMarks = remember(state.study, state.lines, state.lineWords, state.knownWords, density, textMeasurer) {
-        if (state.study) studyMarks(state, textMeasurer, density) else emptyList()
+    // A hardware screenshot cannot be read pixel by pixel, so the furigana read a copy.
+    val page = remember(frozen) {
+        frozen?.asAndroidBitmap()?.let { if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }
+    }
+    val studyMarks = remember(state.study, state.lines, state.lineWords, state.knownWords, density, textMeasurer, page) {
+        if (state.study) studyMarks(state, textMeasurer, density, page) else emptyList()
     }
 
     // Lines come in one by one while the page is read, so the gesture reads the newest
@@ -210,28 +220,45 @@ internal fun HighlightLayer(
                     }
                 }
             }
+            // One dp in page pixels, so the marks keep their weight on any screenshot size.
+            val unit = hairline / 1.5f
+            // Unknown words get a sky marker, the lens's highlight color, over their lower half and a solid bar under it.
             studyMarks.forEach { mark ->
+                if (mark.known) return@forEach
                 val rect = mark.rect
-                if (!mark.known) {
-                    val y = rect.bottom + 3f
-                    drawLine(
-                        color = palette.sun.strong,
-                        start = Offset(rect.left + 2f, y),
-                        end = Offset(rect.right - 2f, y),
-                        strokeWidth = hairline * 1.4f,
-                        cap = StrokeCap.Round,
-                        pathEffect = dash,
-                    )
-                }
-                val reading = mark.reading ?: return@forEach
-                drawText(
-                    textLayoutResult = reading,
-                    color = palette.sky.strong,
-                    topLeft = Offset(
-                        x = rect.left + (rect.width() - reading.size.width) / 2f,
-                        y = (rect.top - reading.size.height - 1f).coerceAtLeast(0f),
-                    ),
+                val band = rect.height() * 0.42f
+                drawRoundRect(
+                    color = palette.sky.strong.copy(alpha = 0.4f),
+                    topLeft = Offset(rect.left - 2 * unit, rect.bottom - band),
+                    size = Size(rect.width() + 4 * unit, band + 2 * unit),
+                    cornerRadius = CornerRadius(3 * unit),
                 )
+                drawLine(
+                    color = palette.sky.strong,
+                    start = Offset(rect.left.toFloat(), rect.bottom + 3 * unit),
+                    end = Offset(rect.right.toFloat(), rect.bottom + 3 * unit),
+                    strokeWidth = 3f * unit,
+                    cap = StrokeCap.Round,
+                )
+            }
+            // Furigana print over the kanji they read, outlined in the page's own tone so
+            // they read on white pages and dark ones whatever the app theme is.
+            studyMarks.forEach { mark ->
+                mark.ruby.forEach { ruby ->
+                    val reading = ruby.reading
+                    val at = Offset(
+                        ruby.over.left + (ruby.over.width() - reading.size.width) / 2f,
+                        (ruby.over.top - reading.size.height - 2 * unit).coerceAtLeast(0f),
+                    )
+                    val (halo, ink) = when (ruby.lightPage) {
+                        true -> Color.White to Color(0xFF1D1B20)
+                        false -> Color.Black to Color.White
+                        null -> surface to onSurface
+                    }
+                    drawText(reading, color = halo, topLeft = at, drawStyle = Stroke(width = 3.5f * unit, join = StrokeJoin.Round))
+                    // The stroke style stays on the paragraph's paint, so the fill is asked for again.
+                    drawText(reading, color = ink, topLeft = at, drawStyle = Fill)
+                }
             }
             if (shown != null && boxAlpha > 0f) {
                 val grow = 4f
@@ -337,10 +364,27 @@ private fun LineSemantics(lines: List<LensLine>, canvas: IntSize, screenSize: In
     }
 }
 
-/** One word's study marks: its box, an underline when unknown, and its furigana when it fits. */
-private class StudyMark(val rect: android.graphics.Rect, val known: Boolean, val reading: TextLayoutResult?)
+/** One word's study marks: its box, whether it is known, and the furigana over its kanji runs. */
+private class StudyMark(val rect: android.graphics.Rect, val known: Boolean, val ruby: List<Ruby>)
 
-private fun studyMarks(state: LensUiState, textMeasurer: TextMeasurer, density: Density): List<StudyMark> = buildList {
+/** A reading over the kanji run in [over]; [lightPage] is null when the page cannot be read. */
+private class Ruby(val over: android.graphics.Rect, val reading: TextLayoutResult, val lightPage: Boolean?)
+
+/** Whether the page is light where a reading of this size sits over [over]. */
+private fun lightAbove(page: Bitmap, over: android.graphics.Rect, height: Int): Boolean {
+    var sum = 0f
+    var count = 0
+    for (i in 0..4) for (j in 0..2) {
+        val x = (over.left + over.width() * i / 4).coerceIn(0, page.width - 1)
+        val y = (over.top - height + height * j / 2).coerceIn(0, page.height - 1)
+        val color = page.getPixel(x, y)
+        sum += 0.2126f * AndroidColor.red(color) + 0.7152f * AndroidColor.green(color) + 0.0722f * AndroidColor.blue(color)
+        count++
+    }
+    return sum / count > 140f
+}
+
+private fun studyMarks(state: LensUiState, textMeasurer: TextMeasurer, density: Density, page: Bitmap?): List<StudyMark> = buildList {
     state.lineWords.forEach { (index, words) ->
         val line = state.lines.getOrNull(index) ?: return@forEach
         words.forEach { word ->
@@ -349,16 +393,25 @@ private fun studyMarks(state: LensUiState, textMeasurer: TextMeasurer, density: 
             val entry = word.entries.firstOrNull()
             val reading = entry?.let { Furigana.surfaceReading(word.surface, it.ruby).ifBlank { it.reading } }
                 ?.takeIf { it.isNotBlank() && it != word.surface && word.surface.hasKanji() }
-                ?.let { text ->
-                    // Measured without a color: the draw pass sets it.
-                    val style = TextStyle(
-                        fontSize = with(density) { (rect.height() * 0.30f).coerceIn(10f, 44f).toSp() },
-                        localeList = JapaneseLocale,
-                    )
-                    textMeasurer.measure(AnnotatedString(text), style = style, maxLines = 1)
-                }
-                ?.takeIf { it.size.width <= rect.width() + 8f }
-            add(StudyMark(rect, word.isKnown(state.knownWords), reading))
+            // Measured without a color: the draw pass sets it.
+            val style = TextStyle(
+                fontSize = with(density) { (rect.height() * 0.32f).coerceIn(10f, 48f).toSp() },
+                fontWeight = FontWeight.Bold,
+                localeList = JapaneseLocale,
+            )
+            // Each reading goes over its own kanji run, as ruby does in print: た over 食 in 食べた.
+            var offset = word.start
+            val ruby = reading?.let { Furigana.align(word.surface, it) }.orEmpty().mapNotNull { segment ->
+                val start = offset
+                offset += segment.text.length
+                val text = segment.reading ?: return@mapNotNull null
+                val over = line.wordRect(start, offset)
+                val measured = textMeasurer.measure(AnnotatedString(text), style = style, maxLines = 1)
+                // A reading far wider than its kanji would cover its neighbors' readings.
+                measured.takeIf { over.width() > 0 && it.size.width <= over.width() * 2.2f + 8f }
+                    ?.let { Ruby(over, it, page?.let { bitmap -> lightAbove(bitmap, over, it.size.height) }) }
+            }
+            add(StudyMark(rect, word.isKnown(state.knownWords), ruby))
         }
     }
 }
