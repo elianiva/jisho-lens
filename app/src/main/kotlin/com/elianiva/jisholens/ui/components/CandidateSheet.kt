@@ -9,7 +9,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -59,9 +58,17 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.ScanWord
 import com.elianiva.jisholens.ui.theme.headword
@@ -251,7 +258,10 @@ private fun PeekingMascot(key: Any, mood: MascotMood, modifier: Modifier = Modif
     Mascot(mood, modifier.graphicsLayer { translationY = rise.value })
 }
 
-/** Words to choose between, such as the overlapping words for one tap. The chosen one is an ink pill. */
+/**
+ * Words to choose between, such as the overlapping words for one tap, as one opaque capsule.
+ * An ink thumb springs from the chosen word to the next, so the row reads as one choice.
+ */
 @Composable
 fun CandidatePills(
     candidates: List<ScanWord>,
@@ -261,35 +271,68 @@ fun CandidatePills(
     // Room for the cat, which peeks over the card under the pills.
     endPadding: androidx.compose.ui.unit.Dp = 84.dp,
 ) {
-    Row(
-        modifier = modifier
+    // Where each word sits in the capsule, measured on layout, so the thumb can follow it.
+    val bounds = remember(candidates) { mutableStateListOf<Pair<Float, Float>>().apply { repeat(candidates.size) { add(0f to 0f) } } }
+    val target = bounds.getOrNull(selected) ?: (0f to 0f)
+    val spring = spring<Float>(dampingRatio = 0.7f, stiffness = 600f)
+    // Snaps on first layout, then springs, so the thumb does not grow in from nothing.
+    val placed = target.second > 0f
+    val left = remember { Animatable(0f) }
+    val width = remember { Animatable(0f) }
+    LaunchedEffect(target, placed) {
+        if (!placed) return@LaunchedEffect
+        if (width.value == 0f) {
+            left.snapTo(target.first)
+            width.snapTo(target.second)
+        } else {
+            launch { left.animateTo(target.first, spring) }
+            width.animateTo(target.second, spring)
+        }
+    }
+    val thumb = MaterialTheme.colorScheme.onSurface
+    Box(
+        modifier
             .fillMaxWidth()
             .padding(end = endPadding)
             .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        candidates.forEachIndexed { index, candidate ->
-            val on = index == selected
-            val source = remember { MutableInteractionSource() }
-            val container by animateColorAsState(
-                if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
-                label = "pill-container",
-            )
-            val content by animateColorAsState(
-                if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
-                label = "pill-content",
-            )
-            Text(
-                text = candidate.surface,
-                modifier = Modifier
-                    .pressScale(source)
-                    .sheetCard(container, radius = 50, lift = LocalCardLift.current)
-                    .clickable(interactionSource = source, indication = null, role = Role.Tab) { onSelect(index) }
-                    .semantics { this.selected = on }
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
-                style = MaterialTheme.typography.titleMediumEmphasized.headword,
-                color = content,
-            )
+        Row(
+            Modifier
+                .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 50, lift = LocalCardLift.current)
+                .drawBehind {
+                    if (width.value > 0f) {
+                        val inset = 4.dp.toPx()
+                        drawRoundRect(
+                            color = thumb,
+                            // Word positions are measured inside the capsule's padding, which is this inset.
+                            topLeft = Offset(left.value + inset, inset),
+                            size = Size(width.value, size.height - inset * 2),
+                            cornerRadius = CornerRadius((size.height - inset * 2) / 2),
+                        )
+                    }
+                }
+                .selectableGroup()
+                .padding(4.dp),
+        ) {
+            candidates.forEachIndexed { index, candidate ->
+                val on = index == selected
+                val source = remember { MutableInteractionSource() }
+                val content by animateColorAsState(
+                    if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
+                    label = "pill-content",
+                )
+                Text(
+                    text = candidate.surface,
+                    modifier = Modifier
+                        .onPlaced { bounds[index] = it.positionInParent().x to it.size.width.toFloat() }
+                        .pressScale(source)
+                        .clip(CircleShape)
+                        .selectable(selected = on, interactionSource = source, indication = null, role = Role.Tab) { onSelect(index) }
+                        .padding(horizontal = 16.dp, vertical = 9.dp),
+                    style = MaterialTheme.typography.titleMediumEmphasized.headword,
+                    color = content,
+                )
+            }
         }
     }
 }
