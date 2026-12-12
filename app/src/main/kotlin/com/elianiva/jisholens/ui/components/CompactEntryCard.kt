@@ -100,7 +100,7 @@ fun CompactEntryCard(
         modifier
             .fillMaxWidth()
             .sharedEntryCard(entry)
-            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow)
+            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, lift = LocalCardLift.current)
             .combinedClickable(
                 onClickLabel = expandDescription,
                 onLongClickLabel = longPressLabel,

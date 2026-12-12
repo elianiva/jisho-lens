@@ -39,10 +39,11 @@ import com.elianiva.jisholens.ui.components.MonoStyle
 import com.elianiva.jisholens.ui.components.PillButton
 import com.elianiva.jisholens.ui.components.SoftCircleButton
 import com.elianiva.jisholens.ui.components.sheetCard
+import com.elianiva.jisholens.ui.components.LocalCardLift
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
 import com.elianiva.jisholens.ui.theme.palette
 
-/** Round buttons and the meta pill. A hairline keeps them apart from a white page. */
+/** Round buttons and the meta pill. A hairline and a shadow keep them apart from a white page. */
 @Composable
 internal fun LensTopBar(
     state: LensUiState,
@@ -97,7 +98,7 @@ private fun MetaPill(state: LensUiState, container: Color) {
     Text(
         text = text,
         modifier = Modifier
-            .sheetCard(container, radius = 50, outline = lensOutline())
+            .sheetCard(container, radius = 50, outline = lensOutline(), lift = LocalCardLift.current)
             .semantics { liveRegion = LiveRegionMode.Polite }
             .padding(horizontal = 16.dp, vertical = 13.dp),
         style = MonoStyle,
@@ -114,7 +115,7 @@ private fun GlassButton(
     tint: Color = MaterialTheme.colorScheme.onSurface,
     content: @Composable () -> Unit,
 ) {
-    Box(Modifier.size(48.dp).sheetCard(container, radius = 50, outline = lensOutline()), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(48.dp).sheetCard(container, radius = 50, outline = lensOutline(), lift = LocalCardLift.current), contentAlignment = Alignment.Center) {
         SoftCircleButton(
             onClick = onClick,
             contentDescription = description,
@@ -125,7 +126,7 @@ private fun GlassButton(
     }
 }
 
-/** The hairline that stands in for a shadow on chrome over another app's page. */
+/** The hairline that, with the shadow, outlines chrome over another app's page. */
 @Composable
 private fun lensOutline(): Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
 
@@ -135,7 +136,7 @@ private fun lensOutline(): Color = MaterialTheme.colorScheme.onSurface.copy(alph
 internal fun StatusPill(text: String, mood: MascotMood) {
     Row(
         modifier = Modifier
-            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 50, outline = lensOutline())
+            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 50, outline = lensOutline(), lift = LocalCardLift.current)
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
             .padding(start = 14.dp, end = 24.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -155,7 +156,7 @@ internal fun NoEntryCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow)
+            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, lift = LocalCardLift.current)
             .padding(start = 24.dp, top = 20.dp, end = 20.dp, bottom = 18.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -224,7 +225,7 @@ internal fun MessageCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow)
+            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, lift = LocalCardLift.current)
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
             .padding(start = 24.dp, top = 22.dp, end = 22.dp, bottom = 18.dp),
     ) {

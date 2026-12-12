@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - turn the tab bar into a floating card: the selected tab sits on a mint pill and stretches its name out beside the icon, so the other tabs squeeze in. The pill's front edge runs ahead and its back edge lags, and the card squashes while the pill is stretched
+- darken the page under the lens while it is read: a translucent veil fades in, heaviest at the top and bottom and light over the text in the middle, and the lens's buttons and cards cast a soft shadow, so they stand apart from a white page
 
 ## [2.0.0-rc.12] - 2026-12-12
 

@@ -280,7 +280,7 @@ fun CandidatePills(
                 text = candidate.surface,
                 modifier = Modifier
                     .pressScale(source)
-                    .sheetCard(container, radius = 50)
+                    .sheetCard(container, radius = 50, lift = LocalCardLift.current)
                     .clickable(interactionSource = source, indication = null, role = Role.Tab) { onSelect(index) }
                     .semantics { this.selected = on }
                     .padding(horizontal = 18.dp, vertical = 10.dp),

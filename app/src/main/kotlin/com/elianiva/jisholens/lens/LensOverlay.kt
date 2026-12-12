@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -57,6 +58,7 @@ import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.ui.components.CandidateSheet
 import com.elianiva.jisholens.ui.components.ExpandedEntrySheet
 import com.elianiva.jisholens.ui.components.LocalDecorativeMotion
+import com.elianiva.jisholens.ui.components.LocalCardLift
 import com.elianiva.jisholens.ui.components.LocalSharedEntryLayout
 import com.elianiva.jisholens.ui.components.LocalSharedEntryVisibility
 import com.elianiva.jisholens.ui.components.MascotMood
@@ -122,11 +124,20 @@ fun LensOverlayContent(
     // The page flashes once as it freezes, like a shutter.
     val flash = remember(frozen) { Animatable(if (motion && frozen != null) 0.32f else 0f) }
     LaunchedEffect(frozen) { flash.animateTo(0f, tween(360, easing = FastOutSlowInEasing)) }
+    // The page darkens as it is read, most at the top and bottom where the chrome sits and
+    // least in the middle where the text is, then eases off a little once the lines are in.
+    // It keeps the white cards apart from a white page.
+    val veil = remember { Animatable(0f) }
+    LaunchedEffect(state.scanning) {
+        val target = if (state.scanning) 1f else 0.8f
+        if (motion) veil.animateTo(target, tween(if (state.scanning) 1200 else 500, easing = FastOutSlowInEasing)) else veil.snapTo(target)
+    }
 
     // The page stays composed under the full entry, so coming back does not replay its
     // entrance, and the entry card grows into the full entry and shrinks back into it.
     SharedTransitionLayout(modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalSharedEntryLayout provides this) {
+        // Cards float a little over the page.
+        CompositionLocalProvider(LocalSharedEntryLayout provides this, LocalCardLift provides 10.dp) {
             Box(Modifier.fillMaxSize()) {
                 if (frozen != null) {
                     Image(
@@ -136,7 +147,12 @@ fun LensOverlayContent(
                         contentScale = ContentScale.FillBounds,
                     )
                 }
-                Box(Modifier.fillMaxSize().drawBehind { drawRect(Color(0xFF140E1C).copy(alpha = dim.value)) })
+                Box(
+                    Modifier.fillMaxSize().drawBehind {
+                        drawRect(VeilBrush, alpha = veil.value)
+                        drawRect(Shade.copy(alpha = dim.value))
+                    },
+                )
                 if (state.scanning) ScanBeam()
                 HighlightLayer(
                     state = state,
@@ -184,6 +200,8 @@ fun LensOverlayContent(
                                 transitionSpec = {
                                     (slideInVertically(spring(dampingRatio = 0.72f, stiffness = 420f)) { it / 3 } + fadeIn(tween(180)))
                                         .togetherWith(slideOutVertically(tween(160)) { it / 5 } + fadeOut(tween(120)))
+                                        // Unclipped, so the card's shadow is not cut off while it resizes.
+                                        .using(SizeTransform(clip = false))
                                 },
                                 contentAlignment = Alignment.BottomCenter,
                                 label = "lens-sheet",
@@ -279,5 +297,15 @@ private fun ScanBeam() {
         drawLine(hue.copy(alpha = 0.7f), Offset(0f, y), Offset(size.width, y), 1.5.dp.toPx(), StrokeCap.Round)
     }
 }
+
+private val Shade = Color(0xFF140E1C)
+
+/** Translucent plum-black, heaviest at the top and bottom edges and lightest over the middle. */
+private val VeilBrush = Brush.verticalGradient(
+    0f to Shade.copy(alpha = 0.55f),
+    0.3f to Shade.copy(alpha = 0.14f),
+    0.6f to Shade.copy(alpha = 0.14f),
+    1f to Shade.copy(alpha = 0.62f),
+)
 
 private enum class SheetKind { Loading, Lookup, Message, Word, NoEntry, Hint }

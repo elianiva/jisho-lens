@@ -20,6 +20,10 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,13 +113,23 @@ fun WithoutDecorativeMotion(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalDecorativeMotion provides false, content = content)
 }
 
+/** How far cards float off what is under them. Flat in the app; the lens lifts its cards off another app's page. */
+val LocalCardLift = staticCompositionLocalOf { 0.dp }
+
 /**
- * The flat card every sheet sits on: big round corners and no shadow. Over another app's
- * page, where a white card can meet a white page, [outline] draws a hairline instead.
+ * The card every sheet sits on: big round corners, and no shadow unless it is [lift]ed. Over
+ * another app's page, where a white card can meet a white page, [outline] adds a hairline.
  */
-fun Modifier.sheetCard(color: Color, radius: Int = 36, outline: Color = Color.Transparent): Modifier {
+fun Modifier.sheetCard(color: Color, radius: Int = 36, outline: Color = Color.Transparent, lift: Dp = 0.dp): Modifier {
     val shape = RoundedCornerShape(radius.dp)
-    return clip(shape)
+    return then(
+        if (lift > 0.dp) {
+            Modifier.dropShadow(shape, Shadow(radius = lift * 2, color = Color.Black, offset = DpOffset(0.dp, lift / 2), alpha = 0.28f))
+        } else {
+            Modifier
+        },
+    )
+        .clip(shape)
         .background(color)
         .then(if (outline.alpha > 0f) Modifier.border(1.5.dp, outline, shape) else Modifier)
 }
