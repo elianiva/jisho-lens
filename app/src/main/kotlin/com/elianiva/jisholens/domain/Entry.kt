@@ -20,6 +20,11 @@ data class Entry(
     val deinflection: String?,
     /** The rules that were applied to reach the entry, such as causative and passive. */
     val deinflectionReasons: List<String> = emptyList(),
+    /**
+     * Every form along the chain, from the surface to the dictionary form: the text each of
+     * [deinflectionReasons] was applied to, then the form the last one reached.
+     */
+    val deinflectionForms: List<String> = emptyList(),
     /** Pitch accents from the dictionary's `pitch` metadata, usually one. */
     val pitch: List<PitchAccent> = emptyList(),
 )

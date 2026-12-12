@@ -210,7 +210,11 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
         return terms.map { term ->
             val entry = found.getValue(term.termId)
             val deinflection = term.deinflection ?: return@map entry
-            entry.copy(deinflection = deinflection.originalText, deinflectionReasons = deinflection.reasons)
+            entry.copy(
+                deinflection = deinflection.originalText,
+                deinflectionReasons = deinflection.reasons,
+                deinflectionForms = deinflection.forms + deinflection.text,
+            )
         }
     }
 

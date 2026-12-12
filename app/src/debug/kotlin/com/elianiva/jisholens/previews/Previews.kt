@@ -31,6 +31,7 @@ import com.elianiva.jisholens.data.Settings
 import com.elianiva.jisholens.dictionary.DictionaryRecord
 import com.elianiva.jisholens.dictionary.ImportSummary
 import com.elianiva.jisholens.ui.components.ComponentDownloadPill
+import com.elianiva.jisholens.ui.components.CompactEntryCard
 import com.elianiva.jisholens.ui.components.EntryCard
 import com.elianiva.jisholens.ui.components.WithoutDecorativeMotion
 import com.elianiva.jisholens.ui.screens.DictionariesContent
@@ -181,6 +182,18 @@ fun EntryCardLight() = Frame(false) {
 @Composable
 fun EntryCardDark() = Frame(true) {
     Box(Modifier.padding(16.dp)) { EntryCard(Samples.taberu, noMedia, onQuery = {}) }
+}
+
+@Preview(name = "Compact entry deinflected", widthDp = W, heightDp = 760)
+@Composable
+fun CompactEntryDeinflected() = Frame(false) {
+    Box(Modifier.padding(16.dp)) { CompactEntryCard(Samples.taberareta, onExpand = {}, onSpeak = {}) }
+}
+
+@Preview(name = "Compact entry deinflected dark", widthDp = W, heightDp = 760)
+@Composable
+fun CompactEntryDeinflectedDark() = Frame(true) {
+    Box(Modifier.padding(16.dp)) { CompactEntryCard(Samples.taberareta, onExpand = {}, onSpeak = {}) }
 }
 
 @Preview(name = "Scan home", widthDp = W, heightDp = H)

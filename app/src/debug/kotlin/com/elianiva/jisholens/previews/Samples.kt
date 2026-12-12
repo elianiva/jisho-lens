@@ -56,12 +56,14 @@ internal object Samples {
         // The deinflector records reasons as it peels the surface back, so the last
         // one applied, causative, is the last item in this list.
         deinflectionReasons = listOf("past", "(unstressed infinitive)", "passive/potential", "causative"),
+        deinflectionForms = listOf("食べさせられた", "食べさせられ", "食べさせられる", "食べさせる", "食べる"),
     )
 
     val tabeta = taberu.copy(
         termId = 5,
         deinflection = "食べた",
         deinflectionReasons = listOf("past"),
+        deinflectionForms = listOf("食べた", "食べる"),
     )
 
     val miru = Entry(
@@ -183,6 +185,7 @@ internal object Samples {
         termId = 9,
         deinflection = "美味しかった",
         deinflectionReasons = listOf("past"),
+        deinflectionForms = listOf("美味しかった", "美味しい"),
     )
 
     val scanWords = listOf(

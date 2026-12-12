@@ -67,6 +67,29 @@ class DeinflectionPhraseTest {
     }
 
     @Test
+    fun `the ladder adds one ending per named rule`() {
+        val ladder = deinflectionLadder(
+            reasons = listOf("past", "(ka stem)", "negative", "(mizenkei)", "passive/potential"),
+            forms = listOf("見られなかった", "見られなか", "見られない", "見られな", "見られる", "見る"),
+            gloss = "to see, to look; to examine",
+        )
+        assertEquals(
+            listOf(
+                LadderStep("見る", "", null, "see"),
+                LadderStep("見られる", "られる", "passive or potential", "be seen"),
+                LadderStep("見られない", "ない", "negative", "not be seen"),
+                LadderStep("見られなかった", "かった", "past", "was not seen"),
+            ),
+            ladder,
+        )
+    }
+
+    @Test
+    fun `forms that do not line up give no ladder`() {
+        assertEquals(emptyList<LadderStep>(), deinflectionLadder(listOf("past"), listOf("食べた"), "to eat"))
+    }
+
+    @Test
     fun `a missing gloss still gives the chain`() {
         val phrase = deinflectionPhrase(listOf("past"), null)
         assertEquals(listOf("past"), phrase?.steps)

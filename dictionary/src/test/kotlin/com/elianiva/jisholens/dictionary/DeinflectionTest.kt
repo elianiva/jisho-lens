@@ -18,6 +18,19 @@ class DeinflectionTest {
     }
 
     @Test
+    fun `each reason keeps the text it was applied to`() {
+        val form = Deinflector.default.deinflect("見られなかった")
+            .first { it.text == "見る" && it.reasons.contains("passive/potential") }
+
+        assertEquals(form.reasons.size, form.forms.size)
+        val described = form.reasons.zip(form.forms).filter { (reason, _) -> !reason.startsWith("(") }
+        assertEquals(
+            listOf("past" to "見られなかった", "negative" to "見られない", "passive/potential" to "見られる"),
+            described,
+        )
+    }
+
+    @Test
     fun `deinflects a godan past, passive, and causative`() {
         val deinflector = Deinflector.default
 

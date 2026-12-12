@@ -41,12 +41,21 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.elianiva.jisholens.dictionary.Glossary
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.PitchAccent
 import com.elianiva.jisholens.domain.PitchShape
+import com.elianiva.jisholens.domain.LadderStep
+import com.elianiva.jisholens.domain.deinflectionLadder
 import com.elianiva.jisholens.domain.deinflectionPhrase
 import com.elianiva.jisholens.domain.isHigh
 import com.elianiva.jisholens.domain.label
@@ -84,6 +93,7 @@ fun CompactEntryCard(
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val gloss = remember(entry) { Glossary.text(entry.glossary) }
     val phrase = remember(entry) { deinflectionPhrase(entry.deinflectionReasons, gloss) }
+    val ladder = remember(entry) { deinflectionLadder(entry.deinflectionReasons, entry.deinflectionForms, gloss) }
     Column(
         modifier
             .fillMaxWidth()
@@ -102,7 +112,7 @@ fun CompactEntryCard(
             )
             .padding(start = 24.dp, top = 20.dp, end = 22.dp, bottom = 18.dp),
     ) {
-        val reached = entry.deinflection?.let { surface ->
+        val reached = entry.deinflection?.takeIf { ladder.isEmpty() }?.let { surface ->
             listOfNotNull(surface, phrase?.chain).joinToString(" · ")
         }
         if (reached != null || position != null) {
@@ -144,17 +154,10 @@ fun CompactEntryCard(
         val pitch = entry.pitch.firstOrNull()
         if (pitch != null) PitchDots(pitch, entry.reading, Modifier.padding(top = 6.dp, bottom = 2.dp))
         EntryChips(entry, pitch, Modifier.padding(top = 6.dp))
-        val compact = compactGloss(gloss)
-        if (compact.isNotBlank()) {
-            Text(
-                text = compact,
-                modifier = Modifier.padding(top = 8.dp),
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        phrase?.meaning?.let { meaning ->
+        if (ladder.isNotEmpty()) InflectionLadder(ladder, Modifier.padding(top = 16.dp))
+        val senses = remember(gloss) { senses(gloss) }
+        if (senses.isNotEmpty()) TwoSenses(senses, Modifier.padding(top = if (ladder.isEmpty()) 10.dp else 16.dp))
+        if (ladder.isEmpty()) phrase?.meaning?.let { meaning ->
             Text(
                 text = "“$meaning”",
                 modifier = Modifier.padding(top = 2.dp),
@@ -312,6 +315,113 @@ fun PitchDots(accent: PitchAccent, fallbackReading: String, modifier: Modifier =
     )
 }
 
-/** The first two senses as one paragraph; the full entry has the rest. */
-internal fun compactGloss(text: String): String =
-    text.split(';').take(2).joinToString(";").trim()
+/**
+ * How the word on the page was built, top to bottom: each row is the word one rule later
+ * with the ending that rule added, its meaning on the right, and the rule names the line
+ * between two rows. The last row is the word on the page and what it means.
+ */
+@Composable
+private fun InflectionLadder(steps: List<LadderStep>, modifier: Modifier = Modifier) {
+    val lilac = MaterialTheme.palette.lilac
+    val card = MaterialTheme.colorScheme.surfaceContainerLow
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val softEnding = lerp(lilac.strong, card, 0.28f)
+    val hairline = lerp(lilac.strong, card, 0.84f)
+    val wordStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold).headword
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(lerp(lilac.wash, card, 0.55f))
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+    ) {
+        steps.forEachIndexed { index, step ->
+            if (step.rule != null) {
+                Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.weight(1f).height(1.dp).background(hairline))
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = softEnding)) { append("+ ") }
+                            append(step.rule.uppercase())
+                        },
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                        style = MonoStyle.copy(fontSize = 10.5.sp),
+                        color = muted,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.weight(1f).height(1.dp).background(hairline))
+                }
+            }
+            val last = index == steps.lastIndex
+            val word = buildAnnotatedString {
+                append(step.form.removeSuffix(step.ending))
+                withStyle(SpanStyle(color = if (last) lilac.strong else softEnding)) { append(step.ending) }
+            }
+            // A long meaning wraps under the word and stays right-aligned.
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(word, style = if (last) MaterialTheme.typography.titleMedium.headword else wordStyle)
+                step.meaning?.let { meaning ->
+                    Text(
+                        text = meaning,
+                        modifier = Modifier.weight(1f),
+                        style = if (last) MaterialTheme.typography.titleMediumEmphasized else MaterialTheme.typography.bodyMedium,
+                        color = if (last) MaterialTheme.colorScheme.onSurface else muted,
+                        textAlign = TextAlign.End,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The first two senses, one line each with the lead gloss bold, then a count of the rest. */
+@Composable
+private fun TwoSenses(senses: List<String>, modifier: Modifier = Modifier) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        senses.take(2).forEachIndexed { index, sense ->
+            val split = leadGlossEnd(sense)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                MonoLabel("${index + 1}", Modifier.width(22.dp))
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(sense.substring(0, split)) }
+                        withStyle(SpanStyle(color = muted)) { append(sense.substring(split)) }
+                    },
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        val rest = senses.size - 2
+        if (rest > 0) {
+            Text(
+                text = if (rest == 1) "+1 more sense" else "+$rest more senses",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+/** The senses of a flattened gloss, which joins them with `;`. */
+internal fun senses(gloss: String): List<String> =
+    gloss.split(';').map(String::trim).filter(String::isNotEmpty)
+
+/** Where the lead gloss of a sense ends: at its first comma outside parentheses. */
+private fun leadGlossEnd(sense: String): Int {
+    var depth = 0
+    sense.forEachIndexed { index, char ->
+        when (char) {
+            '(' -> depth++
+            ')' -> depth = (depth - 1).coerceAtLeast(0)
+            ',' -> if (depth == 0) return index
+        }
+    }
+    return sense.length
+}

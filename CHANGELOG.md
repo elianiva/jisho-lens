@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- show how an inflected word was built on the scan card as a ladder: the dictionary form, then one row per rule with the ending it added and what the word means at that step, down to the word on the page. 食べさせられた reads 食べる eat, 食べさせる make (someone) eat, 食べさせられる be made to eat, 食べさせられた was made to eat
+- show the first two senses on the scan card as numbered lines with the lead gloss in bold, and count the rest, instead of one three-line paragraph
+
 ## [2.0.0-rc.10] - 2026-12-11
 
 ### Added

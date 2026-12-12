@@ -14,6 +14,8 @@ data class Deinflection(
     val tags: List<String>,
     /** Rule descriptions in the order that the deinflector applied them. */
     val reasons: List<String>,
+    /** The text each rule in [reasons] was applied to, such as 食べさせられた for `past`. */
+    val forms: List<String> = emptyList(),
 )
 
 /**
@@ -86,12 +88,10 @@ class Deinflector private constructor(private val rules: List<Rule>) {
                         val newTags = nextTags(form, rule)
                         if (!seen.add(FormKey(newText, newTags))) continue
 
-                        val reasons = if (rule.detail.isEmpty()) {
-                            form.reasons
-                        } else {
-                            form.reasons + rule.detail
-                        }
-                        val deinflection = Deinflection(original, newText, newTags, reasons)
+                        val described = rule.detail.isNotEmpty()
+                        val reasons = if (described) form.reasons + rule.detail else form.reasons
+                        val forms = if (described) form.forms + form.text else form.forms
+                        val deinflection = Deinflection(original, newText, newTags, reasons, forms)
                         discovered.add(deinflection)
                         next.add(deinflection)
                         if (discovered.size >= MAX_STATES) break

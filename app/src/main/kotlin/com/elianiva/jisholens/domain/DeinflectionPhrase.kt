@@ -33,6 +33,44 @@ fun deinflectionPhrase(reasons: List<String>, gloss: String?): DeinflectionPhras
     )
 }
 
+/**
+ * One rung of the inflection ladder: the word after one more rule, the ending that rule
+ * added, the rule's name, and what the word means at that point.
+ */
+data class LadderStep(
+    val form: String,
+    val ending: String,
+    val rule: String?,
+    val meaning: String?,
+)
+
+/**
+ * The chain as a ladder from the dictionary form down to the surface, one step per rule a
+ * reader would name, such as 食べる, 食べさせる, 食べさせられる, 食べさせられた. [forms]
+ * holds the text each reason was applied to, then the dictionary form, so it is one longer
+ * than [reasons]. Returns an empty list when the forms do not line up or no rule is worth a step.
+ */
+fun deinflectionLadder(reasons: List<String>, forms: List<String>, gloss: String?): List<LadderStep> {
+    if (forms.size != reasons.size + 1 || reasons.none(::semantic)) return emptyList()
+    val base = gloss?.let(::firstSense)
+    val steps = mutableListOf(LadderStep(forms.last(), "", null, base))
+    val applied = mutableListOf<String>()
+    for (index in reasons.indices.reversed()) {
+        val reason = reasons[index]
+        if (!semantic(reason)) continue
+        applied += reason
+        val form = forms[index]
+        val previous = steps.last().form
+        steps += LadderStep(
+            form = form,
+            ending = form.substring(form.commonPrefixWith(previous).length),
+            rule = stepLabel(reason),
+            meaning = base?.let { deriveMeaning(it, applied) }?.takeIf { it.isNotBlank() },
+        )
+    }
+    return steps
+}
+
 private val labels = mapOf(
     "causative" to "causative",
     "short causative" to "short causative",
