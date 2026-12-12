@@ -46,6 +46,13 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import com.elianiva.jisholens.ui.components.pressScale
 import com.elianiva.jisholens.ui.components.Mascot
 import com.elianiva.jisholens.ui.components.MascotMood
 import com.elianiva.jisholens.ui.components.MonoStyle
@@ -65,8 +72,8 @@ internal fun LensTopBar(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val palette = MaterialTheme.palette
-    val card = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f)
+    // Opaque, so the chrome and the study toggle's state read the same over any page.
+    val card = MaterialTheme.colorScheme.surfaceContainerLow
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -78,14 +85,7 @@ internal fun LensTopBar(
         GlassButton(onClick = onClose, description = "Close the lens", container = card) {
             Icon(Icons.Rounded.Close, null, Modifier.size(20.dp))
         }
-        GlassButton(
-            onClick = onToggleStudy,
-            description = if (state.study) "Hide furigana and unknown words" else "Show furigana and unknown words",
-            container = if (state.study) palette.lilac.wash else card,
-            tint = if (state.study) palette.lilac.strong else MaterialTheme.colorScheme.onSurface,
-        ) {
-            Text("読", style = MaterialTheme.typography.titleMediumEmphasized.copy(localeList = JapaneseLocale))
-        }
+        StudyToggle(on = state.study, onToggle = onToggleStudy, card = card)
         Spacer(Modifier.weight(1f))
         MetaPill(state, card)
     }
@@ -152,19 +152,45 @@ private fun MetaPill(state: LensUiState, container: Color) {
     }
 }
 
+/**
+ * 読 alone when study mode is off. On, it grows into an ink pill that reads 読 Study, so the
+ * state shows in its shape, its color, and its words.
+ */
+@Composable
+private fun StudyToggle(on: Boolean, onToggle: () -> Unit, card: Color) {
+    val source = remember { MutableInteractionSource() }
+    val container by animateColorAsState(if (on) MaterialTheme.colorScheme.onSurface else card, label = "study-container")
+    val content by animateColorAsState(if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface, label = "study-content")
+    Row(
+        Modifier
+            .pressScale(source, pressed = 0.9f)
+            .height(48.dp)
+            .widthIn(min = 48.dp)
+            .sheetCard(container, radius = 50, outline = lensOutline(), lift = LocalCardLift.current)
+            .toggleable(value = on, interactionSource = source, indication = null, role = Role.Switch) { onToggle() }
+            .semantics { contentDescription = "Study mode, furigana and unknown words" }
+            // Inside the card, so its clip never cuts the card's shadow.
+            .animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec())
+            .padding(horizontal = if (on) 16.dp else 0.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("読", style = MaterialTheme.typography.titleMediumEmphasized.copy(localeList = JapaneseLocale), color = content)
+        if (on) Text("Study", style = MaterialTheme.typography.labelLargeEmphasized, color = content)
+    }
+}
+
 @Composable
 private fun GlassButton(
     onClick: () -> Unit,
     description: String,
     container: Color,
-    tint: Color = MaterialTheme.colorScheme.onSurface,
     content: @Composable () -> Unit,
 ) {
     Box(Modifier.size(48.dp).sheetCard(container, radius = 50, outline = lensOutline(), lift = LocalCardLift.current), contentAlignment = Alignment.Center) {
         SoftCircleButton(
             onClick = onClick,
             contentDescription = description,
-            tint = tint,
             container = Color.Transparent,
             content = content,
         )

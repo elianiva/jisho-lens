@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- make the lens's study button easy to read: off it is 読 on an opaque white button, and on it grows into an ink pill that reads 読 Study. The lens's close button and line count are opaque too, so they no longer blur into the page
 - show a word's grammar on the scan card as you meet it in the word: the kana a verb's ending moves through, such as ら り る れ ろ for 怒る and only る for 食べる, the する and の forms a noun takes, such as 合成する and 合成の, and を for a word that takes an object or が for one that takes none
 
 ### Fixed
