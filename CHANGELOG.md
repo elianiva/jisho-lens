@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - open a word's full entry without building every sense at once, so entries with dozens of senses such as か and 掛ける open straight away
 - lay out full entries by what each part is: part of speech and usage labels as colored pills, numbered senses on mint coins with their glosses on one line, notes on a small sun card, examples on lilac cards with the keyword marked, and cross-references as linked cards; example footnote numbers are gone
+- replace the `Entry // 2 dictionaries` style labels with real UI: section titles carry their count in a mint bubble, each dictionary has its own shape and color, a deinflected word shows its steps as pills joined by arrows, the candidate counter is a row of page dots, file names, sizes, and licences sit on pills, the lens shows a pulsing dot while it reads, and on and kun readings are marked 音 and 訓
 
 ### Fixed
 

@@ -1,5 +1,9 @@
 package com.elianiva.jisholens.ui.screens
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
+import com.elianiva.jisholens.ui.components.InfoPill
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
@@ -215,7 +219,12 @@ private fun ReaderPage(
                 scrollBehavior = scroll,
                 title = { Text("Read") },
                 subtitle = state.fileName?.let { name ->
-                    { MonoLabel("$name // ${state.lines.size} lines") }
+                    {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
+                            InfoPill(name, Modifier.weight(1f, fill = false), icon = Icons.AutoMirrored.Rounded.InsertDriveFile, hue = MaterialTheme.palette.lilac)
+                            InfoPill(if (state.lines.size == 1) "1 line" else "${state.lines.size} lines", icon = Icons.AutoMirrored.Rounded.Notes)
+                        }
+                    }
                 },
                 actions = {
                     SoftCircleButton(

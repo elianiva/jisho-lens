@@ -1,5 +1,8 @@
 package com.elianiva.jisholens.ui.screens
 
+import androidx.compose.material.icons.rounded.CenterFocusWeak
+import com.elianiva.jisholens.ui.components.InfoPill
+import com.elianiva.jisholens.ui.components.SectionHeader
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -206,8 +209,6 @@ fun ScanHomeContent(
                 style = MaterialTheme.typography.labelMediumEmphasized.copy(localeList = JapaneseLocale),
                 color = palette.berry.strong,
             )
-            Spacer(Modifier.weight(1f))
-            MonoLabel("$month // $day")
         }
         if (!hasDictionary) {
             Row(
@@ -251,7 +252,7 @@ fun ScanHomeContent(
                 )
             },
         ) {
-            MonoLabel("Screen lens", color = palette.sky.strong)
+            InfoPill("Screen lens", icon = Icons.Rounded.CenterFocusWeak, hue = palette.sky)
             Text(
                 text = if (assistant) "Ready" else "Set as assistant",
                 modifier = Modifier.padding(top = 10.dp),
@@ -288,7 +289,7 @@ fun ScanHomeContent(
             ActionTile(4, "Gallery", Icons.Rounded.PhotoLibrary, if (hasDictionary) onGallery else onOpenDictionaries, Modifier.weight(1f))
         }
         if (recent.isNotEmpty()) {
-            MonoLabel("Recent // ${lookups.size}", Modifier.padding(start = 4.dp, top = 14.dp))
+            SectionHeader("Recent", Modifier.padding(start = 4.dp, top = 10.dp), count = lookups.size)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 recent.forEachIndexed { index, word ->
                     WordPill(word, onClick = { onOpenWord(word) }, Modifier.jellyIn(word, appear = true, delayMillis = 260 + index * 45))

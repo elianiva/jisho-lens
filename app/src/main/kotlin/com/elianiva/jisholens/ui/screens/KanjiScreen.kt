@@ -1,5 +1,10 @@
 package com.elianiva.jisholens.ui.screens
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import com.elianiva.jisholens.ui.components.DictionaryTag
+import com.elianiva.jisholens.ui.components.SectionHeader
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -168,7 +173,7 @@ private fun KanjiBody(
         }
         if (words.isNotEmpty()) {
             item {
-                MonoLabel("Words with ${detail.character} // ${words.size}", Modifier.padding(start = 4.dp, top = 14.dp))
+                SectionHeader("Words with ${detail.character}", Modifier.padding(start = 4.dp, top = 14.dp), count = words.size)
             }
             items(words, key = { "${it.termId}:${it.dictionaryId}" }) { entry ->
                 var editingNote by remember(entry.expression) { mutableStateOf(false) }
@@ -213,7 +218,7 @@ private fun KanjiHero(detail: KanjiDetail) {
             style = MaterialTheme.typography.displayLarge.copy(fontSize = 120.sp, lineHeight = 132.sp).headword,
         )
         if (detail.dictionaryTitle.isNotBlank()) {
-            MonoLabel(detail.dictionaryTitle, Modifier.padding(top = 6.dp))
+            DictionaryTag(detail.dictionaryTitle, Modifier.padding(top = 6.dp))
         }
     }
 }
@@ -221,15 +226,26 @@ private fun KanjiHero(detail: KanjiDetail) {
 @Composable
 private fun ReadingsCard(detail: KanjiDetail) {
     Card {
-        if (detail.onyomi.isNotEmpty()) ReadingRow("On", detail.onyomi)
-        if (detail.kunyomi.isNotEmpty()) ReadingRow("Kun", detail.kunyomi)
+        if (detail.onyomi.isNotEmpty()) ReadingRow("音", "On readings", MaterialTheme.palette.sky, detail.onyomi)
+        if (detail.kunyomi.isNotEmpty()) ReadingRow("訓", "Kun readings", MaterialTheme.palette.berry, detail.kunyomi)
     }
 }
 
 @Composable
-private fun ReadingRow(label: String, readings: List<String>) {
+private fun ReadingRow(mark: String, description: String, hue: Hue, readings: List<String>) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-        MonoLabel(label, Modifier.width(32.dp).padding(top = 12.dp))
+        // 音 and 訓 are what a dictionary prints beside on and kun readings.
+        Box(
+            Modifier
+                .padding(top = 2.dp)
+                .size(32.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(hue.wash)
+                .semantics { contentDescription = description },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(mark, style = MaterialTheme.typography.titleMediumEmphasized.copy(localeList = JapaneseLocale), color = hue.strong)
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             readings.forEach { reading ->
                 Text(
@@ -248,7 +264,7 @@ private fun ReadingRow(label: String, readings: List<String>) {
 @Composable
 private fun MeaningCard(detail: KanjiDetail) {
     Card {
-        MonoLabel("Meaning")
+        SectionHeader("Meaning")
         Text(
             text = Glossary.text(detail.meanings),
             style = MaterialTheme.typography.titleMedium.copy(localeList = JapaneseLocale),
@@ -311,7 +327,7 @@ private fun StatTile(label: String, value: String, hue: Hue?, modifier: Modifier
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        MonoLabel(label, color = hue?.strong ?: MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, style = MaterialTheme.typography.labelLargeEmphasized, color = hue?.strong ?: MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
             text = value,
             style = MaterialTheme.typography.headlineSmallEmphasized.copy(

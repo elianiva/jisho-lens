@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.ui.components
 
+import androidx.compose.material.icons.rounded.Lightbulb
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.Image
@@ -333,7 +334,7 @@ private fun NoteCallout(element: JsonObject, onQuery: (String) -> Unit, modifier
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        MonoLabel("NOTE", Modifier.padding(top = 3.dp), color = sun.strong)
+        Icon(Icons.Rounded.Lightbulb, contentDescription = "Note", modifier = Modifier.padding(top = 1.dp).size(18.dp), tint = sun.strong)
         Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
     }
 }

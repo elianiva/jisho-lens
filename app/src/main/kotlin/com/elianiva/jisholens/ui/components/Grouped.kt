@@ -35,7 +35,7 @@ fun roundRowShapes(): ListItemShapes {
 
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    MonoLabel(text = text, modifier = modifier.padding(start = 16.dp, top = 24.dp, bottom = 8.dp))
+    SectionHeader(text, modifier.padding(start = 16.dp, top = 20.dp, bottom = 4.dp))
 }
 
 /** Segmented items are white cards on the paper, like every other card. */

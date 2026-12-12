@@ -1,5 +1,8 @@
 package com.elianiva.jisholens.ui.components
 
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.layout.Box
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -85,7 +88,7 @@ fun CompactEntryCard(
     note: String = "",
     onEditNote: (() -> Unit)? = null,
     expandDescription: String = "Open the full entry",
-    position: String? = null,
+    page: Pair<Int, Int>? = null,
     onLongPress: (() -> Unit)? = null,
     longPressLabel: String? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
@@ -114,13 +117,13 @@ fun CompactEntryCard(
             )
             .padding(start = 24.dp, top = 20.dp, end = 22.dp, bottom = 18.dp),
     ) {
-        val reached = entry.deinflection?.takeIf { ladder.isEmpty() }?.let { surface ->
-            listOfNotNull(surface, phrase?.chain).joinToString(" · ")
-        }
-        if (reached != null || position != null) {
-            Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                MonoLabel(reached.orEmpty(), Modifier.weight(1f))
-                if (position != null) MonoLabel(position)
+        val reached = entry.deinflection?.takeIf { ladder.isEmpty() }
+        if (reached != null || page != null) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    if (reached != null) ReachedChain(reached, phrase?.steps.orEmpty())
+                }
+                if (page != null) PageDots(count = page.second, selected = page.first)
             }
         }
         // A long reading moves under the headword instead of squeezing it to nothing.
@@ -222,9 +225,10 @@ internal fun EntryChips(entry: Entry, pitch: PitchAccent?, modifier: Modifier = 
         jlpt?.let { Chip("JLPT N$it", palette.lime) }
         pattern?.let { (name, hue) -> Chip(name.replaceFirstChar(Char::uppercase), hue) }
         entry.frequency?.let { rank ->
-            MonoLabel(
-                text = "#" + "%,d".format(rank.toLong()),
-                modifier = Modifier.semantics { contentDescription = "Frequency rank ${rank.toLong()}" },
+            InfoPill(
+                "%,d".format(rank.toLong()),
+                Modifier.semantics(mergeDescendants = true) { contentDescription = "Frequency rank ${rank.toLong()}" },
+                icon = Icons.AutoMirrored.Rounded.TrendingUp,
             )
         }
     }
@@ -413,7 +417,14 @@ private fun TwoSenses(senses: List<String>, modifier: Modifier = Modifier) {
         senses.take(2).forEachIndexed { index, sense ->
             val split = leadGlossEnd(sense)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                MonoLabel("${index + 1}", Modifier.width(22.dp))
+                Box(Modifier.width(28.dp)) {
+                    Text(
+                        "${index + 1}",
+                        modifier = Modifier.size(20.dp).clip(CircleShape).background(MaterialTheme.palette.mint.wash).wrapContentSize(),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.palette.mint.strong,
+                    )
+                }
                 Text(
                     text = buildAnnotatedString {
                         withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(sense.substring(0, split)) }

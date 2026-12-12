@@ -1,5 +1,7 @@
 package com.elianiva.jisholens.ui.components
 
+import androidx.compose.ui.text.style.TextOverflow
+import com.elianiva.jisholens.ui.theme.JapaneseLocale
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.animateColorAsState
@@ -180,7 +182,7 @@ fun CandidateSheet(
                 onExpand = onExpand,
                 note = note,
                 onEditNote = if (onSaveNote != null) ({ editingNote = true }) else null,
-                position = if (candidates.size > 1) "${selectedCandidate + 1} / ${candidates.size}" else null,
+                page = if (candidates.size > 1) selectedCandidate to candidates.size else null,
                 onLongPress = { onCopy(entry.expression) },
                 longPressLabel = "Copy ${entry.expression}",
                 actions = {
@@ -343,13 +345,14 @@ fun ExpandedEntrySheet(
                 SoftCircleButton(onClick = onBack, contentDescription = "Back") {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, null)
                 }
-                MonoLabel(
-                    text = "Entry // ${entries.size} ${if (entries.size == 1) "dictionary" else "dictionaries"}",
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(MaterialTheme.palette.faint)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                Text(
+                    text = entries.firstOrNull()?.expression.orEmpty(),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleLargeEmphasized.copy(localeList = JapaneseLocale),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
+                DictionaryStack(entries.map { it.dictionaryTitle }.distinct())
             }
             // Each sense is its own row, so a word with dozens of them opens without building them all.
             val rows = remember(entries) { entries.map { glossaryRows(it.glossary) } }

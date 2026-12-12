@@ -1,5 +1,8 @@
 package com.elianiva.jisholens.ui.screens
 
+import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.rounded.TouchApp
+import com.elianiva.jisholens.ui.components.InfoPill
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -272,10 +275,13 @@ private fun ScanSheet(
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         if (state.words.isEmpty()) {
-            MonoLabel(
-                text = "Photo // ${state.lines.size} lines · tap one",
+            Row(
                 modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 8.dp),
-            )
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                InfoPill("Tap a line", icon = Icons.Rounded.TouchApp, hue = MaterialTheme.palette.sky)
+                InfoPill(if (state.lines.size == 1) "1 line" else "${state.lines.size} lines", icon = Icons.AutoMirrored.Rounded.Notes)
+            }
         } else {
             CandidatePills(
                 candidates = state.words,

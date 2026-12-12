@@ -1,5 +1,9 @@
 package com.elianiva.jisholens.ui.components
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Copyright
+import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -88,7 +92,7 @@ fun DictionaryStarterCard(
             Mascot(MascotMood.Happy)
             Spacer(Modifier.width(14.dp))
             Column {
-                MonoLabel("Starter set", color = palette.sky.strong)
+                InfoPill("Starter set", Modifier.padding(bottom = 4.dp), icon = Icons.Rounded.AutoAwesome, hue = palette.sky)
                 Text("Terms, kanji, frequency, and pitch", style = MaterialTheme.typography.titleMediumEmphasized)
             }
         }
@@ -97,10 +101,7 @@ fun DictionaryStarterCard(
             modifier = Modifier.padding(top = 14.dp),
             style = MaterialTheme.typography.labelLarge,
         )
-        MonoLabel(
-            text = "${formatBytes(set.sumOf { it.sizeBytes })} // each licence is listed below",
-            modifier = Modifier.padding(top = 4.dp),
-        )
+        InfoPill(formatBytes(set.sumOf { it.sizeBytes }), Modifier.padding(top = 8.dp), icon = Icons.Rounded.SdStorage)
         PillButton(
             text = "Download the set",
             onClick = onDownload,
@@ -134,7 +135,14 @@ private fun DictionarySourceCard(
                 )
                 KindChip(source.kind.label)
             }
-            MonoLabel("${formatBytes(source.sizeBytes)} // ${source.license}", maxLines = 2)
+            FlowRow(
+                modifier = Modifier.padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                InfoPill(formatBytes(source.sizeBytes), icon = Icons.Rounded.SdStorage)
+                InfoPill(source.license, icon = Icons.Rounded.Copyright)
+            }
             Text(
                 text = source.description,
                 modifier = Modifier.padding(top = 8.dp, end = 8.dp),
@@ -169,11 +177,5 @@ private fun DictionarySourceCard(
 
 @Composable
 private fun KindChip(label: String) {
-    MonoLabel(
-        text = label,
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(MaterialTheme.palette.faint)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-    )
+    InfoPill(label, hue = MaterialTheme.palette.lilac)
 }

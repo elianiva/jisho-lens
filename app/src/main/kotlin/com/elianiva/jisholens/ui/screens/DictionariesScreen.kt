@@ -1,5 +1,8 @@
 package com.elianiva.jisholens.ui.screens
 
+import androidx.compose.material.icons.rounded.SdStorage
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import com.elianiva.jisholens.ui.components.InfoPill
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -306,10 +309,17 @@ fun DictionariesContent(
                     }
                 }
                 item(key = "stored") {
-                    MonoLabel(
-                        text = "${dictionaries.size} on this device // ${formatBytes(storedBytes)}",
+                    Row(
                         modifier = Modifier.padding(start = 8.dp, bottom = 12.dp),
-                    )
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        InfoPill(
+                            if (dictionaries.size == 1) "1 dictionary" else "${dictionaries.size} dictionaries",
+                            icon = Icons.AutoMirrored.Rounded.MenuBook,
+                            hue = MaterialTheme.palette.sky,
+                        )
+                        InfoPill(formatBytes(storedBytes), icon = Icons.Rounded.SdStorage)
+                    }
                 }
                 itemsIndexed(dictionaries, key = { _, it -> it.id }) { index, dictionary ->
                     DictionaryRow(

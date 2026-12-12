@@ -1,5 +1,18 @@
 package com.elianiva.jisholens.lens
 
+import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,33 +91,65 @@ internal fun LensTopBar(
     }
 }
 
-/** `LENS // 3 LINES`, or in study mode `LENS // 12 WORDS · 4 KNOWN` with the count in lime. */
+/**
+ * What the lens sees: a pulsing dot while it reads, then the line count, or in study
+ * mode the words on the page with the known ones in a lime bubble.
+ */
 @Composable
 private fun MetaPill(state: LensUiState, container: Color) {
     val palette = MaterialTheme.palette
     // The count walks every word on the page, so it runs again only when the words change.
     val coverage = remember(state.lineWords, state.knownWords) { state.coverage }
-    val text = buildAnnotatedString {
-        append("LENS // ")
+    val reading = state.scanning || state.reading
+    val study = state.study && coverage.total > 0
+    Row(
+        modifier = Modifier
+            .height(48.dp)
+            .sheetCard(container, radius = 50, outline = lensOutline(), lift = LocalCardLift.current)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+            .padding(start = 14.dp, end = if (study) 8.dp else 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         when {
-            state.scanning || state.reading -> append("READING")
-            state.study && coverage.total > 0 -> {
-                append("${coverage.total} WORDS · ")
-                withStyle(SpanStyle(color = palette.lime.strong)) { append("${coverage.known} KNOWN") }
+            reading -> {
+                val pulse by rememberInfiniteTransition(label = "lens-reading").animateFloat(
+                    initialValue = 0.35f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(tween(600), RepeatMode.Reverse),
+                    label = "lens-reading-dot",
+                )
+                Box(
+                    Modifier
+                        .size(8.dp)
+                        .graphicsLayer { alpha = pulse; scaleX = 0.7f + 0.3f * pulse; scaleY = scaleX }
+                        .clip(CircleShape)
+                        .background(palette.sky.strong),
+                )
+                Text("Reading", style = MaterialTheme.typography.labelLargeEmphasized)
             }
-            else -> append("${state.lines.size} ${if (state.lines.size == 1) "LINE" else "LINES"}")
+            study -> {
+                Icon(Icons.Rounded.Translate, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${coverage.total} words", style = MaterialTheme.typography.labelLargeEmphasized)
+                Text(
+                    "${coverage.known} known",
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(palette.lime.wash)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    style = MaterialTheme.typography.labelLargeEmphasized,
+                    color = palette.lime.strong,
+                )
+            }
+            else -> {
+                Icon(Icons.AutoMirrored.Rounded.Notes, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (state.lines.size == 1) "1 line" else "${state.lines.size} lines",
+                    style = MaterialTheme.typography.labelLargeEmphasized,
+                )
+            }
         }
     }
-    Text(
-        text = text,
-        modifier = Modifier
-            .sheetCard(container, radius = 50, outline = lensOutline(), lift = LocalCardLift.current)
-            .semantics { liveRegion = LiveRegionMode.Polite }
-            .padding(horizontal = 16.dp, vertical = 13.dp),
-        style = MonoStyle,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-    )
 }
 
 @Composable

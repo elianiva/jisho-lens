@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.SubdirectoryArrowRight
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -145,12 +144,10 @@ private fun EntryHeader(entry: Entry, onKanji: ((Char) -> Unit)?, onSpeak: (() -
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            MonoLabel(
-                text = entry.deinflection?.let { surface -> listOfNotNull(surface, phrase?.chain).joinToString(" · ") }
-                    ?: entry.dictionaryTitle,
-                modifier = Modifier.weight(1f),
-                maxLines = 2,
-            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DictionaryTag(entry.dictionaryTitle)
+                entry.deinflection?.let { surface -> ReachedChain(surface, phrase?.steps.orEmpty()) }
+            }
             if (onSpeak != null) {
                 SoftCircleButton(onClick = onSpeak, contentDescription = "Pronounce ${entry.expression}") {
                     Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(20.dp))
@@ -218,32 +215,10 @@ private fun EntryHeader(entry: Entry, onKanji: ((Char) -> Unit)?, onSpeak: (() -
     }
 }
 
-/** The note, and the dictionary a deinflected entry came from. */
+/** The note the reader keeps on this word. */
 @Composable
 private fun EntryFooter(entry: Entry, note: String, onSaveNote: ((String) -> Unit)?) {
-    Column {
-        if (onSaveNote != null) {
-            EntryNote(note = note, onSave = onSaveNote, expression = entry.expression)
-        }
-
-        if (entry.deinflection != null && entry.dictionaryTitle.isNotBlank()) {
-            Row(
-                modifier = Modifier.padding(top = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.MenuBook,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = entry.dictionaryTitle,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+    if (onSaveNote != null) {
+        EntryNote(note = note, onSave = onSaveNote, expression = entry.expression)
     }
 }

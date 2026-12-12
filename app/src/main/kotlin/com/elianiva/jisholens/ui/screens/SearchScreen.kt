@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.ui.screens
 
+import com.elianiva.jisholens.ui.components.SectionHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
@@ -283,10 +284,7 @@ private fun SearchBody(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(key = "count") {
-                MonoLabel(
-                    text = "Look up // " + if (state.results.size == 1) "1 entry" else "${state.results.size} entries",
-                    modifier = Modifier.padding(start = 8.dp),
-                )
+                SectionHeader("Results", Modifier.padding(start = 8.dp), count = state.results.size)
             }
             items(items = state.results, key = { "${it.termId}:${it.dictionaryId}" }) { entry ->
                 EntryCard(
@@ -320,10 +318,12 @@ private fun SearchBody(
             modifier = Modifier.padding(top = 32.dp),
         )
         recents.isNotEmpty() -> Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                MonoLabel("Recent // ${recents.size}", Modifier.weight(1f).padding(start = 8.dp, top = 16.dp, bottom = 8.dp))
-                TextButton(onClick = onClearRecents) { Text("Clear") }
-            }
+            SectionHeader(
+                "Recent",
+                Modifier.padding(start = 8.dp, top = 12.dp, bottom = 6.dp),
+                count = recents.size,
+                trailing = { TextButton(onClick = onClearRecents) { Text("Clear") } },
+            )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),

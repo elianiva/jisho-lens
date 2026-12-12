@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.ui.screens
 
+import com.elianiva.jisholens.ui.components.SectionHeader
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -162,10 +163,7 @@ fun OnboardingContent(
                 TextButton(onClick = onImport, modifier = Modifier.padding(top = 4.dp)) {
                     Text("Import a downloaded file")
                 }
-                MonoLabel(
-                    text = "Or choose your own",
-                    modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 16.dp, bottom = 8.dp),
-                )
+                SectionHeader("Or choose your own", Modifier.padding(start = 4.dp, top = 16.dp, bottom = 4.dp))
                 DictionarySourceList(onDownload = onDownload, onOpenPage = onOpenPage)
             }
         }
