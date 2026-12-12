@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +63,7 @@ import com.elianiva.jisholens.domain.PitchAccent
 import com.elianiva.jisholens.domain.PitchShape
 import com.elianiva.jisholens.domain.LadderStep
 import com.elianiva.jisholens.domain.deinflectionLadder
+import com.elianiva.jisholens.domain.grammarOf
 import com.elianiva.jisholens.domain.deinflectionPhrase
 import com.elianiva.jisholens.domain.isHigh
 import com.elianiva.jisholens.domain.label
@@ -160,6 +162,7 @@ fun CompactEntryCard(
         val pitch = entry.pitch.firstOrNull()
         if (pitch != null) PitchDots(pitch, entry.reading, Modifier.padding(top = 6.dp, bottom = 2.dp))
         EntryChips(entry, pitch, Modifier.padding(top = 6.dp))
+        GrammarChips(entry, Modifier.padding(top = 6.dp))
         if (ladder.isNotEmpty()) InflectionLadder(ladder, Modifier.padding(top = 16.dp))
         if (senses.isNotEmpty()) TwoSenses(senses, Modifier.padding(top = if (ladder.isEmpty()) 10.dp else 16.dp))
         if (ladder.isEmpty()) phrase?.meaning?.let { meaning ->
@@ -244,6 +247,85 @@ private fun Chip(text: String, hue: Hue) {
             .padding(horizontal = 11.dp, vertical = 4.dp),
         style = MaterialTheme.typography.labelMediumEmphasized,
         color = hue.strong,
+    )
+}
+
+/**
+ * The word's grammar as the reader meets it: the kana a verb's ending moves through, the
+ * する and の a noun takes, and を or が for its object. Every chip is mint, the part-of-speech
+ * hue of the full entry.
+ */
+@Composable
+internal fun GrammarChips(entry: Entry, modifier: Modifier = Modifier) {
+    val grammar = remember(entry) {
+        grammarOf(Glossary.partOfSpeechTags(entry.glossary.toString()) + entry.tags.map { it.name }, entry.reading)
+    }
+    if (grammar.isEmpty) return
+    val mint = MaterialTheme.palette.mint
+    val style = MaterialTheme.typography.labelMediumEmphasized.copy(localeList = JapaneseLocale)
+    FlowRow(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (grammar.endings.isNotEmpty()) {
+            Row(
+                Modifier
+                    .clip(CircleShape)
+                    .background(mint.wash)
+                    .semantics(mergeDescendants = true) { contentDescription = if (grammar.godan) "Godan verb" else "Ichidan verb" }
+                    .padding(start = 11.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(if (grammar.godan) "五段" else "一段", Modifier.padding(end = 4.dp), style = style, color = mint.strong)
+                grammar.endings.forEach { kana ->
+                    val on = kana == grammar.ending
+                    Text(
+                        kana.toString(),
+                        Modifier
+                            .size(20.dp, 22.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (on) mint.strong else MaterialTheme.colorScheme.surfaceContainerLow)
+                            .wrapContentSize(),
+                        style = style,
+                        color = if (on) MaterialTheme.colorScheme.surfaceContainerLow else mint.strong,
+                    )
+                }
+            }
+        }
+        if (grammar.noun) GrammarChip(AnnotatedString("名詞"), MaterialTheme.palette.faint, MaterialTheme.colorScheme.onSurface, "Noun")
+        grammar.forms.forEach { form ->
+            val text = buildAnnotatedString {
+                append(entry.expression)
+                withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold)) { append(form) }
+                if (form != "する") append("〜")
+            }
+            GrammarChip(text, mint.wash, mint.strong)
+        }
+        grammar.particles.forEach { particle ->
+            val transitive = particle == 'を'
+            val text = buildAnnotatedString {
+                withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold)) { append(particle) }
+                append(if (transitive) "  takes an object" else "  no object")
+            }
+            GrammarChip(text, mint.wash, mint.strong, if (transitive) "Transitive, takes an object with を" else "Intransitive, no object")
+        }
+    }
+}
+
+@Composable
+private fun GrammarChip(text: AnnotatedString, container: Color, content: Color, description: String? = null) {
+    Text(
+        text = text,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(container)
+            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
+            .padding(horizontal = 11.dp, vertical = 4.dp),
+        style = MaterialTheme.typography.labelMediumEmphasized.copy(localeList = JapaneseLocale),
+        color = content,
     )
 }
 

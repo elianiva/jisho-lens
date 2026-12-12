@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- show a word's grammar on the scan card as you meet it in the word: the kana a verb's ending moves through, such as ら り る れ ろ for 怒る and only る for 食べる, the する and の forms a noun takes, such as 合成する and 合成の, and を for a word that takes an object or が for one that takes none
+
 ### Fixed
 
 - keep part-of-speech labels such as "noun suru transitive no-adj" and "1-dan transitive" out of the scan card's meanings and out of the inflection ladder, which read "was made to 1-dan transitive to eat" for 食べさせられた
