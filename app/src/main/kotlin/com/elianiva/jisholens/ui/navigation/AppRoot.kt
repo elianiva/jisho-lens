@@ -20,12 +20,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.systemBarsPadding
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.State
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -41,16 +41,20 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.spring
-import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import kotlin.math.roundToInt
+import com.elianiva.jisholens.ui.components.sheetCard
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.boundsInParent
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.platform.LocalDensity
 import com.elianiva.jisholens.ui.components.LocalDecorativeMotion
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -308,73 +312,151 @@ private fun NavHostController.openTopLevel(item: TopLevel) {
     }
 }
 
+/** How much wider than the others a fully selected tab gets, in tab widths. */
+private const val SELECTED_GROWTH = 1.6f
+
 /**
- * The bottom bar: the tabs in a row over a hairline. A mint blob sits under the selected
- * icon. When the tab changes, its leading edge runs ahead and its trailing edge lags, so it
- * stretches thin like jelly on the way and wobbles when it lands.
+ * The bottom bar: a card of tabs that floats over the page. The selected tab sits on a mint
+ * pill and widens to unroll its name, so the other tabs squeeze in. When the tab changes, the
+ * pill's leading edge runs ahead and its trailing edge lags, and the card squashes while the
+ * pill is stretched.
  */
 @Composable
 internal fun AppNavigationBar(current: TopLevel?, onOpen: (TopLevel) -> Unit) {
-    val centers = remember { mutableStateMapOf<TopLevel, Offset>() }
-    val density = LocalDensity.current
-    val half = with(density) { 30.dp.toPx() }
-    val left = remember { Animatable(Float.NaN) }
-    val right = remember { Animatable(Float.NaN) }
-    val target = current?.let { centers[it] }
-    LaunchedEffect(target) {
-        if (target == null) return@LaunchedEffect
-        if (left.value.isNaN()) {
-            left.snapTo(target.x - half)
-            right.snapTo(target.x + half)
+    val tabs = TopLevel.entries
+    val start = (current ?: TopLevel.Scan).ordinal.toFloat()
+    // The pill's edges, counted in tabs: it covers from [left] to [right] + 1.
+    val left = remember { Animatable(start) }
+    val right = remember { Animatable(start) }
+    val motion = LocalDecorativeMotion.current
+    LaunchedEffect(current) {
+        val target = current?.ordinal?.toFloat() ?: return@LaunchedEffect
+        if (!motion) {
+            left.snapTo(target)
+            right.snapTo(target)
             return@LaunchedEffect
         }
-        val forward = target.x - half > left.value
-        val lead = spring<Float>(dampingRatio = 0.58f, stiffness = 1000f)
-        val lag = spring<Float>(dampingRatio = 0.82f, stiffness = 300f)
+        val forward = target > left.value
+        val lead = spring<Float>(dampingRatio = 0.55f, stiffness = 900f)
+        val lag = spring<Float>(dampingRatio = 0.8f, stiffness = 260f)
         coroutineScope {
-            launch { left.animateTo(target.x - half, if (forward) lag else lead) }
-            launch { right.animateTo(target.x + half, if (forward) lead else lag) }
+            launch { left.animateTo(target, if (forward) lag else lead) }
+            launch { right.animateTo(target, if (forward) lead else lag) }
         }
     }
-    val blob = MaterialTheme.palette.mint.wash
-    val y = target?.y ?: 0f
-    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
-        HorizontalDivider(color = MaterialTheme.palette.faint)
-        Row(
+    // How far each tab's name has stretched out, from 0 to 1. Tab widths follow it, so a
+    // name always has room. Read it only in layout or draw.
+    val nameSpec = if (motion) spring<Float>(dampingRatio = 0.8f, stiffness = 500f) else snap()
+    val open = tabs.map { item ->
+        animateFloatAsState(if (current == item) 1f else 0f, nameSpec, label = "tab-name")
+    }
+    fun widths(total: Float): FloatArray {
+        val weights = FloatArray(tabs.size) { 1f + SELECTED_GROWTH * open[it].value.coerceAtLeast(0f) }
+        val unit = total / weights.sum()
+        return FloatArray(tabs.size) { weights[it] * unit }
+    }
+    // Where a point counted in tabs lands, in pixels.
+    fun x(at: Float, widths: FloatArray): Float {
+        val clamped = at.coerceIn(0f, tabs.size.toFloat())
+        val whole = clamped.toInt()
+        var sum = 0f
+        for (i in 0 until whole) sum += widths[i]
+        if (whole < tabs.size) sum += (clamped - whole) * widths[whole]
+        return sum
+    }
+
+    val pill = MaterialTheme.palette.mint.wash
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 12.dp),
+    ) {
+        Layout(
+            content = {
+                tabs.forEach { item ->
+                    DockTab(item, selected = current == item, onOpen = onOpen, open = open[item.ordinal])
+                }
+            },
             modifier = Modifier
+                .graphicsLayer {
+                    val stretch = (right.value - left.value).coerceAtLeast(0f)
+                    scaleX = 1f + 0.012f * stretch
+                    scaleY = 1f - 0.05f * stretch
+                    transformOrigin = TransformOrigin(0.5f, 1f)
+                }
+                .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 32)
+                .height(64.dp)
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .height(80.dp)
                 .drawBehind {
-                    val l = left.value
-                    val r = right.value
-                    if (l.isNaN() || r.isNaN() || target == null) return@drawBehind
-                    // It never pinches thinner than the icon it carries.
-                    val width = (r - l).coerceAtLeast(half * 1.4f)
-                    val middle = (l + r) / 2f
-                    // A stretched blob gets thinner, so it keeps about the same area.
-                    val height = 36.dp.toPx() * kotlin.math.sqrt((2 * half) / width).coerceIn(0.6f, 1.15f)
+                    val widths = widths(size.width)
+                    val inset = 6.dp.toPx()
+                    val l = x(left.value, widths) + inset
+                    val r = x(right.value + 1f, widths) - inset
+                    // A stretched pill gets thinner, as if pulled.
+                    val stretch = (right.value - left.value).coerceIn(0f, 1f)
+                    val height = (size.height - 2 * inset) * (1f - 0.18f * stretch)
                     drawRoundRect(
-                        color = blob,
-                        topLeft = Offset(middle - width / 2, y - height / 2),
-                        size = Size(width, height),
+                        color = pill,
+                        topLeft = Offset(l, (size.height - height) / 2),
+                        size = Size(r - l, height),
                         cornerRadius = CornerRadius(height / 2),
                     )
                 }
                 .selectableGroup(),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TopLevel.entries.forEach { item ->
-                NavigationTab(
-                    item = item,
-                    selected = current == item,
-                    onOpen = onOpen,
-                    onPill = true,
-                    onIconPlaced = { center -> if (centers[item] != center) centers[item] = center },
-                )
+        ) { measurables, constraints ->
+            val widths = widths(constraints.maxWidth.toFloat())
+            var edge = 0f
+            val placeables = measurables.mapIndexed { i, measurable ->
+                val from = edge.roundToInt()
+                edge += widths[i]
+                measurable.measure(Constraints.fixed(edge.roundToInt() - from, constraints.maxHeight)) to from
+            }
+            layout(constraints.maxWidth, constraints.maxHeight) {
+                placeables.forEach { (placeable, x) -> placeable.placeRelative(x, 0) }
             }
         }
+    }
+}
+
+/** One tab in the bar: its icon, and its name, which stretches out beside the icon as far as [open]. */
+@Composable
+private fun DockTab(item: TopLevel, selected: Boolean, onOpen: (TopLevel) -> Unit, open: State<Float>) {
+    Row(
+        modifier = Modifier.tabSelectable(item, selected, onOpen).clipToBounds(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TabIcon(
+            glyph = item.glyph,
+            selected = selected,
+            selectedFill = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.tabHop(selected),
+        )
+        Text(
+            item.label,
+            style = MaterialTheme.typography.labelLargeEmphasized,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier
+                .layout { measurable, _ ->
+                    val placeable = measurable.measure(Constraints())
+                    layout((placeable.width * open.value.coerceIn(0f, 1f)).roundToInt(), placeable.height) {
+                        placeable.placeRelative(0, 0)
+                    }
+                }
+                .graphicsLayer {
+                    // The name stretches out of the icon like taffy: squeezed thin and tall
+                    // while it opens, and never cut off.
+                    val o = open.value.coerceAtLeast(0f)
+                    scaleX = o
+                    scaleY = 1f + 0.3f * (1f - o).coerceAtLeast(0f)
+                    alpha = o.coerceAtMost(1f)
+                    transformOrigin = TransformOrigin(0f, 0.5f)
+                }
+                .padding(start = 6.dp),
+        )
     }
 }
 
@@ -401,33 +483,52 @@ internal fun AppNavigationRail(current: TopLevel?, onOpen: (TopLevel) -> Unit) {
                 color = MaterialTheme.palette.berry.strong,
                 modifier = Modifier.padding(bottom = 12.dp),
             )
-            TopLevel.entries.forEach { item -> NavigationTab(item, current == item, onOpen) }
+            TopLevel.entries.forEach { item -> RailTab(item, current == item, onOpen) }
         }
         VerticalDivider(color = MaterialTheme.palette.faint)
     }
 }
 
-/**
- * One tab: its icon over its name. The selected icon smiles and hops: it jumps, stretches
- * on the way up, and squashes when it lands. On the bar it sits on the mint blob, so it
- * turns white; on the rail it fills mint itself.
- */
+/** One tab on the rail: its icon, filled mint when selected, over its name. */
 @Composable
-private fun NavigationTab(
-    item: TopLevel,
-    selected: Boolean,
-    onOpen: (TopLevel) -> Unit,
-    onPill: Boolean = false,
-    /** Where the icon's center rests in the bar, before any hop or squash moves it. */
-    onIconPlaced: (Offset) -> Unit = {},
-) {
-    val haptic = LocalHapticFeedback.current
-    val source = remember { MutableInteractionSource() }
-    val motion = LocalDecorativeMotion.current
+private fun RailTab(item: TopLevel, selected: Boolean, onOpen: (TopLevel) -> Unit) {
     val ink by animateColorAsState(
         if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         label = "tab-ink",
     )
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .tabSelectable(item, selected, onOpen)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        TabIcon(glyph = item.glyph, selected = selected, modifier = Modifier.tabHop(selected))
+        Text(item.label, style = MaterialTheme.typography.labelLargeEmphasized, color = ink, maxLines = 1)
+    }
+}
+
+/** A tab that squashes when pressed and ticks when it opens another tab. */
+@Composable
+private fun Modifier.tabSelectable(item: TopLevel, selected: Boolean, onOpen: (TopLevel) -> Unit): Modifier {
+    val haptic = LocalHapticFeedback.current
+    val source = remember { MutableInteractionSource() }
+    return pressScale(source).selectable(
+        selected = selected,
+        interactionSource = source,
+        indication = null,
+        role = Role.Tab,
+    ) {
+        if (!selected) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        onOpen(item)
+    }
+}
+
+/** The selected icon hops: it jumps, stretches on the way up, and squashes when it lands. */
+@Composable
+private fun Modifier.tabHop(selected: Boolean): Modifier {
+    val motion = LocalDecorativeMotion.current
     val hop = remember { Animatable(0f) }
     val squash = remember { Animatable(0f) }
     val wasSelected = remember { booleanArrayOf(selected) }
@@ -455,41 +556,11 @@ private fun NavigationTab(
             }
         }
     }
-    val density = LocalDensity.current
-    Column(
-        modifier = Modifier
-            .onPlaced { coordinates ->
-                val bounds = coordinates.boundsInParent()
-                // The icon sits under the 6 dp padding, and is 30 dp tall.
-                onIconPlaced(Offset(bounds.center.x, bounds.top + with(density) { 21.dp.toPx() }))
-            }
-            .pressScale(source)
-            .clip(RoundedCornerShape(14.dp))
-            .selectable(
-                selected = selected,
-                interactionSource = source,
-                indication = null,
-                role = Role.Tab,
-            ) {
-                if (!selected) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                onOpen(item)
-            }
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        TabIcon(
-            glyph = item.glyph,
-            selected = selected,
-            selectedFill = if (onPill) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.palette.mint.wash,
-            modifier = Modifier.graphicsLayer {
-                translationY = hop.value.dp.toPx()
-                val s = squash.value
-                scaleY = 1f - s
-                scaleX = 1f + s * 0.8f
-                transformOrigin = TransformOrigin(0.5f, 1f)
-            },
-        )
-        Text(item.label, style = MaterialTheme.typography.labelLargeEmphasized, color = ink, maxLines = 1)
+    return graphicsLayer {
+        translationY = hop.value.dp.toPx()
+        val s = squash.value
+        scaleY = 1f - s
+        scaleX = 1f + s * 0.8f
+        transformOrigin = TransformOrigin(0.5f, 1f)
     }
 }
