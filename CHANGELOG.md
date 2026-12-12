@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.0.0-rc.15] - 2026-12-12
+
 ### Changed
 
 - make the lens's study button easy to read: off it is 読 on an opaque white button, and on it grows into an ink pill that reads 読 Study. The lens's close button and line count are opaque too, so they no longer blur into the page
