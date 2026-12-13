@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- keep the capsule of words to choose between round at its right end when the words run past the screen, and drop the white ring around the chosen word
+
 ## [2.0.0-rc.15] - 2026-12-12
 
 ### Changed

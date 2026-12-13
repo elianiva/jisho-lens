@@ -293,26 +293,24 @@ fun CandidatePills(
     Box(
         modifier
             .fillMaxWidth()
-            .padding(end = endPadding)
-            .horizontalScroll(rememberScrollState()),
+            .padding(end = endPadding),
     ) {
         Row(
             Modifier
                 .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 50, lift = LocalCardLift.current)
+                // Scrolls inside the capsule, so a long row ends at the capsule's round edge, not a hard cut.
+                .horizontalScroll(rememberScrollState())
                 .drawBehind {
                     if (width.value > 0f) {
-                        val inset = 4.dp.toPx()
                         drawRoundRect(
                             color = thumb,
-                            // Word positions are measured inside the capsule's padding, which is this inset.
-                            topLeft = Offset(left.value + inset, inset),
-                            size = Size(width.value, size.height - inset * 2),
-                            cornerRadius = CornerRadius((size.height - inset * 2) / 2),
+                            topLeft = Offset(left.value, 0f),
+                            size = Size(width.value, size.height),
+                            cornerRadius = CornerRadius(size.height / 2),
                         )
                     }
                 }
-                .selectableGroup()
-                .padding(4.dp),
+                .selectableGroup(),
         ) {
             candidates.forEachIndexed { index, candidate ->
                 val on = index == selected
@@ -328,7 +326,7 @@ fun CandidatePills(
                         .pressScale(source)
                         .clip(CircleShape)
                         .selectable(selected = on, interactionSource = source, indication = null, role = Role.Tab) { onSelect(index) }
-                        .padding(horizontal = 16.dp, vertical = 9.dp),
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
                     style = MaterialTheme.typography.titleMediumEmphasized.headword,
                     color = content,
                 )
