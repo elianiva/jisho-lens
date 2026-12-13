@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.ui.screens
 
+import com.elianiva.jisholens.ui.theme.Space
 import android.content.ActivityNotFoundException
 import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
@@ -144,7 +145,7 @@ fun SettingsContent(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = Space.xl),
         ) {
             SectionLabel("Dictionaries")
             SegmentedList {
@@ -247,7 +248,7 @@ fun SettingsContent(
                     content = { Text("Licenses and attribution") },
                 )
             }
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(Space.xxxl))
         }
     }
 }
@@ -256,7 +257,7 @@ fun SettingsContent(
 @Composable
 private fun <T> Choices(entries: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(top = 8.dp),
+        Modifier.fillMaxWidth().padding(top = Space.sm),
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
     ) {
         entries.forEachIndexed { index, entry ->

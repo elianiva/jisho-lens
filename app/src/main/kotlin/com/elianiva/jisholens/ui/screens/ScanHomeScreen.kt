@@ -1,5 +1,7 @@
 package com.elianiva.jisholens.ui.screens
 
+import com.elianiva.jisholens.ui.theme.Space
+import com.elianiva.jisholens.ui.theme.Radius
 import androidx.compose.material.icons.rounded.CenterFocusWeak
 import com.elianiva.jisholens.ui.components.InfoPill
 import com.elianiva.jisholens.ui.components.SectionHeader
@@ -195,13 +197,13 @@ fun ScanHomeContent(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .statusBarsPadding()
-            .padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+            .padding(start = Space.xl, end = Space.xl, top = Space.xxxl, bottom = Space.xxxl),
+        verticalArrangement = Arrangement.spacedBy(Space.lg),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = Space.xs, bottom = Space.sm),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.sm),
         ) {
             Text("Jisho Lens", style = MaterialTheme.typography.headlineMediumEmphasized.copy(fontWeight = FontWeight.ExtraBold))
             Text(
@@ -214,11 +216,11 @@ fun ScanHomeContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(32.dp))
+                    .clip(RoundedCornerShape(Radius.lg))
                     .background(palette.sun.wash)
-                    .padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+                    .padding(start = Space.lg, end = Space.md, top = Space.md, bottom = Space.md),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.md),
             ) {
                 Mascot(MascotMood.Sleepy)
                 Text("No dictionary yet", Modifier.weight(1f), style = MaterialTheme.typography.titleSmallEmphasized)
@@ -255,7 +257,7 @@ fun ScanHomeContent(
             InfoPill("Screen lens", icon = Icons.Rounded.CenterFocusWeak, hue = palette.sky)
             Text(
                 text = if (assistant) "Ready" else "Set as assistant",
-                modifier = Modifier.padding(top = 10.dp),
+                modifier = Modifier.padding(top = Space.md),
                 style = MaterialTheme.typography.headlineMediumEmphasized.copy(fontWeight = FontWeight.ExtraBold),
             )
             Text(
@@ -264,33 +266,33 @@ fun ScanHomeContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
             Tile(
                 index = 1,
                 hue = palette.lime,
                 modifier = Modifier.weight(1f).heightIn(min = 148.dp),
                 decoration = { TinyCalendar(month, day, tilt, Modifier.align(Alignment.TopEnd)) },
             ) {
-                RollingNumber(knownCount, Modifier.padding(top = 26.dp))
+                RollingNumber(knownCount, Modifier.padding(top = Space.xxl))
                 Text("Known", style = MaterialTheme.typography.titleSmallEmphasized, color = palette.lime.strong)
             }
             Tile(
                 index = 2,
                 hue = palette.sun,
                 modifier = Modifier.weight(1f).heightIn(min = 148.dp),
-                decoration = { DayDots(stats.activeDays, Modifier.align(Alignment.BottomEnd).padding(bottom = 4.dp)) },
+                decoration = { DayDots(stats.activeDays, Modifier.align(Alignment.BottomEnd).padding(bottom = Space.xs)) },
             ) {
-                RollingNumber(stats.today, Modifier.padding(top = 26.dp))
+                RollingNumber(stats.today, Modifier.padding(top = Space.xxl))
                 Text("Today", style = MaterialTheme.typography.titleSmallEmphasized, color = palette.sun.strong)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
             ActionTile(3, "Camera", Icons.Rounded.CameraAlt, if (hasDictionary) onCamera else onOpenDictionaries, Modifier.weight(1f))
             ActionTile(4, "Gallery", Icons.Rounded.PhotoLibrary, if (hasDictionary) onGallery else onOpenDictionaries, Modifier.weight(1f))
         }
         if (recent.isNotEmpty()) {
-            SectionHeader("Recent", Modifier.padding(start = 4.dp, top = 10.dp), count = lookups.size)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SectionHeader("Recent", Modifier.padding(start = Space.xs, top = Space.md), count = lookups.size)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                 recent.forEachIndexed { index, word ->
                     WordPill(word, onClick = { onOpenWord(word) }, Modifier.jellyIn(word, appear = true, delayMillis = 260 + index * 45))
                 }
@@ -320,7 +322,7 @@ private fun Tile(
         enter.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 280f))
     }
     val source = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(32.dp)
+    val shape = RoundedCornerShape(Radius.lg)
     Box(
         modifier
             .graphicsLayer {
@@ -334,7 +336,7 @@ private fun Tile(
             .then(if (onClick != null) Modifier.pressScale(source, pressed = 0.97f) else Modifier)
             .then(
                 if (hue == null) {
-                    Modifier.sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 32)
+                    Modifier.sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(Radius.lg))
                 } else {
                     Modifier.clip(shape).background(hue.wash)
                 },
@@ -346,7 +348,7 @@ private fun Tile(
                     Modifier
                 },
             )
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+            .padding(horizontal = Space.xl, vertical = Space.lg),
     ) {
         Column(content = content)
         decoration?.invoke(this)
@@ -460,7 +462,7 @@ private fun TinyCalendar(month: String, day: String, tilt: State<Offset>, modifi
                 translationX = tilt.value.x * 3.dp.toPx()
                 translationY = tilt.value.y * 2.dp.toPx() - lift * 3.dp.toPx()
                 shadowElevation = lift * 10.dp.toPx()
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(Radius.sm)
             }
             .width(42.dp)
             // A touch only, with no action, so screen readers still read it as the date.
@@ -517,12 +519,12 @@ private fun TinyCalendar(month: String, day: String, tilt: State<Offset>, modifi
                 }
                 drawPath(flap, curl)
             }
-            .sheetCard(card, radius = 12),
+            .sheetCard(card, shape = RoundedCornerShape(Radius.sm)),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             text = month,
-            modifier = Modifier.fillMaxWidth().background(palette.lime.strong).padding(vertical = 2.dp),
+            modifier = Modifier.fillMaxWidth().background(palette.lime.strong).padding(vertical = Space.xxs),
             style = MonoStyle.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
             color = card,
         )
@@ -536,7 +538,7 @@ private fun DayDots(days: List<Boolean>, modifier: Modifier = Modifier) {
     val hue = MaterialTheme.palette.sun.strong
     Row(
         modifier.semantics { contentDescription = "${days.count { it }} of the last ${days.size} days" },
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
         days.forEach { on ->
             Box(Modifier.size(7.dp).clip(CircleShape).background(hue.copy(alpha = if (on) 1f else 0.3f)))

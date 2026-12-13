@@ -1,5 +1,7 @@
 package com.elianiva.jisholens.ui.screens
 
+import com.elianiva.jisholens.ui.theme.Space
+import com.elianiva.jisholens.ui.theme.Radius
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -131,7 +133,7 @@ fun KanjiContent(
                 mood = MascotMood.Oops,
                 title = "No kanji entry",
                 body = state.error ?: "Import KANJIDIC in Dictionaries to see readings, meanings, and statistics.",
-                modifier = Modifier.padding(padding).padding(top = 32.dp),
+                modifier = Modifier.padding(padding).padding(top = Space.xxxl),
             )
             else -> KanjiBody(
                 detail = detail,
@@ -160,8 +162,8 @@ private fun KanjiBody(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(contentPadding),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(start = Space.xl, end = Space.xl, top = Space.sm, bottom = Space.xxxl),
+        verticalArrangement = Arrangement.spacedBy(Space.lg),
     ) {
         item { KanjiHero(detail) }
         if (detail.onyomi.isNotEmpty() || detail.kunyomi.isNotEmpty()) {
@@ -173,7 +175,7 @@ private fun KanjiBody(
         }
         if (words.isNotEmpty()) {
             item {
-                SectionHeader("Words with ${detail.character}", Modifier.padding(start = 4.dp, top = 14.dp), count = words.size)
+                SectionHeader("Words with ${detail.character}", Modifier.padding(start = Space.xs, top = Space.lg), count = words.size)
             }
             items(words, key = { "${it.termId}:${it.dictionaryId}" }) { entry ->
                 var editingNote by remember(entry.expression) { mutableStateOf(false) }
@@ -210,7 +212,7 @@ private fun KanjiHero(detail: KanjiDetail) {
         modifier = Modifier
             .fillMaxWidth()
             .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(top = 28.dp, bottom = 22.dp),
+            .padding(top = Space.xxxl, bottom = Space.xxl),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
@@ -218,7 +220,7 @@ private fun KanjiHero(detail: KanjiDetail) {
             style = MaterialTheme.typography.displayLarge.copy(fontSize = 120.sp, lineHeight = 132.sp).headword,
         )
         if (detail.dictionaryTitle.isNotBlank()) {
-            DictionaryTag(detail.dictionaryTitle, Modifier.padding(top = 6.dp))
+            DictionaryTag(detail.dictionaryTitle, Modifier.padding(top = Space.sm))
         }
     }
 }
@@ -233,27 +235,27 @@ private fun ReadingsCard(detail: KanjiDetail) {
 
 @Composable
 private fun ReadingRow(mark: String, description: String, hue: Hue, readings: List<String>) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+    Row(horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.Top) {
         // 音 and 訓 are what a dictionary prints beside on and kun readings.
         Box(
             Modifier
-                .padding(top = 2.dp)
+                .padding(top = Space.xxs)
                 .size(32.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(Radius.sm))
                 .background(hue.wash)
                 .semantics { contentDescription = description },
             contentAlignment = Alignment.Center,
         ) {
             Text(mark, style = MaterialTheme.typography.titleMediumEmphasized.copy(localeList = JapaneseLocale), color = hue.strong)
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
             readings.forEach { reading ->
                 Text(
                     text = reading,
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(MaterialTheme.palette.faint)
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                        .padding(horizontal = Space.lg, vertical = Space.sm),
                     style = MaterialTheme.typography.titleMedium.copy(localeList = JapaneseLocale),
                 )
             }
@@ -270,7 +272,7 @@ private fun MeaningCard(detail: KanjiDetail) {
             style = MaterialTheme.typography.titleMedium.copy(localeList = JapaneseLocale),
         )
         if (detail.tags.isNotEmpty()) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                 detail.tags.forEach { tag -> TagChip(tag = tag, onClick = {}) }
             }
         }
@@ -284,8 +286,8 @@ private fun Card(content: @Composable ColumnScope.() -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(horizontal = 22.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = Space.xxl, vertical = Space.xl),
+        verticalArrangement = Arrangement.spacedBy(Space.md),
         content = content,
     )
 }
@@ -303,8 +305,8 @@ private fun StatTiles(stats: KanjiStats) {
     }
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(Space.md),
+        verticalArrangement = Arrangement.spacedBy(Space.md),
         maxItemsInEachRow = 3,
     ) {
         tiles.forEach { (label, value, hue) -> StatTile(label, value, hue, Modifier.weight(1f)) }
@@ -319,13 +321,13 @@ private fun StatTile(label: String, value: String, hue: Hue?, modifier: Modifier
         modifier = modifier
             .then(
                 if (hue == null) {
-                    Modifier.sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 28)
+                    Modifier.sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(Radius.lg))
                 } else {
-                    Modifier.clip(RoundedCornerShape(28.dp)).background(hue.wash)
+                    Modifier.clip(RoundedCornerShape(Radius.lg)).background(hue.wash)
                 },
             )
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(horizontal = Space.lg, vertical = Space.lg),
+        verticalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
         Text(label, style = MaterialTheme.typography.labelLargeEmphasized, color = hue?.strong ?: MaterialTheme.colorScheme.onSurfaceVariant)
         Text(

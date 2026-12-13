@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.ui.components
 
+import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,7 +37,7 @@ fun ImportProgressCard(
     when (state) {
         ImportState.Idle -> Unit
         is ImportState.Copying -> ProgressSurface(modifier) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
                 PawLoader(Modifier.size(60.dp, 40.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Column(Modifier.weight(1f)) {
                     Text("Copying", style = MaterialTheme.typography.titleMediumEmphasized)
@@ -68,7 +69,7 @@ fun ImportProgressCard(
             }
         }
         is ImportState.Downloading -> ProgressSurface(modifier) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
                 PawLoader(Modifier.size(60.dp, 40.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Column(Modifier.weight(1f)) {
                     Text("Downloading", style = MaterialTheme.typography.titleMediumEmphasized)
@@ -96,7 +97,7 @@ fun ImportProgressCard(
             }
         }
         is ImportState.Importing -> ProgressSurface(modifier) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
                 PawLoader(Modifier.size(60.dp, 40.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -157,7 +158,7 @@ private fun ProgressSurface(modifier: Modifier, content: @Composable () -> Unit)
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(Space.xl), verticalArrangement = Arrangement.spacedBy(Space.md)) {
             content()
         }
     }
@@ -179,9 +180,9 @@ private fun ResultSurface(
         contentColor = content,
     ) {
         Row(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier.padding(Space.xl),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.lg),
         ) {
             icon()
             Column {

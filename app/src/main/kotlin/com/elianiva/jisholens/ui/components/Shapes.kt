@@ -34,6 +34,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.RoundedPolygon
 import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Shape
+import com.elianiva.jisholens.ui.theme.Radius
+import com.elianiva.jisholens.ui.theme.Sizes
 import com.elianiva.jisholens.domain.label
 import com.elianiva.jisholens.domain.shape
 
@@ -120,8 +123,12 @@ val LocalCardLift = staticCompositionLocalOf { 0.dp }
  * The card every sheet sits on: big round corners, and no shadow unless it is [lift]ed. Over
  * another app's page, where a white card can meet a white page, [outline] adds a hairline.
  */
-fun Modifier.sheetCard(color: Color, radius: Int = 36, outline: Color = Color.Transparent, lift: Dp = 0.dp): Modifier {
-    val shape = RoundedCornerShape(radius.dp)
+fun Modifier.sheetCard(
+    color: Color,
+    shape: Shape = RoundedCornerShape(Radius.xl),
+    outline: Color = Color.Transparent,
+    lift: Dp = 0.dp,
+): Modifier {
     return then(
         if (lift > 0.dp) {
             Modifier.dropShadow(shape, Shadow(radius = lift * 2, color = Color.Black, offset = DpOffset(0.dp, lift / 2), alpha = 0.28f))
@@ -131,5 +138,5 @@ fun Modifier.sheetCard(color: Color, radius: Int = 36, outline: Color = Color.Tr
     )
         .clip(shape)
         .background(color)
-        .then(if (outline.alpha > 0f) Modifier.border(1.5.dp, outline, shape) else Modifier)
+        .then(if (outline.alpha > 0f) Modifier.border(Sizes.outline, outline, shape) else Modifier)
 }

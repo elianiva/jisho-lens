@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.ui.components
 
+import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -78,9 +79,9 @@ fun LargeActionButton(
             .clip(CircleShape)
             .background(container)
             .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 28.dp, vertical = 16.dp),
+            .padding(horizontal = Space.xxxl, vertical = Space.lg),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(Space.md, Alignment.CenterHorizontally),
     ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = content)
         Text(text, style = MaterialTheme.typography.titleMediumEmphasized, color = content)
@@ -158,7 +159,7 @@ fun AnkiButton(
                 role = Role.Button
                 onClick { send(); true }
             }
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = Space.xl, vertical = Space.md),
         contentAlignment = Alignment.Center,
     ) {
         AnimatedContent(
@@ -166,7 +167,7 @@ fun AnkiButton(
             transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.8f)) togetherWith fadeOut() },
             label = "anki-label",
         ) { done ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 if (done) Icon(Icons.Rounded.Check, contentDescription = null, tint = content, modifier = Modifier.size(16.dp))
                 Text(
                     text = if (done) "In Anki" else "Add to Anki",
@@ -243,9 +244,9 @@ fun PillButton(
             .background(container)
             .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
             .clickable(interactionSource = source, indication = null, role = Role.Button, enabled = enabled, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = Space.xl, vertical = Space.md),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(Space.sm, Alignment.CenterHorizontally),
     ) {
         if (icon != null) {
             androidx.compose.runtime.CompositionLocalProvider(
@@ -265,9 +266,9 @@ fun WordPill(word: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
         text = word,
         modifier = modifier
             .pressScale(source)
-            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 50)
+            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, shape = CircleShape)
             .clickable(interactionSource = source, indication = null, onClickLabel = "Look up $word", onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 10.dp),
+            .padding(horizontal = Space.lg, vertical = Space.md),
         style = MaterialTheme.typography.titleMediumEmphasized.headword,
     )
 }

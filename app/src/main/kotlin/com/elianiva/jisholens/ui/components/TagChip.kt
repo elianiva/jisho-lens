@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.ui.components
 
+import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
@@ -30,7 +31,7 @@ fun TagChip(tag: EntryTag, onClick: (EntryTag) -> Unit, modifier: Modifier = Mod
             .clip(CircleShape)
             .background(if (priority) palette.lime.wash else palette.faint)
             .then(if (tag.notes != null) Modifier.clickable(onClickLabel = "What ${tag.name} means") { onClick(tag) } else Modifier)
-            .padding(horizontal = 9.dp, vertical = 3.dp),
+            .padding(horizontal = Space.sm, vertical = Space.xs),
         style = MaterialTheme.typography.labelMediumEmphasized,
         color = if (priority) palette.lime.strong else MaterialTheme.colorScheme.onSurfaceVariant,
     )

@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.ui.components
 
+import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -51,9 +52,9 @@ fun EmptyState(
         remember { mutableFloatStateOf(0f) }
     }
     Column(
-        modifier = modifier.padding(32.dp),
+        modifier = modifier.padding(Space.xxxl),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(Space.sm),
     ) {
         Box(Modifier.size(110.dp, 96.dp), contentAlignment = Alignment.TopCenter) {
             Canvas(Modifier.align(Alignment.BottomCenter).size(76.dp, 10.dp)) {
@@ -64,14 +65,14 @@ fun EmptyState(
             Mascot(
                 mood = mood,
                 modifier = Modifier
-                    .padding(top = 6.dp)
+                    .padding(top = Space.sm)
                     .size(88.dp, 72.dp)
                     .graphicsLayer { translationY = -float.value * 6.dp.toPx() },
             )
         }
         Text(
             text = title,
-            modifier = Modifier.padding(top = 12.dp),
+            modifier = Modifier.padding(top = Space.md),
             style = MaterialTheme.typography.headlineSmallEmphasized,
             textAlign = TextAlign.Center,
         )
@@ -84,7 +85,7 @@ fun EmptyState(
             )
         }
         if (action != null) {
-            Column(Modifier.padding(top = 12.dp)) { action() }
+            Column(Modifier.padding(top = Space.md)) { action() }
         }
     }
 }

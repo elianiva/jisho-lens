@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.lens
 
+import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.foundation.layout.height
@@ -78,9 +79,9 @@ internal fun LensTopBar(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(insets.only(WindowInsetsSides.Top))
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = Space.lg, vertical = Space.md),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(Space.md),
     ) {
         GlassButton(onClick = onClose, description = "Close the lens", container = card) {
             Icon(Icons.Rounded.Close, null, Modifier.size(20.dp))
@@ -105,11 +106,11 @@ private fun MetaPill(state: LensUiState, container: Color) {
     Row(
         modifier = Modifier
             .height(48.dp)
-            .sheetCard(container, radius = 50, outline = lensOutline(), lift = LocalCardLift.current)
+            .sheetCard(container, shape = CircleShape, outline = lensOutline(), lift = LocalCardLift.current)
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
-            .padding(start = 14.dp, end = if (study) 8.dp else 16.dp),
+            .padding(start = Space.lg, end = if (study) Space.sm else Space.lg),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(Space.sm),
     ) {
         when {
             reading -> {
@@ -136,7 +137,7 @@ private fun MetaPill(state: LensUiState, container: Color) {
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(palette.lime.wash)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                        .padding(horizontal = Space.md, vertical = Space.xs),
                     style = MaterialTheme.typography.labelLargeEmphasized,
                     color = palette.lime.strong,
                 )
@@ -166,13 +167,13 @@ private fun StudyToggle(on: Boolean, onToggle: () -> Unit, card: Color) {
             .pressScale(source, pressed = 0.9f)
             .height(48.dp)
             .widthIn(min = 48.dp)
-            .sheetCard(container, radius = 50, outline = lensOutline(), lift = LocalCardLift.current)
+            .sheetCard(container, shape = CircleShape, outline = lensOutline(), lift = LocalCardLift.current)
             .toggleable(value = on, interactionSource = source, indication = null, role = Role.Switch) { onToggle() }
             .semantics { contentDescription = "Study mode, furigana and unknown words" }
             // Inside the card, so its clip never cuts the card's shadow.
             .animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec())
-            .padding(horizontal = if (on) 16.dp else 0.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            .padding(horizontal = if (on) Space.lg else 0.dp),
+        horizontalArrangement = Arrangement.spacedBy(Space.sm, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("読", style = MaterialTheme.typography.titleMediumEmphasized.copy(localeList = JapaneseLocale), color = content)
@@ -187,7 +188,7 @@ private fun GlassButton(
     container: Color,
     content: @Composable () -> Unit,
 ) {
-    Box(Modifier.size(48.dp).sheetCard(container, radius = 50, outline = lensOutline(), lift = LocalCardLift.current), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(48.dp).sheetCard(container, shape = CircleShape, outline = lensOutline(), lift = LocalCardLift.current), contentAlignment = Alignment.Center) {
         SoftCircleButton(
             onClick = onClick,
             contentDescription = description,
@@ -207,11 +208,11 @@ private fun lensOutline(): Color = MaterialTheme.colorScheme.onSurface.copy(alph
 internal fun StatusPill(text: String, mood: MascotMood) {
     Row(
         modifier = Modifier
-            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 50, outline = lensOutline(), lift = LocalCardLift.current)
+            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, shape = CircleShape, outline = lensOutline(), lift = LocalCardLift.current)
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
-            .padding(start = 14.dp, end = 24.dp, top = 10.dp, bottom = 10.dp),
+            .padding(start = Space.lg, end = Space.xxl, top = Space.md, bottom = Space.md),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(Space.md),
     ) {
         Mascot(mood, Modifier.size(40.dp, 33.dp))
         Text(text, style = MaterialTheme.typography.titleSmallEmphasized)
@@ -228,9 +229,9 @@ internal fun NoEntryCard(
         Modifier
             .fillMaxWidth()
             .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, lift = LocalCardLift.current)
-            .padding(start = 24.dp, top = 20.dp, end = 20.dp, bottom = 18.dp),
+            .padding(start = Space.xxl, top = Space.xl, end = Space.xl, bottom = Space.lg),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.md)) {
             Mascot(MascotMood.Sleepy)
             Column(Modifier.weight(1f)) {
                 Text("No entry here", style = MaterialTheme.typography.titleMediumEmphasized)
@@ -246,8 +247,8 @@ internal fun NoEntryCard(
             }
         }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = Space.lg),
+            horizontalArrangement = Arrangement.spacedBy(Space.sm),
         ) {
             PillButton(
                 text = "Copy the line",
@@ -298,21 +299,21 @@ internal fun MessageCard(
             .fillMaxWidth()
             .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, lift = LocalCardLift.current)
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
-            .padding(start = 24.dp, top = 22.dp, end = 22.dp, bottom = 18.dp),
+            .padding(start = Space.xxl, top = Space.xxl, end = Space.xxl, bottom = Space.lg),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.md)) {
             Mascot(mood)
             Text(title, style = MaterialTheme.typography.titleLargeEmphasized, modifier = Modifier.weight(1f))
         }
         Text(
             text = body,
-            modifier = Modifier.padding(top = 10.dp),
+            modifier = Modifier.padding(top = Space.md),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(
-            modifier = Modifier.padding(top = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(top = Space.lg),
+            horizontalArrangement = Arrangement.spacedBy(Space.sm),
         ) {
             if (message == LensMessage.NoAccess) PillButton("Allow", onClick = onAllowScreen, ink = true)
             PillButton("Close", onClick = onClose)

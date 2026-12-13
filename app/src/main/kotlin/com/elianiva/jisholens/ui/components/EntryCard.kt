@@ -1,5 +1,7 @@
 package com.elianiva.jisholens.ui.components
 
+import com.elianiva.jisholens.ui.theme.Radius
+import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyListScope
@@ -65,7 +67,7 @@ fun EntryCard(
             .sharedEntryCard(entry)
             .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())
             .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(start = 24.dp, top = 20.dp, end = 22.dp, bottom = 20.dp),
+            .padding(start = Space.xxl, top = Space.xl, end = Space.xxl, bottom = Space.xl),
     ) {
         EntryHeader(entry, onKanji, onSpeak)
         if (entry.glossary != JsonNull && entry.glossary != JsonArray(emptyList())) {
@@ -74,7 +76,7 @@ fun EntryCard(
                 dictionaryId = entry.dictionaryId,
                 loadMedia = loadMedia,
                 onQuery = onQuery,
-                modifier = Modifier.padding(top = 16.dp),
+                modifier = Modifier.padding(top = Space.lg),
             )
         }
         EntryFooter(entry, note, onSaveNote)
@@ -102,9 +104,9 @@ fun LazyListScope.entryCardItems(
             Modifier
                 .fillMaxWidth()
                 .sharedEntryCard(entry)
-                .clip(RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp))
+                .clip(RoundedCornerShape(topStart = Radius.xl, topEnd = Radius.xl))
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                .padding(start = 24.dp, top = 20.dp, end = 22.dp, bottom = 16.dp),
+                .padding(start = Space.xxl, top = Space.xl, end = Space.xxl, bottom = Space.lg),
         ) {
             EntryHeader(entry, onKanji, onSpeak)
         }
@@ -118,16 +120,16 @@ fun LazyListScope.entryCardItems(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                .padding(start = 24.dp, top = row.top, end = 22.dp),
+                .padding(start = Space.xxl, top = row.top, end = Space.xxl),
         )
     }
     item(key = "$key:foot") {
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp))
+                .clip(RoundedCornerShape(bottomStart = Radius.xl, bottomEnd = Radius.xl))
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                .padding(start = 24.dp, top = 8.dp, end = 22.dp, bottom = 20.dp),
+                .padding(start = Space.xxl, top = Space.sm, end = Space.xxl, bottom = Space.xl),
         ) {
             EntryFooter(entry, note, onSaveNote)
         }
@@ -142,7 +144,7 @@ private fun EntryHeader(entry: Entry, onKanji: ((Char) -> Unit)?, onSpeak: (() -
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                 DictionaryTag(entry.dictionaryTitle)
                 entry.deinflection?.let { surface -> ReachedChain(surface, phrase?.steps.orEmpty()) }
             }
@@ -169,7 +171,7 @@ private fun EntryHeader(entry: Entry, onKanji: ((Char) -> Unit)?, onSpeak: (() -
         }
         val pitch = entry.pitch.firstOrNull()
         if (pitch != null) {
-            PitchDots(pitch, entry.reading, Modifier.padding(top = 6.dp, bottom = 2.dp))
+            PitchDots(pitch, entry.reading, Modifier.padding(top = Space.sm, bottom = Space.xxs))
         } else if (entry.reading.isNotBlank() && entry.reading != entry.expression &&
             entry.ruby.none { it.reading != null }
         ) {
@@ -179,11 +181,11 @@ private fun EntryHeader(entry: Entry, onKanji: ((Char) -> Unit)?, onSpeak: (() -
                 color = muted,
             )
         }
-        EntryChips(entry, pitch, Modifier.padding(top = 6.dp))
+        EntryChips(entry, pitch, Modifier.padding(top = Space.sm))
         phrase?.meaning?.let { meaning ->
             Text(
                 text = "“$meaning”",
-                modifier = Modifier.padding(top = 6.dp),
+                modifier = Modifier.padding(top = Space.sm),
                 style = MaterialTheme.typography.bodyMedium,
                 color = muted,
             )
@@ -191,9 +193,9 @@ private fun EntryHeader(entry: Entry, onKanji: ((Char) -> Unit)?, onSpeak: (() -
 
         if (entry.tags.isNotEmpty()) {
             FlowRow(
-                modifier = Modifier.padding(top = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(top = Space.md),
+                horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                verticalArrangement = Arrangement.spacedBy(Space.sm),
             ) {
                 entry.tags.forEach { tag ->
                     TagChip(tag = tag, onClick = { selectedTag = it })

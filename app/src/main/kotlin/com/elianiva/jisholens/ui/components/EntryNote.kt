@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.ui.components
 
+import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,21 +41,21 @@ fun EntryNote(
 ) {
     var editing by remember { mutableStateOf(false) }
     if (note.isBlank()) {
-        TextButton(onClick = { editing = true }, modifier = modifier.padding(top = 4.dp)) {
+        TextButton(onClick = { editing = true }, modifier = modifier.padding(top = Space.xs)) {
             Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text("Add a note", modifier = Modifier.padding(start = 8.dp))
+            Text("Add a note", modifier = Modifier.padding(start = Space.sm))
         }
     } else {
         Surface(
-            modifier = modifier.padding(top = 12.dp).fillMaxWidth(),
+            modifier = modifier.padding(top = Space.md).fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         ) {
             Row(
-                modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 12.dp),
+                modifier = Modifier.padding(start = Space.lg, top = Space.md, end = Space.xs, bottom = Space.md),
                 verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.md),
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.StickyNote2,
@@ -64,7 +65,7 @@ fun EntryNote(
                 )
                 Column(Modifier.weight(1f)) {
                     Text("Note", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    Text(note, modifier = Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium)
+                    Text(note, modifier = Modifier.padding(top = Space.xxs), style = MaterialTheme.typography.bodyMedium)
                 }
                 IconButton(onClick = { editing = true }) {
                     Icon(Icons.Rounded.Edit, contentDescription = "Edit the note")

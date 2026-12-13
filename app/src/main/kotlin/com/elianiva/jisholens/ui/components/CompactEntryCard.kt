@@ -1,5 +1,7 @@
 package com.elianiva.jisholens.ui.components
 
+import com.elianiva.jisholens.ui.theme.Radius
+import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.Box
@@ -118,11 +120,11 @@ fun CompactEntryCard(
                 },
                 onClick = onExpand,
             )
-            .padding(start = 24.dp, top = 20.dp, end = 22.dp, bottom = 18.dp),
+            .padding(start = Space.xxl, top = Space.xl, end = Space.xxl, bottom = Space.lg),
     ) {
         val reached = entry.deinflection?.takeIf { ladder.isEmpty() }
         if (reached != null || page != null) {
-            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(bottom = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     if (reached != null) ReachedChain(reached, phrase?.steps.orEmpty())
                 }
@@ -130,7 +132,7 @@ fun CompactEntryCard(
             }
         }
         // A long reading moves under the headword instead of squeezing it to nothing.
-        FlowRow(itemVerticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        FlowRow(itemVerticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(Space.md)) {
             val hasRuby = entry.ruby.any { it.reading != null }
             if (onKanji != null && hasRuby) {
                 RubyText(
@@ -154,21 +156,21 @@ fun CompactEntryCard(
                         text = entry.reading,
                         style = MaterialTheme.typography.titleSmall.copy(localeList = JapaneseLocale),
                         color = muted,
-                        modifier = Modifier.padding(bottom = 6.dp),
+                        modifier = Modifier.padding(bottom = Space.sm),
                     )
                 }
             }
         }
         val pitch = entry.pitch.firstOrNull()
-        if (pitch != null) PitchDots(pitch, entry.reading, Modifier.padding(top = 6.dp, bottom = 2.dp))
-        EntryChips(entry, pitch, Modifier.padding(top = 6.dp))
-        GrammarChips(entry, Modifier.padding(top = 6.dp))
-        if (ladder.isNotEmpty()) InflectionLadder(ladder, Modifier.padding(top = 16.dp))
-        if (senses.isNotEmpty()) TwoSenses(senses, Modifier.padding(top = if (ladder.isEmpty()) 10.dp else 16.dp))
+        if (pitch != null) PitchDots(pitch, entry.reading, Modifier.padding(top = Space.sm, bottom = Space.xxs))
+        EntryChips(entry, pitch, Modifier.padding(top = Space.sm))
+        GrammarChips(entry, Modifier.padding(top = Space.sm))
+        if (ladder.isNotEmpty()) InflectionLadder(ladder, Modifier.padding(top = Space.lg))
+        if (senses.isNotEmpty()) TwoSenses(senses, Modifier.padding(top = if (ladder.isEmpty()) Space.md else Space.lg))
         if (ladder.isEmpty()) phrase?.meaning?.let { meaning ->
             Text(
                 text = "“$meaning”",
-                modifier = Modifier.padding(top = 2.dp),
+                modifier = Modifier.padding(top = Space.xxs),
                 style = MaterialTheme.typography.bodyMedium,
                 color = muted,
             )
@@ -176,13 +178,13 @@ fun CompactEntryCard(
         if (note.isNotBlank()) {
             Row(
                 modifier = Modifier
-                    .padding(top = 10.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .padding(top = Space.md)
+                    .clip(RoundedCornerShape(Radius.md))
                     .background(palette.sun.wash)
                     .then(if (onEditNote != null) Modifier.clickable(onClickLabel = "Edit the note", onClick = onEditNote) else Modifier)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = Space.md, vertical = Space.sm),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.sm),
             ) {
                 Icon(Icons.AutoMirrored.Rounded.StickyNote2, null, Modifier.size(14.dp), tint = palette.sun.strong)
                 Text(
@@ -195,9 +197,9 @@ fun CompactEntryCard(
         }
         if (actions != null || onSpeak != null) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = Space.lg),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.sm),
             ) {
                 if (onSpeak != null) {
                     SoftCircleButton(onClick = onSpeak, contentDescription = "Pronounce ${entry.expression}") {
@@ -222,7 +224,7 @@ internal fun EntryChips(entry: Entry, pitch: PitchAccent?, modifier: Modifier = 
     if (jlpt == null && pattern == null && entry.frequency == null) return
     FlowRow(
         modifier,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(Space.sm),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         jlpt?.let { Chip("JLPT N$it", palette.lime) }
@@ -244,7 +246,7 @@ private fun Chip(text: String, hue: Hue) {
         modifier = Modifier
             .clip(CircleShape)
             .background(hue.wash)
-            .padding(horizontal = 11.dp, vertical = 4.dp),
+            .padding(horizontal = Space.md, vertical = Space.xs),
         style = MaterialTheme.typography.labelMediumEmphasized,
         color = hue.strong,
     )
@@ -265,8 +267,8 @@ internal fun GrammarChips(entry: Entry, modifier: Modifier = Modifier) {
     val style = MaterialTheme.typography.labelMediumEmphasized.copy(localeList = JapaneseLocale)
     FlowRow(
         modifier,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(Space.sm),
+        verticalArrangement = Arrangement.spacedBy(Space.sm),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         if (grammar.endings.isNotEmpty()) {
@@ -275,18 +277,18 @@ internal fun GrammarChips(entry: Entry, modifier: Modifier = Modifier) {
                     .clip(CircleShape)
                     .background(mint.wash)
                     .semantics(mergeDescendants = true) { contentDescription = if (grammar.godan) "Godan verb" else "Ichidan verb" }
-                    .padding(start = 11.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
+                    .padding(start = Space.md, end = Space.xs, top = Space.xs, bottom = Space.xs),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.xxs),
             ) {
-                Text(if (grammar.godan) "五段" else "一段", Modifier.padding(end = 4.dp), style = style, color = mint.strong)
+                Text(if (grammar.godan) "五段" else "一段", Modifier.padding(end = Space.xs), style = style, color = mint.strong)
                 grammar.endings.forEach { kana ->
                     val on = kana == grammar.ending
                     Text(
                         kana.toString(),
                         Modifier
                             .size(20.dp, 22.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(Radius.xs))
                             .background(if (on) mint.strong else MaterialTheme.colorScheme.surfaceContainerLow)
                             .wrapContentSize(),
                         style = style,
@@ -323,7 +325,7 @@ private fun GrammarChip(text: AnnotatedString, container: Color, content: Color,
             .clip(CircleShape)
             .background(container)
             .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
-            .padding(horizontal = 11.dp, vertical = 4.dp),
+            .padding(horizontal = Space.md, vertical = Space.xs),
         style = MaterialTheme.typography.labelMediumEmphasized.copy(localeList = JapaneseLocale),
         color = content,
     )
@@ -441,7 +443,7 @@ private fun NestedStep(
             .clip(shape)
             .background(fills[depth.coerceAtMost(fills.lastIndex)])
             .then(if (outer) Modifier.border(1.dp, lerp(lilac.strong, card, 0.45f), shape) else Modifier)
-            .padding(horizontal = 12.dp, vertical = if (step.rule == null) 10.dp else 12.dp),
+            .padding(horizontal = Space.md, vertical = if (step.rule == null) Space.md else Space.md),
     ) {
         val word = buildAnnotatedString {
             append(step.form.removeSuffix(step.ending))
@@ -449,8 +451,8 @@ private fun NestedStep(
         }
         // A long meaning wraps under the word and stays right-aligned.
         FlowRow(
-            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxWidth().padding(horizontal = Space.xs),
+            horizontalArrangement = Arrangement.spacedBy(Space.md),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -474,9 +476,9 @@ private fun NestedStep(
         if (step.rule != null) {
             // The rule this box added; the box inside is the word before it.
             Row(
-                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 8.dp),
+                modifier = Modifier.padding(start = Space.xs, end = Space.xs, top = Space.xxs, bottom = Space.sm),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.xs),
             ) {
                 Icon(Icons.Rounded.ArrowDownward, null, Modifier.size(12.dp), tint = softEnding)
                 Text(
@@ -495,7 +497,7 @@ private fun NestedStep(
 @Composable
 private fun TwoSenses(senses: List<String>, modifier: Modifier = Modifier) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         senses.take(2).forEachIndexed { index, sense ->
             val split = leadGlossEnd(sense)
             Row(verticalAlignment = Alignment.CenterVertically) {

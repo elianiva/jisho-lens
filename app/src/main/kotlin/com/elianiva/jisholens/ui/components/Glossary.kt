@@ -1,5 +1,8 @@
 package com.elianiva.jisholens.ui.components
 
+import com.elianiva.jisholens.ui.theme.Sizes
+import com.elianiva.jisholens.ui.theme.Radius
+import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.material.icons.rounded.Lightbulb
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -104,7 +107,7 @@ fun GlossaryContent(
             if (isPillRun(element)) {
                 PillRow(element, modifier)
             } else if (groups != null) {
-                Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                     groups.forEach { child ->
                         GlossaryContent(child, dictionaryId, loadMedia, onQuery)
                     }
@@ -238,11 +241,11 @@ fun glossaryRows(glossary: JsonElement): List<GlossaryRow> = buildList {
     split(glossary, 0.dp, emptyList(), 0.dp)
 }
 
-private val ROW_GAP = 8.dp
-private val SENSE_GAP = 14.dp
-private val GROUP_GAP = 22.dp
-private val BADGE_WIDTH = 34.dp
-private val BULLET_WIDTH = 18.dp
+private val ROW_GAP = Space.sm
+private val SENSE_GAP = Space.lg
+private val GROUP_GAP = Space.xxl
+private val BADGE_WIDTH = Sizes.coin + Space.md
+private val BULLET_WIDTH = Space.xl
 private const val BULLET = "\u2022"
 
 /** Elements that draw themselves as one piece, instead of as the blocks inside them. */
@@ -271,7 +274,7 @@ private fun ListMarker(marker: String, modifier: Modifier) {
         if (marker == BULLET) {
             Box(
                 Modifier
-                    .padding(start = 2.dp, top = 10.dp)
+                    .padding(start = Space.xxs, top = Space.md)
                     .size(5.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.palette.mint.strong.copy(alpha = 0.6f)),
@@ -295,7 +298,7 @@ private fun ListMarker(marker: String, modifier: Modifier) {
 @Composable
 private fun PillRow(pills: JsonArray, modifier: Modifier) {
     val palette = MaterialTheme.palette
-    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         pills.forEach { pill ->
             val label = plainText(pill).trim()
             if (label.isEmpty()) return@forEach
@@ -313,7 +316,7 @@ private fun PillRow(pills: JsonArray, modifier: Modifier) {
                     .clip(CircleShape)
                     .background(hue.wash)
                     .then(if (title != null) Modifier.semantics { contentDescription = title } else Modifier)
-                    .padding(horizontal = 11.dp, vertical = 4.dp),
+                    .padding(horizontal = Space.md, vertical = Space.xs),
                 style = MaterialTheme.typography.labelLargeEmphasized,
                 color = hue.strong,
             )
@@ -329,10 +332,10 @@ private fun NoteCallout(element: JsonObject, onQuery: (String) -> Unit, modifier
     val body = remember(element, linkColor) { inline(findRole(element, "sense-note-content") ?: element, onQuery, linkColor) }
     Row(
         modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(Radius.sm))
             .background(sun.wash.copy(alpha = 0.7f))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = Space.md, vertical = Space.sm),
+        horizontalArrangement = Arrangement.spacedBy(Space.md),
     ) {
         Icon(Icons.Rounded.Lightbulb, contentDescription = "Note", modifier = Modifier.padding(top = 1.dp).size(18.dp), tint = sun.strong)
         Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
@@ -357,10 +360,10 @@ private fun ExampleSentence(
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(Radius.md))
             .background(lilac.wash.copy(alpha = 0.55f))
-            .padding(start = 14.dp, top = 8.dp, end = 14.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(start = Space.lg, top = Space.sm, end = Space.lg, bottom = Space.md),
+        verticalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
         if (japanese != null) GlossaryContent(japanese, dictionaryId, loadMedia, onQuery)
         if (english != null && english.isNotBlank()) {
@@ -377,18 +380,18 @@ private fun CrossReference(element: JsonObject, onQuery: (String) -> Unit, modif
     val gloss = remember(element) { findRole(element, "xref-glossary")?.let { plainText(it).trim() } }
     Row(
         modifier
-            .clip(RoundedCornerShape(14.dp))
-            .border(1.5.dp, MaterialTheme.palette.faint, RoundedCornerShape(14.dp))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .clip(RoundedCornerShape(Radius.sm))
+            .border(Sizes.outline, MaterialTheme.palette.faint, RoundedCornerShape(Radius.sm))
+            .padding(horizontal = Space.md, vertical = Space.sm),
+        horizontalArrangement = Arrangement.spacedBy(Space.md),
     ) {
         Icon(
             Icons.Rounded.SubdirectoryArrowRight,
             contentDescription = "See also",
-            modifier = Modifier.padding(top = 2.dp).size(18.dp),
+            modifier = Modifier.padding(top = Space.xxs).size(18.dp),
             tint = MaterialTheme.colorScheme.primary,
         )
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
             if (word != null) Text(word, style = glossaryStyle())
             if (!gloss.isNullOrEmpty()) {
                 Text(gloss, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -480,7 +483,7 @@ private fun TableElement(
     modifier: Modifier,
 ) {
     val rows = childrenOf(element["content"])
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
         rows.forEach { row ->
             val cells = childrenOf((row as? JsonObject)?.get("content"))
             Row(Modifier.fillMaxWidth()) {
@@ -490,7 +493,7 @@ private fun TableElement(
                         dictionaryId = dictionaryId,
                         loadMedia = loadMedia,
                         onQuery = onQuery,
-                        modifier = Modifier.weight(1f).padding(end = 4.dp),
+                        modifier = Modifier.weight(1f).padding(end = Space.xs),
                     )
                 }
             }
@@ -518,8 +521,8 @@ private fun DictionaryImage(
             modifier = modifier
                 .fillMaxWidth()
                 .heightIn(max = 220.dp)
-                .padding(vertical = 4.dp)
-                .clip(RoundedCornerShape(12.dp)),
+                .padding(vertical = Space.xs)
+                .clip(RoundedCornerShape(Radius.sm)),
             contentScale = ContentScale.FillWidth,
         )
     }

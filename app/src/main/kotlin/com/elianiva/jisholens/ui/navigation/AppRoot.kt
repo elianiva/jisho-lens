@@ -1,5 +1,7 @@
 package com.elianiva.jisholens.ui.navigation
 
+import com.elianiva.jisholens.ui.theme.Space
+import com.elianiva.jisholens.ui.theme.Radius
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -294,7 +296,7 @@ fun AppRoot(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .then(if (barVisible && !wide) Modifier else Modifier.navigationBarsPadding())
-                                .padding(16.dp),
+                                .padding(Space.lg),
                         )
                     }
                 }
@@ -370,7 +372,7 @@ internal fun AppNavigationBar(current: TopLevel?, onOpen: (TopLevel) -> Unit) {
         Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 12.dp),
+            .padding(horizontal = Space.xxl, vertical = Space.md),
     ) {
         Layout(
             content = {
@@ -385,7 +387,7 @@ internal fun AppNavigationBar(current: TopLevel?, onOpen: (TopLevel) -> Unit) {
                     scaleY = 1f - 0.05f * stretch
                     transformOrigin = TransformOrigin(0.5f, 1f)
                 }
-                .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 32)
+                .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(Radius.lg))
                 .height(64.dp)
                 .fillMaxWidth()
                 .drawBehind {
@@ -455,7 +457,7 @@ private fun DockTab(item: TopLevel, selected: Boolean, onOpen: (TopLevel) -> Uni
                     alpha = o.coerceAtMost(1f)
                     transformOrigin = TransformOrigin(0f, 0.5f)
                 }
-                .padding(start = 6.dp),
+                .padding(start = Space.sm),
         )
     }
 }
@@ -472,16 +474,16 @@ internal fun AppNavigationRail(current: TopLevel?, onOpen: (TopLevel) -> Unit) {
                 .fillMaxHeight()
                 .systemBarsPadding()
                 .width(104.dp)
-                .padding(top = 28.dp)
+                .padding(top = Space.xxxl)
                 .selectableGroup(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            verticalArrangement = Arrangement.spacedBy(Space.xl),
         ) {
             Text(
                 "辞書",
                 style = MaterialTheme.typography.titleMediumEmphasized.copy(localeList = JapaneseLocale),
                 color = MaterialTheme.palette.berry.strong,
-                modifier = Modifier.padding(bottom = 12.dp),
+                modifier = Modifier.padding(bottom = Space.md),
             )
             TopLevel.entries.forEach { item -> RailTab(item, current == item, onOpen) }
         }
@@ -498,11 +500,11 @@ private fun RailTab(item: TopLevel, selected: Boolean, onOpen: (TopLevel) -> Uni
     )
     Column(
         modifier = Modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(Radius.sm))
             .tabSelectable(item, selected, onOpen)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = Space.md, vertical = Space.sm),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
         TabIcon(glyph = item.glyph, selected = selected, modifier = Modifier.tabHop(selected))
         Text(item.label, style = MaterialTheme.typography.labelLargeEmphasized, color = ink, maxLines = 1)

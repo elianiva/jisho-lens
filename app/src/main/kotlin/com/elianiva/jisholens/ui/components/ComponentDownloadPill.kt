@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.ui.components
 
+import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -52,8 +53,8 @@ fun ComponentDownloadPill(
             contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.padding(horizontal = Space.xl, vertical = Space.lg),
+                verticalArrangement = Arrangement.spacedBy(Space.lg),
             ) {
                 active.forEach { status -> DownloadRow(status, onRetry) }
             }
@@ -65,10 +66,10 @@ fun ComponentDownloadPill(
 private fun DownloadRow(status: ComponentStatus, onRetry: (String) -> Unit) {
     val state = status.state
     val failed = state is ComponentState.Failed
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.md),
         ) {
             Icon(
                 imageVector = if (failed) Icons.Rounded.ErrorOutline else Icons.Rounded.Download,

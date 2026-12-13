@@ -1,5 +1,7 @@
 package com.elianiva.jisholens.ui.components
 
+import com.elianiva.jisholens.ui.theme.Radius
+import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -29,13 +31,13 @@ fun SegmentedList(modifier: Modifier = Modifier, content: @Composable () -> Unit
 /** Every row is fully round, and squishes a little rounder-cornered when pressed. */
 @Composable
 fun roundRowShapes(): ListItemShapes {
-    val rest = RoundedCornerShape(28.dp)
-    return ListItemDefaults.shapes(rest, rest, RoundedCornerShape(20.dp), rest, rest, rest)
+    val rest = RoundedCornerShape(Radius.lg)
+    return ListItemDefaults.shapes(rest, rest, RoundedCornerShape(Radius.md), rest, rest, rest)
 }
 
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    SectionHeader(text, modifier.padding(start = 16.dp, top = 20.dp, bottom = 4.dp))
+    SectionHeader(text, modifier.padding(start = Space.lg, top = Space.xl, bottom = Space.xs))
 }
 
 /** Segmented items are white cards on the paper, like every other card. */

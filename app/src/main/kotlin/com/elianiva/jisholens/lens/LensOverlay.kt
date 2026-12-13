@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.lens
 
+import com.elianiva.jisholens.ui.theme.Space
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -185,7 +186,7 @@ fun LensOverlayContent(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .windowInsetsPadding(insets.only(WindowInsetsSides.Bottom))
-                        .padding(start = 14.dp, end = 14.dp, bottom = 18.dp, top = 8.dp)
+                        .padding(start = Space.lg, end = Space.lg, bottom = Space.lg, top = Space.sm)
                         .onGloballyPositioned { sheetTop = it.positionInWindow().y },
                     // Centers the short pills; full-width cards fill the row on their own.
                     contentAlignment = Alignment.BottomCenter,

@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.ui.screens
 
+import com.elianiva.jisholens.ui.theme.Space
 import com.elianiva.jisholens.ui.components.SectionHeader
 import android.content.Intent
 import android.net.Uri
@@ -112,7 +113,7 @@ fun OnboardingContent(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = Space.xxl),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(
@@ -122,7 +123,7 @@ fun OnboardingContent(
                 TextButton(onClick = onSkip) { Text("Skip") }
             }
             Column(
-                modifier = Modifier.padding(bottom = 24.dp),
+                modifier = Modifier.padding(bottom = Space.xxl),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -134,19 +135,19 @@ fun OnboardingContent(
                 }
                 Text(
                     text = "辞書",
-                    modifier = Modifier.padding(top = 14.dp),
+                    modifier = Modifier.padding(top = Space.lg),
                     style = MaterialTheme.typography.labelLargeEmphasized.copy(localeList = JapaneseLocale),
                     color = MaterialTheme.palette.berry.strong,
                 )
                 Text(
                     text = "Read Japanese\non any screen",
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(top = Space.xs),
                     style = MaterialTheme.typography.displaySmallEmphasized,
                     textAlign = TextAlign.Center,
                 )
                 Text(
                     text = "Start with a dictionary. Everything stays on this device.",
-                    modifier = Modifier.padding(top = 12.dp),
+                    modifier = Modifier.padding(top = Space.md),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -160,10 +161,10 @@ fun OnboardingContent(
                 )
             } else {
                 DictionaryStarterCard(onDownload = { onDownload(DictionaryCatalog.starterSet) })
-                TextButton(onClick = onImport, modifier = Modifier.padding(top = 4.dp)) {
+                TextButton(onClick = onImport, modifier = Modifier.padding(top = Space.xs)) {
                     Text("Import a downloaded file")
                 }
-                SectionHeader("Or choose your own", Modifier.padding(start = 4.dp, top = 16.dp, bottom = 4.dp))
+                SectionHeader("Or choose your own", Modifier.padding(start = Space.xs, top = Space.lg, bottom = Space.xs))
                 DictionarySourceList(onDownload = onDownload, onOpenPage = onOpenPage)
             }
         }

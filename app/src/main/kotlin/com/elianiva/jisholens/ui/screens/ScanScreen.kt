@@ -1,5 +1,9 @@
 package com.elianiva.jisholens.ui.screens
 
+import com.elianiva.jisholens.ui.theme.Space
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.elianiva.jisholens.ui.theme.Radius
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.TouchApp
 import com.elianiva.jisholens.ui.components.InfoPill
@@ -159,7 +163,7 @@ fun ScanContent(
         sheetPeekHeight = 132.dp,
         containerColor = Color.Black,
         sheetContainerColor = MaterialTheme.colorScheme.surface,
-        sheetShape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        sheetShape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = Radius.lg, topEnd = Radius.lg),
         sheetContent = {
             ScanSheet(
                 state = state,
@@ -236,11 +240,11 @@ fun ScanContent(
                 Row(
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .padding(24.dp)
-                        .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 24)
-                        .padding(start = 12.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
+                        .padding(Space.xxl)
+                        .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(Radius.md))
+                        .padding(start = Space.md, end = Space.xl, top = Space.md, bottom = Space.md),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Space.md),
                 ) {
                     Mascot(status.first)
                     Text(status.second, style = MaterialTheme.typography.titleSmallEmphasized)
@@ -250,9 +254,9 @@ fun ScanContent(
             Box(
                 Modifier
                     .statusBarsPadding()
-                    .padding(12.dp)
+                    .padding(Space.md)
                     .size(42.dp)
-                    .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f), radius = 50),
+                    .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f), shape = CircleShape),
             ) {
                 SoftCircleButton(onClick = onBack, contentDescription = "Back", container = Color.Transparent) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, null)
@@ -273,11 +277,11 @@ private fun ScanSheet(
     onOpenKanji: ((Char) -> Unit)?,
     onSpeak: ((String) -> Unit)?,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm)) {
         if (state.words.isEmpty()) {
             Row(
-                modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(start = Space.xs, top = Space.sm, bottom = Space.sm),
+                horizontalArrangement = Arrangement.spacedBy(Space.sm),
             ) {
                 InfoPill("Tap a line", icon = Icons.Rounded.TouchApp, hue = MaterialTheme.palette.sky)
                 InfoPill(if (state.lines.size == 1) "1 line" else "${state.lines.size} lines", icon = Icons.AutoMirrored.Rounded.Notes)
@@ -294,8 +298,8 @@ private fun ScanSheet(
         if (state.entries.isNotEmpty()) {
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
-                contentPadding = PaddingValues(vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(vertical = Space.md),
+                verticalArrangement = Arrangement.spacedBy(Space.md),
             ) {
                 items(state.entries, key = { "${it.termId}:${it.dictionaryId}" }) { entry ->
                     EntryCard(
@@ -311,9 +315,9 @@ private fun ScanSheet(
             }
         } else if (state.words.isNotEmpty() && state.selectedWord >= 0) {
             Row(
-                modifier = Modifier.padding(top = 14.dp, bottom = 8.dp),
+                modifier = Modifier.padding(top = Space.lg, bottom = Space.sm),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.md),
             ) {
                 Mascot(MascotMood.Sleepy)
                 Text("No entry for this word", style = MaterialTheme.typography.titleSmallEmphasized)

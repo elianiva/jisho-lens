@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.ui.screens
 
+import com.elianiva.jisholens.ui.theme.Space
 import com.elianiva.jisholens.ui.components.SectionHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
@@ -154,7 +155,7 @@ fun SearchContent(
                 onQueryChange = onQueryChange,
                 onSubmit = onSubmit,
                 onClear = onClear,
-                modifier = Modifier.padding(vertical = 8.dp),
+                modifier = Modifier.padding(vertical = Space.sm),
             )
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 SearchBody(
@@ -259,7 +260,7 @@ private fun SearchBody(
         status == DictionaryStatus.None -> EmptyState(
             mood = MascotMood.Sleepy,
             title = "Add a dictionary first",
-            modifier = Modifier.padding(top = 32.dp),
+            modifier = Modifier.padding(top = Space.xxxl),
             action = onOpenDictionaries?.let { open ->
                 { LargeActionButton("Import dictionary", Icons.Rounded.LibraryBooks, onClick = open) }
             },
@@ -267,7 +268,7 @@ private fun SearchBody(
         status == DictionaryStatus.AllOff -> EmptyState(
             mood = MascotMood.Sleepy,
             title = "No dictionary is on",
-            modifier = Modifier.padding(top = 32.dp),
+            modifier = Modifier.padding(top = Space.xxxl),
             action = onOpenDictionaries?.let { open ->
                 { LargeActionButton("Manage dictionaries", Icons.Rounded.Translate, onClick = open, tonal = true) }
             },
@@ -276,15 +277,15 @@ private fun SearchBody(
             mood = MascotMood.Oops,
             title = "The search failed",
             body = state.error,
-            modifier = Modifier.padding(top = 32.dp),
+            modifier = Modifier.padding(top = Space.xxxl),
         )
         state.results.isNotEmpty() -> LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(start = Space.xl, end = Space.xl, top = Space.sm, bottom = Space.xxl),
+            verticalArrangement = Arrangement.spacedBy(Space.lg),
         ) {
             item(key = "count") {
-                SectionHeader("Results", Modifier.padding(start = 8.dp), count = state.results.size)
+                SectionHeader("Results", Modifier.padding(start = Space.sm), count = state.results.size)
             }
             items(items = state.results, key = { "${it.termId}:${it.dictionaryId}" }) { entry ->
                 EntryCard(
@@ -308,25 +309,25 @@ private fun SearchBody(
             }
             if (visible) {
                 Box(Modifier.fillMaxSize().padding(top = 96.dp), contentAlignment = Alignment.TopCenter) {
-                    Mascot(MascotMood.Looking, Modifier.padding(16.dp).size(66.dp, 54.dp))
+                    Mascot(MascotMood.Looking, Modifier.padding(Space.lg).size(66.dp, 54.dp))
                 }
             }
         }
         state.hasSearched -> EmptyState(
             mood = MascotMood.Oops,
             title = "No matches",
-            modifier = Modifier.padding(top = 32.dp),
+            modifier = Modifier.padding(top = Space.xxxl),
         )
-        recents.isNotEmpty() -> Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+        recents.isNotEmpty() -> Column(Modifier.fillMaxWidth().padding(horizontal = Space.xl)) {
             SectionHeader(
                 "Recent",
-                Modifier.padding(start = 8.dp, top = 12.dp, bottom = 6.dp),
+                Modifier.padding(start = Space.sm, top = Space.md, bottom = Space.sm),
                 count = recents.size,
                 trailing = { TextButton(onClick = onClearRecents) { Text("Clear") } },
             )
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                verticalArrangement = Arrangement.spacedBy(Space.sm),
             ) {
                 recents.forEachIndexed { index, word ->
                     WordPill(word, onClick = { onPickQuery(word) }, Modifier.jellyIn(word, appear = true, delayMillis = index * 45))
@@ -336,7 +337,7 @@ private fun SearchBody(
         else -> EmptyState(
             mood = MascotMood.Idle,
             title = "Look up a word",
-            modifier = Modifier.padding(top = 32.dp),
+            modifier = Modifier.padding(top = Space.xxxl),
         )
     }
 }

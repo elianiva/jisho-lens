@@ -1,5 +1,7 @@
 package com.elianiva.jisholens.ui.screens
 
+import com.elianiva.jisholens.ui.theme.Radius
+import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
@@ -223,7 +225,7 @@ private fun ReaderPage(
                 title = { Text("Read") },
                 subtitle = state.fileName?.let { name ->
                     {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(top = Space.xs)) {
                             InfoPill(name, Modifier.weight(1f, fill = false), icon = Icons.AutoMirrored.Rounded.InsertDriveFile, hue = MaterialTheme.palette.lilac)
                             InfoPill(if (state.lines.size == 1) "1 line" else "${state.lines.size} lines", icon = Icons.AutoMirrored.Rounded.Notes)
                         }
@@ -233,7 +235,7 @@ private fun ReaderPage(
                     SoftCircleButton(
                         onClick = onOpenFile,
                         contentDescription = "Open a text or subtitle file",
-                        modifier = Modifier.padding(end = 12.dp),
+                        modifier = Modifier.padding(end = Space.md),
                     ) {
                         Icon(Icons.Rounded.FileOpen, contentDescription = null, modifier = Modifier.size(22.dp))
                     }
@@ -248,7 +250,7 @@ private fun ReaderPage(
                     mood = MascotMood.Idle,
                     title = "Open something to read",
                     body = state.error ?: "Plain text, SubRip, and WebVTT stay on this device.",
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 32.dp),
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = Space.xxxl),
                     action = {
                         LargeActionButton("Open a file", Icons.Rounded.FileOpen, onClick = onOpenFile)
                     },
@@ -256,8 +258,8 @@ private fun ReaderPage(
                 else -> Column(Modifier.fillMaxSize()) {
                     LazyColumn(
                         modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        contentPadding = PaddingValues(start = Space.xl, end = Space.xl, top = Space.sm, bottom = Space.lg),
+                        verticalArrangement = Arrangement.spacedBy(Space.xxs),
                     ) {
                         itemsIndexed(state.lines) { index, line ->
                             ReaderLine(
@@ -272,7 +274,7 @@ private fun ReaderPage(
                         enter = slideInVertically(initialOffsetY = { it / 4 }) + fadeIn(),
                         exit = slideOutVertically(targetOffsetY = { it / 4 }) + fadeOut(),
                     ) {
-                        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp)) {
+                        Box(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.md)) {
                             if (state.candidates.isNotEmpty()) androidx.compose.animation.AnimatedVisibility(
                                 visible = !state.expanded,
                                 enter = fadeIn(tween(220)),
@@ -295,7 +297,7 @@ private fun ReaderPage(
                                             ?.takeIf { onSpeak != null }
                                             ?.let { sentence -> { onSpeak?.invoke(sentence) } },
                                         onSaveNote = onSaveNote,
-                                        modifier = Modifier.padding(top = 28.dp),
+                                        modifier = Modifier.padding(top = Space.xxxl),
                                     )
                                 }
                             } else {
@@ -327,9 +329,9 @@ private fun ReaderLine(
         text = text,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(Radius.md))
             .background(wash)
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(horizontal = Space.lg, vertical = Space.md)
             .pointerInput(text) {
                 detectTapGestures { position ->
                     layout?.let { onTap(it.getOffsetForPosition(position)) }
@@ -342,7 +344,7 @@ private fun ReaderLine(
 
 @Composable
 private fun RowNoEntry(line: String, onClear: () -> Unit) {
-    Column(Modifier.padding(horizontal = 22.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.padding(horizontal = Space.xxl, vertical = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         Text("No entry for this line", style = MaterialTheme.typography.titleMediumEmphasized)
         Text(
             text = line,
@@ -351,6 +353,6 @@ private fun RowNoEntry(line: String, onClear: () -> Unit) {
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        PillButton("Clear", onClick = onClear, modifier = Modifier.padding(top = 8.dp))
+        PillButton("Clear", onClick = onClear, modifier = Modifier.padding(top = Space.sm))
     }
 }

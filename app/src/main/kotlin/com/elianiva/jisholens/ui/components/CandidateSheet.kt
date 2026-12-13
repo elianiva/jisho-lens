@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.ui.components
 
+import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.ui.text.style.TextOverflow
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
 import androidx.activity.BackEventCompat
@@ -125,7 +126,7 @@ fun CandidateSheet(
         }
     }
 
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.lg)) {
         if (candidates.size > 1) {
             CandidatePills(
                 candidates = candidates,
@@ -298,7 +299,7 @@ fun CandidatePills(
     ) {
         Row(
             Modifier
-                .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 50, lift = LocalCardLift.current)
+                .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, shape = CircleShape, lift = LocalCardLift.current)
                 // Scrolls inside the capsule, so a long row ends at the capsule's round edge, not a hard cut.
                 .horizontalScroll(rememberScrollState())
                 .drawBehind {
@@ -327,7 +328,7 @@ fun CandidatePills(
                         .pressScale(source)
                         .clip(CircleShape)
                         .selectable(selected = on, interactionSource = source, indication = null, role = Role.Tab) { onSelect(index) }
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                        .padding(horizontal = Space.xl, vertical = Space.md),
                     style = MaterialTheme.typography.titleMediumEmphasized.headword,
                     color = content,
                 )
@@ -400,9 +401,9 @@ fun ExpandedEntrySheet(
     ) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.md),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.md),
             ) {
                 SoftCircleButton(onClick = goBack, contentDescription = "Back") {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, null)
@@ -420,9 +421,9 @@ fun ExpandedEntrySheet(
             val rows = remember(shown) { shown.map { glossaryRows(it.glossary) } }
             // A new list for each word, so a linked word opens at its top.
             key(shown) {
-                LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
+                LazyColumn(contentPadding = PaddingValues(start = Space.xl, end = Space.xl, bottom = Space.xxl)) {
                     shown.forEachIndexed { index, entry ->
-                        if (index > 0) item { Spacer(Modifier.height(16.dp)) }
+                        if (index > 0) item { Spacer(Modifier.height(Space.lg)) }
                         entryCardItems(
                             entry = entry,
                             rows = rows[index],

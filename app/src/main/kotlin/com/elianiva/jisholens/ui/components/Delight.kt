@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.ui.components
 
+import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -277,7 +278,7 @@ fun KnownMark(
                     onClick { onToggle(); true }
                 }
                 // The seal's thin inner ring.
-                .padding(4.dp)
+                .padding(Space.xs)
                 .then(if (known) Modifier.border(0.8.dp, ring.copy(alpha = 0.55f), CircleShape) else Modifier),
             contentAlignment = Alignment.Center,
         ) {

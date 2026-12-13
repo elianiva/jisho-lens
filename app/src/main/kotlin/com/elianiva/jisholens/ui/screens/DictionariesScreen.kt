@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.ui.screens
 
+import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import com.elianiva.jisholens.ui.components.InfoPill
@@ -254,7 +255,7 @@ fun DictionariesContent(
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 112.dp),
+            contentPadding = PaddingValues(start = Space.xl, end = Space.xl, top = Space.sm, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(RowGap),
         ) {
             if (importState !is ImportState.Idle) {
@@ -262,7 +263,7 @@ fun DictionariesContent(
                     ImportProgressCard(
                         state = importState,
                         onCancel = onCancelImport,
-                        modifier = Modifier.padding(bottom = 16.dp),
+                        modifier = Modifier.padding(bottom = Space.lg),
                     )
                 }
             }
@@ -272,7 +273,7 @@ fun DictionariesContent(
                         EmptyState(
                             mood = MascotMood.Sleepy,
                             title = "No dictionaries yet",
-                            modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
+                            modifier = Modifier.fillMaxWidth().padding(top = Space.xxl),
                             action = { LargeActionButton("Choose a .zip file", Icons.Rounded.Add, onClick = onImport) },
                         )
                     }
@@ -280,7 +281,7 @@ fun DictionariesContent(
                         DictionarySourceList(
                             onDownload = onDownloadSource,
                             onOpenPage = onOpenSource,
-                            modifier = Modifier.padding(top = 16.dp),
+                            modifier = Modifier.padding(top = Space.lg),
                         )
                     }
                 }
@@ -294,7 +295,7 @@ fun DictionariesContent(
                             ) {
                                 Text(
                                     text = "Dictionary catalogue",
-                                    modifier = Modifier.weight(1f).padding(start = 8.dp),
+                                    modifier = Modifier.weight(1f).padding(start = Space.sm),
                                     style = MaterialTheme.typography.titleMediumEmphasized,
                                 )
                                 TextButton(onClick = { catalogue = false }) { Text("Hide") }
@@ -302,7 +303,7 @@ fun DictionariesContent(
                             DictionarySourceList(
                                 onDownload = onDownloadSource,
                                 onOpenPage = onOpenSource,
-                                modifier = Modifier.padding(bottom = 16.dp),
+                                modifier = Modifier.padding(bottom = Space.lg),
                                 enabled = !importing,
                             )
                         }
@@ -310,8 +311,8 @@ fun DictionariesContent(
                 }
                 item(key = "stored") {
                     Row(
-                        modifier = Modifier.padding(start = 8.dp, bottom = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(start = Space.sm, bottom = Space.md),
+                        horizontalArrangement = Arrangement.spacedBy(Space.sm),
                     ) {
                         InfoPill(
                             if (dictionaries.size == 1) "1 dictionary" else "${dictionaries.size} dictionaries",

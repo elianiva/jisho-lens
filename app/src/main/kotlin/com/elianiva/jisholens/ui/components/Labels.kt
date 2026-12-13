@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.ui.components
 
+import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.FlowRow
@@ -44,7 +45,7 @@ fun SectionHeader(
     Row(
         modifier.fillMaxWidth().defaultMinSize(minHeight = 40.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(Space.sm),
     ) {
         Text(
             title,
@@ -70,7 +71,7 @@ fun CountBubble(count: Int, hue: Hue = MaterialTheme.palette.mint) {
             .clip(CircleShape)
             .background(hue.wash)
             .defaultMinSize(minWidth = 26.dp)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .padding(horizontal = Space.sm, vertical = Space.xxs),
         style = MaterialTheme.typography.labelLargeEmphasized,
         color = hue.strong,
         maxLines = 1,
@@ -90,9 +91,9 @@ fun InfoPill(
         modifier
             .clip(CircleShape)
             .background(hue?.wash ?: MaterialTheme.palette.faint)
-            .padding(start = if (icon != null) 9.dp else 11.dp, end = 11.dp, top = 4.dp, bottom = 4.dp),
+            .padding(start = if (icon != null) Space.sm else Space.md, end = Space.md, top = Space.xs, bottom = Space.xs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
         if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(15.dp), tint = ink)
         Text(
@@ -117,7 +118,7 @@ fun DictionaryTag(title: String, modifier: Modifier = Modifier, selected: Boolea
     Row(
         modifier.semantics { contentDescription = name },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        horizontalArrangement = Arrangement.spacedBy(Space.sm),
     ) {
         ShapeBadge(
             polygon = shapes[Math.floorMod(name.hashCode(), shapes.size)],
@@ -160,8 +161,8 @@ fun ReachedChain(surface: String, steps: List<String>, modifier: Modifier = Modi
         modifier.semantics(mergeDescendants = true) {
             contentDescription = (listOf(surface) + steps).joinToString(", ")
         },
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
+        verticalArrangement = Arrangement.spacedBy(Space.xs),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         InfoPill(surface, hue = palette.sun)
@@ -208,7 +209,7 @@ fun PageDots(count: Int, selected: Int, modifier: Modifier = Modifier) {
     val palette = MaterialTheme.palette
     Row(
         modifier.semantics { contentDescription = "${selected + 1} of $count" },
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         repeat(count) { index ->

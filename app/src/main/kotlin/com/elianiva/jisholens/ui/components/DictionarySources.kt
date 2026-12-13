@@ -1,5 +1,7 @@
 package com.elianiva.jisholens.ui.components
 
+import com.elianiva.jisholens.ui.theme.Space
+import com.elianiva.jisholens.ui.theme.Radius
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Copyright
@@ -48,12 +50,12 @@ fun DictionarySourceList(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.md)) {
         DictionaryCatalog.groups.forEach { (group, sources) ->
             if (sources.isEmpty()) return@forEach
             Text(
                 text = group.label,
-                modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = Space.xs, top = Space.sm),
                 style = MaterialTheme.typography.titleSmallEmphasized,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -84,28 +86,28 @@ fun DictionaryStarterCard(
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(Radius.lg))
             .background(palette.sky.wash)
-            .padding(20.dp),
+            .padding(Space.xl),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Mascot(MascotMood.Happy)
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(Space.lg))
             Column {
-                InfoPill("Starter set", Modifier.padding(bottom = 4.dp), icon = Icons.Rounded.AutoAwesome, hue = palette.sky)
+                InfoPill("Starter set", Modifier.padding(bottom = Space.xs), icon = Icons.Rounded.AutoAwesome, hue = palette.sky)
                 Text("Terms, kanji, frequency, and pitch", style = MaterialTheme.typography.titleMediumEmphasized)
             }
         }
         Text(
             text = set.joinToString(" · ") { it.title },
-            modifier = Modifier.padding(top = 14.dp),
+            modifier = Modifier.padding(top = Space.lg),
             style = MaterialTheme.typography.labelLarge,
         )
-        InfoPill(formatBytes(set.sumOf { it.sizeBytes }), Modifier.padding(top = 8.dp), icon = Icons.Rounded.SdStorage)
+        InfoPill(formatBytes(set.sumOf { it.sizeBytes }), Modifier.padding(top = Space.sm), icon = Icons.Rounded.SdStorage)
         PillButton(
             text = "Download the set",
             onClick = onDownload,
-            modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = Space.lg),
             ink = true,
             enabled = enabled,
             icon = { Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp)) },
@@ -123,8 +125,8 @@ private fun DictionarySourceCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, radius = 24)
-            .padding(start = 20.dp, top = 16.dp, end = 14.dp, bottom = 14.dp),
+            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(Radius.md))
+            .padding(start = Space.xl, top = Space.lg, end = Space.lg, bottom = Space.lg),
     ) {
         run {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -136,29 +138,29 @@ private fun DictionarySourceCard(
                 KindChip(source.kind.label)
             }
             FlowRow(
-                modifier = Modifier.padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(top = Space.sm),
+                horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                verticalArrangement = Arrangement.spacedBy(Space.sm),
             ) {
                 InfoPill(formatBytes(source.sizeBytes), icon = Icons.Rounded.SdStorage)
                 InfoPill(source.license, icon = Icons.Rounded.Copyright)
             }
             Text(
                 text = source.description,
-                modifier = Modifier.padding(top = 8.dp, end = 8.dp),
+                modifier = Modifier.padding(top = Space.sm, end = Space.sm),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
                 text = source.terms,
-                modifier = Modifier.padding(top = 6.dp, end = 8.dp),
+                modifier = Modifier.padding(top = Space.sm, end = Space.sm),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = Space.md),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.xs),
             ) {
                 PillButton(
                     text = if (source.url != null) "Download ${formatBytes(source.sizeBytes)}" else "Get the file",
