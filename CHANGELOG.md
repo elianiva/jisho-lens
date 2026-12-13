@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- look up each line the lens reads in the background, so the card for a tapped word comes up sooner
+
 ### Fixed
 
 - open a link in a full entry, such as the → 文字通り that 文字どおり redirects to, on the same page, with back returning to the word before; the lens and the reader ignored the tap

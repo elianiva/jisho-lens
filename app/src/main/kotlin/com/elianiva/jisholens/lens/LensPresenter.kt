@@ -98,6 +98,10 @@ class LensPresenter(
     private var readJob: Job? = null
     private var selectionJob: Job? = null
     private var studyJob: Job? = null
+    private var warmJob: Job? = null
+
+    /** Lines already looked up in the background, so a tap on them reads from the caches. */
+    private val warmed = HashSet<String>()
     private var idleJob: Job? = null
     private var selectionToken = 0
     private var pendingLine = -1
@@ -132,6 +136,7 @@ class LensPresenter(
         readJob?.cancel()
         selectionJob?.cancel()
         studyJob?.cancel()
+        warmJob?.cancel()
         idleJob?.cancel()
         scope.cancel()
     }
@@ -301,6 +306,8 @@ class LensPresenter(
         detected = null
         pendingTap = null
         waitingLines = null
+        warmJob?.cancel()
+        warmed.clear()
         _state.update {
             it.copy(
                 scanning = true,
@@ -352,6 +359,7 @@ class LensPresenter(
         }
         waitingLines = null
         _state.update { relocate(it, lines) }
+        warm(lines)
         val reading = _state.value.reading
         pendingTap?.let { tap ->
             if (lensLineAt(lines, tap.x, tap.y) >= 0) {
@@ -410,6 +418,29 @@ class LensPresenter(
                 if (found.isNotEmpty()) words[index] = found
             }
             if (_state.value.study) _state.update { it.copy(lineWords = words) }
+        }
+    }
+
+    /**
+     * Looks up each new line in the background, one line per turn on the dictionary's
+     * reader thread, so a tap waits behind at most one line and then finds its tokens,
+     * rows, and entries cached.
+     */
+    private fun warm(lines: List<LensLine>) {
+        val fresh = lines.map { it.text }.filter { it.isNotBlank() && warmed.add(it) }
+        if (fresh.isEmpty()) return
+        val previous = warmJob
+        warmJob = scope.launch {
+            previous?.join()
+            for (text in fresh) {
+                try {
+                    repository.scan(text)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    warmed.remove(text)
+                }
+            }
         }
     }
 
