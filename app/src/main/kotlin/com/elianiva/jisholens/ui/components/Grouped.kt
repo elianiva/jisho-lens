@@ -4,6 +4,7 @@ import com.elianiva.jisholens.ui.theme.Radius
 import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ListItemColors
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,15 +18,14 @@ import androidx.compose.material3.ToggleButtonDefaults
 import com.elianiva.jisholens.ui.theme.palette
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 
 /** The gap between list rows. Rows never join; each one is its own soft card. */
-val RowGap = 8.dp
+val RowGap = Space.cardGap
 
 /** A contained list of separate round rows. */
 @Composable
-fun SegmentedList(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(RowGap)) { content() }
+fun SegmentedList(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(RowGap), content = content)
 }
 
 /** Every row is fully round, and squishes a little rounder-cornered when pressed. */
@@ -37,7 +37,8 @@ fun roundRowShapes(): ListItemShapes {
 
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    SectionHeader(text, modifier.padding(start = Space.lg, top = Space.xl, bottom = Space.xs))
+    // On the screen margin, like every other heading, with a section's space above and a chip gap below.
+    SectionHeader(text, modifier.padding(top = Space.section, bottom = Space.sm))
 }
 
 /** Segmented items are white cards on the paper, like every other card. */

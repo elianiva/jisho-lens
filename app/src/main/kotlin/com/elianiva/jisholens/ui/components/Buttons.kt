@@ -159,7 +159,7 @@ fun AnkiButton(
                 role = Role.Button
                 onClick { send(); true }
             }
-            .padding(horizontal = Space.xl, vertical = Space.md),
+            .padding(horizontal = Space.xxl, vertical = Space.md),
         contentAlignment = Alignment.Center,
     ) {
         AnimatedContent(
@@ -244,7 +244,7 @@ fun PillButton(
             .background(container)
             .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
             .clickable(interactionSource = source, indication = null, role = Role.Button, enabled = enabled, onClick = onClick)
-            .padding(horizontal = Space.xl, vertical = Space.md),
+            .padding(horizontal = Space.xxl, vertical = Space.md),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.sm, Alignment.CenterHorizontally),
     ) {

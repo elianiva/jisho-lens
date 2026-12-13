@@ -1,6 +1,7 @@
 package com.elianiva.jisholens.ui.components
 
 import com.elianiva.jisholens.ui.theme.Space
+import com.elianiva.jisholens.ui.theme.Sizes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -24,7 +25,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.elianiva.jisholens.data.ComponentState
 import com.elianiva.jisholens.data.ComponentStatus
 
@@ -53,7 +53,7 @@ fun ComponentDownloadPill(
             contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = Space.xl, vertical = Space.lg),
+                modifier = Modifier.padding(horizontal = Space.xxl, vertical = Space.lg),
                 verticalArrangement = Arrangement.spacedBy(Space.lg),
             ) {
                 active.forEach { status -> DownloadRow(status, onRetry) }
@@ -69,12 +69,12 @@ private fun DownloadRow(status: ComponentStatus, onRetry: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Space.md),
+            horizontalArrangement = Arrangement.spacedBy(Space.iconGap),
         ) {
             Icon(
                 imageVector = if (failed) Icons.Rounded.ErrorOutline else Icons.Rounded.Download,
                 contentDescription = null,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(Sizes.icon),
                 tint = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
             )
             Column(Modifier.weight(1f)) {

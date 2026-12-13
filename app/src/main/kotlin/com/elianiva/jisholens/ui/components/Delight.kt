@@ -1,5 +1,7 @@
 package com.elianiva.jisholens.ui.components
 
+import com.elianiva.jisholens.ui.theme.Sizes
+import androidx.compose.foundation.layout.requiredSize
 import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -214,16 +216,18 @@ fun KnownMark(
             }
         }
     }
-    val fill by animateColorAsState(if (known) palette.lime.wash else Color.Transparent, label = "known-fill")
+    // Known is a solid lime coin, a status rather than one more ring among the actions.
+    val fill by animateColorAsState(if (known) palette.lime.strong else Color.Transparent, label = "known-fill")
     val ink by animateColorAsState(
-        if (known) palette.lime.strong else MaterialTheme.colorScheme.onSurfaceVariant,
+        if (known) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.onSurfaceVariant,
         label = "known-ink",
     )
     val ring by animateColorAsState(if (known) palette.lime.strong else palette.faint, label = "known-ring")
+    // The same 48 dp as the other circle buttons; the burst draws past it.
     val dots = listOf(palette.lime, palette.sun, palette.sky, palette.berry, palette.mint, palette.lilac)
     val speck = palette.lime.strong
-    Box(modifier.size(52.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(52.dp)) {
+    Box(modifier.size(Sizes.touch), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.requiredSize(52.dp)) {
             val progress = burst.value
             if (progress >= 1f) return@Canvas
             val center = Offset(size.width / 2, size.height / 2)
@@ -254,7 +258,7 @@ fun KnownMark(
         }
         Box(
             Modifier
-                .size(48.dp)
+                .size(Sizes.touch)
                 .graphicsLayer {
                     scaleX = stampX.value
                     scaleY = stampY.value
@@ -263,7 +267,7 @@ fun KnownMark(
                 }
                 .clip(CircleShape)
                 .background(fill)
-                .border(if (known) 2.dp else 1.5.dp, ring, CircleShape)
+                .border(Sizes.outline, ring, CircleShape)
                 .toggleable(value = known, role = Role.Checkbox) {
                     marking = !known
                     if (!marking) haptic.performHapticFeedback(HapticFeedbackType.ToggleOff)
@@ -276,10 +280,7 @@ fun KnownMark(
                     toggleableState = ToggleableState(known)
                     role = Role.Checkbox
                     onClick { onToggle(); true }
-                }
-                // The seal's thin inner ring.
-                .padding(Space.xs)
-                .then(if (known) Modifier.border(0.8.dp, ring.copy(alpha = 0.55f), CircleShape) else Modifier),
+                },
             contentAlignment = Alignment.Center,
         ) {
             Text("済", style = MaterialTheme.typography.titleMediumEmphasized.copy(localeList = JapaneseLocale), color = ink)

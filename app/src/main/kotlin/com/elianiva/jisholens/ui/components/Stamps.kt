@@ -207,7 +207,7 @@ fun PawLoader(
             label = "paw-walk",
         )
     } else {
-        remember { androidx.compose.runtime.mutableFloatStateOf(0.62f) }
+        remember { androidx.compose.runtime.mutableFloatStateOf(0.5f) }
     }
     Canvas(
         modifier

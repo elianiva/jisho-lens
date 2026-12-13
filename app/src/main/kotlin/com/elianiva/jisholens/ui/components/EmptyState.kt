@@ -1,5 +1,7 @@
 package com.elianiva.jisholens.ui.components
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -87,5 +89,15 @@ fun EmptyState(
         if (action != null) {
             Column(Modifier.padding(top = Space.md)) { action() }
         }
+    }
+}
+
+/** Puts [content] about 40% of the way down, with the larger share of the space below, where an empty state reads as centred. */
+@Composable
+fun TwoFifthsDown(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Column(modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.weight(2f))
+        content()
+        Spacer(Modifier.weight(3f))
     }
 }
