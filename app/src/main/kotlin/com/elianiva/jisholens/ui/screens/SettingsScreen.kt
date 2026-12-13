@@ -68,7 +68,11 @@ import com.elianiva.jisholens.data.Settings
 import com.elianiva.jisholens.data.TextDetection
 import com.elianiva.jisholens.data.UnitColor
 import com.elianiva.jisholens.ui.theme.theme
-import androidx.compose.material.icons.rounded.Check
+import com.elianiva.jisholens.ui.theme.LocalUnitColor
+import com.elianiva.jisholens.ui.theme.LocalJishoPalette
+import com.elianiva.jisholens.ui.components.Mascot
+import com.elianiva.jisholens.ui.components.MascotMood
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -310,7 +314,7 @@ private fun <T> Choices(entries: List<T>, selected: T, label: (T) -> String, onS
     }
 }
 
-/** One swatch per unit in its accent color, with a check on [selected]. */
+/** One badge per unit: its cat in costume on the unit's wash, ringed in its accent when [selected]. */
 @Composable
 private fun UnitSwatches(selected: UnitColor, onSelect: (UnitColor) -> Unit) {
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
@@ -319,22 +323,25 @@ private fun UnitSwatches(selected: UnitColor, onSelect: (UnitColor) -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         UnitColor.entries.forEach { unit ->
-            val accent = (if (dark) unit.theme.night else unit.theme.paper).mint
+            val palette = if (dark) unit.theme.night else unit.theme.paper
+            val accent = palette.mint
             val checked = unit == selected
             Box(
                 Modifier
                     .size(44.dp)
                     .clip(CircleShape)
                     .background(accent.wash)
-                    .border(if (checked) 3.dp else 0.dp, accent.strong, CircleShape)
+                    .border(if (checked) 3.dp else 1.dp, if (checked) accent.strong else accent.strong.copy(alpha = 0.25f), CircleShape)
                     .selectable(selected = checked, role = Role.RadioButton, onClick = { onSelect(unit) })
                     .semantics { contentDescription = unit.label },
-                contentAlignment = Alignment.Center,
+                contentAlignment = Alignment.BottomCenter,
             ) {
-                Box(Modifier.size(24.dp).clip(CircleShape).background(accent.strong), contentAlignment = Alignment.Center) {
-                    if (checked) {
-                        Icon(Icons.Rounded.Check, contentDescription = null, tint = accent.wash, modifier = Modifier.size(16.dp))
-                    }
+                CompositionLocalProvider(LocalUnitColor provides unit, LocalJishoPalette provides palette) {
+                    Mascot(
+                        if (checked) MascotMood.Happy else MascotMood.Idle,
+                        Modifier.padding(bottom = 2.dp).size(30.dp, 25.dp),
+                        pettable = false,
+                    )
                 }
             }
         }

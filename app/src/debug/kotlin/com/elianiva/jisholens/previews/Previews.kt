@@ -429,6 +429,26 @@ fun LogoUnits() = Frame(false) {
     }
 }
 
+@Preview(name = "Cat per unit", widthDp = 440, heightDp = 96)
+@Composable
+fun MascotUnits() = Frame(false) {
+    Row(
+        Modifier.fillMaxSize().padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        UnitColor.entries.forEach { unit ->
+            JishoLensTheme(dynamicColor = false, unitColor = unit) {
+                com.elianiva.jisholens.ui.components.Mascot(
+                    com.elianiva.jisholens.ui.components.MascotMood.Idle,
+                    Modifier.size(60.dp, 50.dp),
+                    pettable = false,
+                )
+            }
+        }
+    }
+}
+
 @Preview(name = "App icon", widthDp = 216, heightDp = 216)
 @Composable
 fun AppIcon() {

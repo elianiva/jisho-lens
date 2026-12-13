@@ -4,6 +4,7 @@ import com.elianiva.jisholens.ui.theme.Space
 import com.elianiva.jisholens.ui.theme.Radius
 import androidx.compose.material.icons.rounded.CenterFocusWeak
 import com.elianiva.jisholens.ui.components.LogoMark
+import com.elianiva.jisholens.ui.components.UnitBackdrop
 import com.elianiva.jisholens.ui.components.InfoPill
 import com.elianiva.jisholens.ui.components.SectionHeader
 import android.content.Context
@@ -193,6 +194,7 @@ fun ScanHomeContent(
     val recent = remember(lookups) { lookups.map { it.expression }.distinct().take(12) }
     val tilt = rememberTilt()
     TapStamps(modifier.fillMaxSize()) {
+    UnitBackdrop(Modifier.matchParentSize())
     Column(
         modifier = Modifier
             .fillMaxSize()

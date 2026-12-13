@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import com.elianiva.jisholens.data.UnitColor
@@ -54,6 +55,7 @@ fun JishoLensTheme(
         LocalJishoPalette provides if (darkTheme) unit.night else unit.paper,
         LocalDecorativeMotion provides motion,
         LocalHeadwordFamily provides headwordFamily,
+        LocalUnitColor provides unitColor,
     ) {
         MaterialExpressiveTheme(
             colorScheme = colors,
@@ -69,6 +71,9 @@ fun JishoLensTheme(
 @Suppress("UnusedReceiverParameter")
 val MaterialTheme.palette: JishoPalette
     @Composable @ReadOnlyComposable get() = LocalJishoPalette.current
+
+/** The unit the reader picked, for drawings that dress up for it, such as the cat's costume. */
+val LocalUnitColor = staticCompositionLocalOf { UnitColor.VIRTUAL_SINGER }
 
 /** The colors of this unit. */
 val UnitColor.theme: UnitTheme

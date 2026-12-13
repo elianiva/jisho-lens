@@ -49,6 +49,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
 import com.elianiva.jisholens.ui.theme.palette
+import com.elianiva.jisholens.ui.theme.JishoPalette
+import com.elianiva.jisholens.ui.theme.LocalUnitColor
+import com.elianiva.jisholens.data.UnitColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
@@ -106,7 +109,8 @@ enum class Season {
  * top of its box, so it can peek over the top edge of a card.
  *
  * It is alive in small ways. Its eyes follow the last touch on the screen and its head
- * tilts after them, an ear flicks now and then, and it dresses for the season. A tap pets
+ * tilts after them, an ear flicks now and then, and it dresses for the season, or in the
+ * picked unit's costume. A tap pets
  * it: it squints, purrs through the phone, and hearts float up. Pet it five times in a row
  * and it says にゃ.
  */
@@ -121,6 +125,8 @@ fun Mascot(
     val fill = MaterialTheme.colorScheme.surfaceContainerLow
     val palette = MaterialTheme.palette
     val blush = palette.berry.strong
+    // A unit dresses the cat in its costume; Virtual Singer leaves it to the season.
+    val costume = LocalUnitColor.current
     val motion = LocalDecorativeMotion.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -278,7 +284,7 @@ fun Mascot(
                     lineTo(0f, 3f * unit)
                     lineTo(3f * unit, 3f * unit)
                 }
-                val accessory = Accessory(unit, ink, palette.berry.strong, palette.berry.wash, palette.sky.wash, palette.sun.strong, thin)
+                val accessory = Accessory(unit, ink, palette.berry.strong, palette.berry.wash, palette.sky.wash, palette.sun.strong, thin, palette, fill)
                 onDrawBehind {
                     val petting = pet.value < 1f
                     val turn = follow.value
@@ -308,7 +314,7 @@ fun Mascot(
                         drawOval(cheeks, topLeft = p(10.3f, 25.8f), size = Size(4.4f * unit, 2.4f * unit))
                         drawOval(cheeks, topLeft = p(29.3f, 25.8f), size = Size(4.4f * unit, 2.4f * unit))
                         drawPath(mouth, ink, style = line)
-                        with(accessory) { drawFor(season) }
+                        with(accessory) { if (costume == UnitColor.VIRTUAL_SINGER) drawFor(season) else drawFor(costume) }
                     }
                     if (mood == MascotMood.Sleepy) {
                         for (index in 0..1) {
@@ -422,6 +428,8 @@ private class Accessory(
     val skyWash: Color,
     val sun: Color,
     val line: Stroke,
+    val palette: JishoPalette,
+    val card: Color,
 ) {
     fun p(x: Float, y: Float) = Offset(x * unit, y * unit)
 
@@ -468,6 +476,95 @@ private class Accessory(
     private fun DrawScope.shape(path: Path, color: Color) {
         drawPath(path, color)
         drawPath(path, ink, style = line)
+    }
+
+    private val pick = Path().apply {
+        // A guitar pick clipped to the right ear, point down.
+        moveTo(29.4f * unit, 8.6f * unit)
+        quadraticTo(32.6f * unit, 7f * unit, 35.8f * unit, 8.6f * unit)
+        quadraticTo(36f * unit, 12f * unit, 32.6f * unit, 15.4f * unit)
+        quadraticTo(29.2f * unit, 12f * unit, 29.4f * unit, 8.6f * unit)
+        close()
+    }
+    private val star = Path().apply {
+        // A five-pointed idol star on the left ear.
+        for (i in 0 until 10) {
+            val angle = -Math.PI / 2 + i * Math.PI / 5
+            val r = if (i % 2 == 0) 4.6f else 2f
+            val x = (12f + kotlin.math.cos(angle) * r).toFloat() * unit
+            val y = (10.4f + kotlin.math.sin(angle) * r).toFloat() * unit
+            if (i == 0) moveTo(x, y) else lineTo(x, y)
+        }
+        close()
+    }
+    private val crown = Path().apply {
+        // The ringmaster's hat, tilted onto the left ear by drawFor.
+        moveTo(8.6f * unit, 9.6f * unit)
+        lineTo(9.4f * unit, -1.4f * unit)
+        quadraticTo(14f * unit, -2.6f * unit, 18.6f * unit, -1.4f * unit)
+        lineTo(19.4f * unit, 9.6f * unit)
+        close()
+    }
+
+    private fun DrawScope.glint(at: Offset, r: Float, color: Color) {
+        drawLine(color, at - Offset(0f, r), at + Offset(0f, r), 0.9f * unit, StrokeCap.Round)
+        drawLine(color, at - Offset(r, 0f), at + Offset(r, 0f), 0.9f * unit, StrokeCap.Round)
+    }
+
+    /** The unit's costume, in its accent and its members' colors. */
+    fun DrawScope.drawFor(costume: UnitColor) {
+        val accent = palette.mint
+        when (costume) {
+            UnitColor.VIRTUAL_SINGER -> Unit
+            UnitColor.LEO_NEED -> {
+                shape(pick, accent.strong)
+                drawLine(card.copy(alpha = 0.7f), p(31.2f, 9.4f), p(32.6f, 9f), 1f * unit, StrokeCap.Round)
+            }
+            UnitColor.MORE_MORE_JUMP -> {
+                shape(star, palette.berry.wash)
+                drawCircle(accent.strong, radius = 0.9f * unit, center = p(12f, 10.6f))
+                glint(p(4.4f, 6f), 1.6f * unit, palette.sun.strong)
+                glint(p(18.6f, 4f), 1.2f * unit, accent.strong)
+            }
+            UnitColor.VIVID_BAD_SQUAD -> {
+                // Shades pushed up on the forehead, with a glare across each lens.
+                drawLine(ink, p(19.6f, 15.4f), p(24.4f, 15.4f), line.width, StrokeCap.Round)
+                for (x in listOf(13.4f, 24.2f)) {
+                    val lens = androidx.compose.ui.geometry.RoundRect(x * unit, 13f * unit, (x + 6.4f) * unit, 17.6f * unit, 2f * unit, 2f * unit)
+                    val path = Path().apply { addRoundRect(lens) }
+                    drawPath(path, ink)
+                    drawLine(accent.strong, p(x + 1.4f, 16.2f), p(x + 3.6f, 14f), 1f * unit, StrokeCap.Round)
+                }
+            }
+            UnitColor.WONDERLANDS_SHOWTIME -> rotate(-14f, pivot = p(14f, 9f)) {
+                shape(crown, ink)
+                drawRect(accent.strong, topLeft = p(8.9f, 5.6f), size = Size(10.2f * unit, 2.6f * unit))
+                drawOval(ink, topLeft = p(5.4f, 8.4f), size = Size(17.2f * unit, 3f * unit))
+                drawCircle(palette.berry.strong, radius = 1f * unit, center = p(16.4f, 6.9f))
+            }
+            UnitColor.NIGHTCORD -> {
+                // A headset for the call at 25:00: band, ear cups, and a mic at the mouth.
+                val band = Path().apply {
+                    moveTo(5.2f * unit, 22f * unit)
+                    quadraticTo(22f * unit, -3f * unit, 38.8f * unit, 22f * unit)
+                }
+                drawPath(band, ink, style = Stroke(3.2f * unit, cap = StrokeCap.Round))
+                drawPath(band, accent.strong, style = Stroke(1.1f * unit, cap = StrokeCap.Round))
+                for (x in listOf(2.2f, 37.4f)) {
+                    val cup = Path().apply {
+                        addRoundRect(androidx.compose.ui.geometry.RoundRect(x * unit, 18.4f * unit, (x + 4.4f) * unit, 27.4f * unit, 2.2f * unit, 2.2f * unit))
+                    }
+                    shape(cup, accent.strong)
+                }
+                val arm = Path().apply {
+                    moveTo(4.4f * unit, 26.6f * unit)
+                    quadraticTo(6f * unit, 32.6f * unit, 15.4f * unit, 31f * unit)
+                }
+                drawPath(arm, ink, style = line)
+                drawCircle(accent.strong, radius = 1.5f * unit, center = p(16.2f, 30.8f))
+                drawCircle(ink, radius = 1.5f * unit, center = p(16.2f, 30.8f), style = line)
+            }
+        }
     }
 
     fun DrawScope.drawFor(season: Season) {
