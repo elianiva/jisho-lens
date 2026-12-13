@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -41,7 +42,8 @@ fun EntryNote(
 ) {
     var editing by remember { mutableStateOf(false) }
     if (note.isBlank()) {
-        TextButton(onClick = { editing = true }, modifier = modifier.padding(top = Space.xs)) {
+        // Shifted by the button's own inset, so the icon lines up with the text above it.
+        TextButton(onClick = { editing = true }, modifier = modifier.padding(top = Space.xs).offset(x = -Space.md)) {
             Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = null, modifier = Modifier.size(18.dp))
             Text("Add a note", modifier = Modifier.padding(start = Space.sm))
         }

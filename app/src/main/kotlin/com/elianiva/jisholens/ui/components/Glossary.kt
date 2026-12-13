@@ -222,7 +222,7 @@ fun glossaryRows(glossary: JsonElement): List<GlossaryRow> = buildList {
                 val items = childrenOf((element as JsonObject)["content"])
                 val width = if (tag == "ol") BADGE_WIDTH else BULLET_WIDTH
                 items.forEachIndexed { index, child ->
-                    val marker = (if (tag == "ol") "${index + 1}" else BULLET) to width
+                    val marker = (if (tag == "ol") senseNumber(child, index) else BULLET) to width
                     val content = (child as? JsonObject)?.get("content") ?: child
                     split(
                         content,
@@ -302,6 +302,15 @@ private fun PillRow(pills: JsonArray, modifier: Modifier) {
         pills.forEach { pill ->
             val label = plainText(pill).trim()
             if (label.isEmpty()) return@forEach
+            if (!isPill(pill)) {
+                Text(
+                    text = label,
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                    style = MaterialTheme.typography.labelLarge.copy(localeList = JapaneseLocale),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                return@forEach
+            }
             val hue = when ((pill as? JsonObject)?.let(::roleOf)) {
                 "part-of-speech-info" -> palette.mint
                 "misc-info" -> palette.sun
@@ -332,7 +341,7 @@ private fun NoteCallout(element: JsonObject, onQuery: (String) -> Unit, modifier
     val body = remember(element, linkColor) { inline(findRole(element, "sense-note-content") ?: element, onQuery, linkColor) }
     Row(
         modifier
-            .clip(RoundedCornerShape(Radius.sm))
+            .clip(RoundedCornerShape(Radius.md))
             .background(sun.wash.copy(alpha = 0.7f))
             .padding(horizontal = Space.md, vertical = Space.sm),
         horizontalArrangement = Arrangement.spacedBy(Space.md),
@@ -414,6 +423,7 @@ private fun BlockElement(
         "example-sentence" -> return ExampleSentence(element, dictionaryId, loadMedia, onQuery, modifier)
         "sense-note" -> return NoteCallout(element, onQuery, modifier)
         "xref" -> return CrossReference(element, onQuery, modifier)
+        "glossary" -> return GlossaryContent(JsonArray(listOf(element)), dictionaryId, loadMedia, onQuery, modifier)
         "sense-groups" -> return Column(modifier, verticalArrangement = Arrangement.spacedBy(GROUP_GAP)) {
             childrenOf(content).forEach { child ->
                 GlossaryContent((child as? JsonObject)?.get("content") ?: child, dictionaryId, loadMedia, onQuery)
@@ -427,7 +437,7 @@ private fun BlockElement(
                     val item = child as? JsonObject
                     Row(modifier = Modifier.fillMaxWidth()) {
                         ListMarker(
-                            if (tag == "ol") "${index + 1}" else BULLET,
+                            if (tag == "ol") senseNumber(child, index) else BULLET,
                             Modifier.width(if (tag == "ol") BADGE_WIDTH else BULLET_WIDTH),
                         )
                         GlossaryContent(
@@ -483,18 +493,34 @@ private fun TableElement(
     modifier: Modifier,
 ) {
     val rows = childrenOf(element["content"])
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(Radius.md))
+            .border(Sizes.outline, MaterialTheme.palette.faint, RoundedCornerShape(Radius.md))
+            .padding(horizontal = Space.md, vertical = Space.sm),
+        verticalArrangement = Arrangement.spacedBy(Space.xs),
+    ) {
+        // A row under a cell that spans rows starts one column in, so it lines up under its header.
+        val widest = rows.maxOfOrNull { childrenOf((it as? JsonObject)?.get("content")).size } ?: 0
         rows.forEach { row ->
             val cells = childrenOf((row as? JsonObject)?.get("content"))
-            Row(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                repeat(widest - cells.size) { Spacer(Modifier.weight(1f)) }
                 cells.forEach { cell ->
-                    GlossaryContent(
-                        element = (cell as? JsonObject)?.get("content") ?: cell,
-                        dictionaryId = dictionaryId,
-                        loadMedia = loadMedia,
-                        onQuery = onQuery,
-                        modifier = Modifier.weight(1f).padding(end = Space.xs),
-                    )
+                    // Every cell holds its column, even an empty corner.
+                    Box(Modifier.weight(1f).padding(end = Space.xs)) {
+                        val mark = (cell as? JsonObject)?.let(::formMark)
+                        if (mark != null) {
+                            Text(mark, style = glossaryStyle(), color = MaterialTheme.palette.mint.strong)
+                        } else {
+                            GlossaryContent(
+                                element = (cell as? JsonObject)?.get("content") ?: cell,
+                                dictionaryId = dictionaryId,
+                                loadMedia = loadMedia,
+                                onQuery = onQuery,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -557,6 +583,25 @@ private fun childrenOf(content: JsonElement?): List<JsonElement> = when (content
     else -> listOf(content)
 }
 
+/**
+ * The symbol for a forms-table cell that Jitendex leaves empty and marks only by class, such
+ * as a high priority form, or null for a cell with its own text.
+ */
+private fun formMark(cell: JsonObject): String? {
+    if (plainText(cell).isNotBlank()) return null
+    val kind = ((cell["data"] as? JsonObject)?.get("class") as? JsonPrimitive)?.contentOrNull ?: return null
+    return when (kind) {
+        "form-pri" -> "◎"
+        "form-valid" -> "○"
+        "form-rare" -> "▽"
+        "form-old" -> "旧"
+        "form-out" -> "古"
+        "form-irregular" -> "✕"
+        "form-search-only" -> "⌕"
+        else -> null
+    }
+}
+
 /** What Jitendex and the yomidevs JMdict say an element is, such as `example-sentence`. */
 private fun roleOf(element: JsonObject): String? =
     ((element["data"] as? JsonObject)?.get("content") as? JsonPrimitive)?.contentOrNull
@@ -565,9 +610,24 @@ private fun roleOf(element: JsonObject): String? =
 private fun isPill(element: JsonElement): Boolean =
     element is JsonObject && ((element["data"] as? JsonObject)?.get("class") as? JsonPrimitive)?.contentOrNull == "tag"
 
-/** A run of tags with nothing else in it but blank space. */
+/** A run of tags with nothing else in it but blank space and restrictions such as 〔配る only〕. */
 private fun isPillRun(element: JsonArray): Boolean =
-    element.any(::isPill) && element.all { isPill(it) || (it is JsonPrimitive && it.contentOrNull.isNullOrBlank()) }
+    element.any(::isPill) && element.all { isPill(it) || isRestriction(it) || (it is JsonPrimitive && it.contentOrNull.isNullOrBlank()) }
+
+/** A note on which spellings a sense is for, which Jitendex titles and sets beside the tags. */
+private fun isRestriction(element: JsonElement): Boolean =
+    element is JsonObject && element["title"] != null && roleOf(element) != "glossary" && !isBlock(element)
+
+/**
+ * The number a sense shows. Jitendex numbers senses across groups with a circled digit in
+ * `listStyleType`, so the first sense of a second group reads ③, not 1.
+ */
+private fun senseNumber(item: JsonElement, index: Int): String {
+    val style = ((item as? JsonObject)?.get("style") as? JsonObject)?.get("listStyleType")
+    val mark = (style as? JsonPrimitive)?.contentOrNull?.trim('"', '\'', ' ')
+    val circled = mark?.singleOrNull()?.code?.minus(0x2460)
+    return if (circled != null && circled in 0..19) "${circled + 1}" else "${index + 1}"
+}
 
 /** [children] with each stretch of inline pieces between blocks gathered into one array, so it reads as one line. */
 private fun grouped(children: JsonArray): List<JsonElement> {

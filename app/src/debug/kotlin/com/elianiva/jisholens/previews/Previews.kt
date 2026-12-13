@@ -62,6 +62,7 @@ import com.elianiva.jisholens.ui.navigation.TopLevel
 import com.elianiva.jisholens.ui.navigation.AppNavigationBar
 import com.elianiva.jisholens.ui.components.TabGlyph
 import com.elianiva.jisholens.ui.components.TabIcon
+import com.elianiva.jisholens.ui.components.ExpandedEntrySheet
 import kotlin.math.roundToInt
 
 private const val W = 411
@@ -200,6 +201,12 @@ fun CompactEntryDeinflectedDark() = Frame(true) {
 @Composable
 fun CompactEntrySuruNoun() = Frame(false) {
     Box(Modifier.padding(16.dp)) { CompactEntryCard(Samples.gousei, onExpand = {}, onSpeak = {}) }
+}
+
+@Preview(name = "Full entry Jitendex", widthDp = W, heightDp = 2100)
+@Composable
+fun FullEntryJitendex() = Frame(dark = false) {
+    ExpandedEntrySheet(entries = listOf(Samples.kubaru), loadMedia = noMedia, lookUp = { emptyList() }, onBack = {}, onSaveNote = { _, _ -> }, onSpeak = {})
 }
 
 @Preview(name = "Scan home", widthDp = W, heightDp = H)
