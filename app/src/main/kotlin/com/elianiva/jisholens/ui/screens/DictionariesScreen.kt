@@ -1,6 +1,7 @@
 package com.elianiva.jisholens.ui.screens
 
 import com.elianiva.jisholens.ui.theme.Space
+import com.elianiva.jisholens.ui.theme.Sizes
 import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import com.elianiva.jisholens.ui.components.InfoPill
@@ -81,13 +82,14 @@ import com.elianiva.jisholens.ui.components.LargeActionButton
 import com.elianiva.jisholens.ui.components.ShapeBadge
 import com.elianiva.jisholens.ui.components.accentSwitchColors
 import com.elianiva.jisholens.ui.components.accentToggleColors
-import com.elianiva.jisholens.ui.components.RowGap
 import com.elianiva.jisholens.ui.components.roundRowShapes
 import com.elianiva.jisholens.ui.components.segmentedItemColors
 import com.elianiva.jisholens.ui.components.formatBytes
 import com.elianiva.jisholens.ui.components.rememberDictionaryDownloader
 import com.elianiva.jisholens.ui.components.rememberDictionaryImporter
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.YearMonth
 
 @Composable
 fun DictionariesScreen(
@@ -222,11 +224,11 @@ fun DictionariesContent(
             if (dictionaries.isNotEmpty() && !importing) {
                 Box {
                     PillButton(
-                        text = "Add",
+                        text = "Import dictionary",
                         onClick = { addMenu = true },
-                        modifier = Modifier.heightIn(min = 52.dp),
+                        modifier = Modifier.heightIn(min = Sizes.circleButton),
                         ink = true,
-                        icon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                        icon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(Sizes.icon)) },
                     )
                     DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
                         DropdownMenuItem(
@@ -240,7 +242,7 @@ fun DictionariesContent(
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text("Import a .zip file") },
+                            text = { Text("From a .zip file") },
                             leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null) },
                             onClick = {
                                 addMenu = false
@@ -255,8 +257,8 @@ fun DictionariesContent(
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = Space.xl, end = Space.xl, top = Space.sm, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(RowGap),
+            contentPadding = PaddingValues(start = Space.screen, end = Space.screen, top = Space.sm, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(Space.cardGap),
         ) {
             if (importState !is ImportState.Idle) {
                 item(key = "import") {
@@ -274,7 +276,7 @@ fun DictionariesContent(
                             mood = MascotMood.Sleepy,
                             title = "No dictionaries yet",
                             modifier = Modifier.fillMaxWidth().padding(top = Space.xxl),
-                            action = { LargeActionButton("Choose a .zip file", Icons.Rounded.Add, onClick = onImport) },
+                            action = { LargeActionButton("Import dictionary", Icons.Rounded.Add, onClick = onImport) },
                         )
                     }
                     item(key = "sources") {
@@ -295,7 +297,7 @@ fun DictionariesContent(
                             ) {
                                 Text(
                                     text = "Dictionary catalogue",
-                                    modifier = Modifier.weight(1f).padding(start = Space.sm),
+                                    modifier = Modifier.weight(1f),
                                     style = MaterialTheme.typography.titleMediumEmphasized,
                                 )
                                 TextButton(onClick = { catalogue = false }) { Text("Hide") }
@@ -354,7 +356,11 @@ private fun DictionaryRow(
         checked = dictionary.enabled,
         onCheckedChange = onEnabled,
         shapes = roundRowShapes(),
-                    colors = segmentedItemColors(),
+        colors = segmentedItemColors(),
+        // The coin, the title, and the switch share a top edge, and the menu's touch target
+        // ends on the padding.
+        verticalAlignment = Alignment.Top,
+        contentPadding = PaddingValues(Space.card),
         leadingContent = {
             val palette = MaterialTheme.palette
             Box(
@@ -372,10 +378,10 @@ private fun DictionaryRow(
             }
         },
         supportingContent = {
-            Text(text = dictionary.summaryLine(), maxLines = 2)
+            Text(text = dictionary.summaryLine(), maxLines = 3)
         },
         trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.Top) {
                 Switch(checked = dictionary.enabled, onCheckedChange = null, colors = accentSwitchColors())
                 Box {
                     IconButton(onClick = { menu = true }) {
@@ -408,25 +414,53 @@ private fun DictionaryRow(
                 }
             }
         },
-        content = { Text(dictionary.title, maxLines = 1) },
+        content = {
+            Text(dictionary.title, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1)
+        },
     )
 }
 
-/** The kind, revision, and entry count a dictionary actually contributes. */
-private fun DictionaryRecord.summaryLine(): String = buildString {
-    val kind = DictionaryCatalog.kindOf(this@summaryLine)
-    kind?.let { append(it.label).append(" · ") }
-    append(revision.ifBlank { "unknown revision" })
-    when (kind) {
-        DictionaryKind.KANJI -> counts.positive("kanji")?.let { append(" · %,d kanji".format(it)) }
-        DictionaryKind.FREQUENCY -> (counts.positive("termMeta") ?: counts.positive("kanjiMeta"))
-            ?.let { append(" · %,d entries".format(it)) }
-        DictionaryKind.PITCH -> counts.positive("termMeta")?.let { append(" · %,d pitches".format(it)) }
-        else -> {
-            counts.positive("terms")?.let { append(" · %,d terms".format(it)) }
-            counts.positive("kanji")?.let { append(" · %,d kanji".format(it)) }
-        }
+/**
+ * The kind and revision on one line, and the entry count a dictionary actually contributes
+ * on its own line, so a wrap never splits them at a separator.
+ */
+private fun DictionaryRecord.summaryLine(): String {
+    val kind = DictionaryCatalog.kindOf(this)
+    val head = listOfNotNull(kind?.label, revisionLabel(revision)).joinToString(" · ")
+    val count = when (kind) {
+        DictionaryKind.KANJI -> listOfNotNull(counts.positive("kanji")?.let { "%,d kanji".format(it) })
+        DictionaryKind.FREQUENCY -> listOfNotNull(
+            (counts.positive("termMeta") ?: counts.positive("kanjiMeta"))?.let { "%,d entries".format(it) },
+        )
+        DictionaryKind.PITCH -> listOfNotNull(counts.positive("termMeta")?.let { "%,d pitches".format(it) })
+        else -> listOfNotNull(
+            counts.positive("terms")?.let { "%,d terms".format(it) },
+            counts.positive("kanji")?.let { "%,d kanji".format(it) },
+        )
     }
+    return if (count.isEmpty()) head else head + "\n" + count.joinToString(" · ")
+}
+
+/**
+ * Publishers stamp revisions as `2026-10-01`, `2026.10.29`, `26-11-01`, or `20260705.01`.
+ * A revision that reads as a date shows as `2026-10-01` (or `2026-06` without a day); any
+ * other revision shows as written.
+ */
+private fun revisionLabel(revision: String): String {
+    val text = revision.trim()
+    if (text.isEmpty()) return "unknown revision"
+    fun year(value: String) = if (value.length == 2) 2000 + value.toInt() else value.toInt()
+    val day = Regex("""(\d{4}|\d{2})[-./]?(\d{2})[-./]?(\d{2})(?:\.\d+)?""").matchEntire(text)
+    if (day != null) {
+        val (y, m, d) = day.destructured
+        runCatching { LocalDate.of(year(y), m.toInt(), d.toInt()) }.getOrNull()?.let { return it.toString() }
+    }
+    val month = Regex("""(\d{4})[-./](\d{2})""").matchEntire(text)
+    if (month != null) {
+        val (y, m) = month.destructured
+        runCatching { YearMonth.of(y.toInt(), m.toInt()) }.getOrNull()?.let { return it.toString() }
+    }
+    return text
 }
 
 private fun Map<String, Int>.positive(key: String): Int? = this[key]?.takeIf { it > 0 }

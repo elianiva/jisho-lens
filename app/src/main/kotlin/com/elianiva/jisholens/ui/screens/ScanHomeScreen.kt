@@ -83,6 +83,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -188,7 +189,7 @@ fun ScanHomeContent(
     // now changes on every recomposition, but the stats only change with the day.
     val date = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
     val stats = remember(lookups, date, zone) { lookupStats(lookups, now, zone) }
-    val (month, day) = calendarLabel(date)
+    val month = calendarLabel(date).first
     val recent = remember(lookups) { lookups.map { it.expression }.distinct().take(12) }
     val tilt = rememberTilt()
     TapStamps(modifier.fillMaxSize()) {
@@ -197,11 +198,11 @@ fun ScanHomeContent(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .statusBarsPadding()
-            .padding(start = Space.xl, end = Space.xl, top = Space.xxxl, bottom = Space.xxxl),
-        verticalArrangement = Arrangement.spacedBy(Space.lg),
+            .padding(start = Space.screen, end = Space.screen, top = Space.xxxl, bottom = Space.xxxl),
+        verticalArrangement = Arrangement.spacedBy(Space.cardGap),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = Space.xs, bottom = Space.sm),
+            modifier = Modifier.fillMaxWidth().padding(bottom = Space.sm),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.sm),
         ) {
@@ -218,7 +219,7 @@ fun ScanHomeContent(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(Radius.lg))
                     .background(palette.sun.wash)
-                    .padding(start = Space.lg, end = Space.md, top = Space.md, bottom = Space.md),
+                    .padding(Space.lg),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.md),
             ) {
@@ -226,52 +227,49 @@ fun ScanHomeContent(
                 Text("No dictionary yet", Modifier.weight(1f), style = MaterialTheme.typography.titleSmallEmphasized)
                 PillButton("Set up", onClick = onOpenDictionaries, ink = true)
             }
-        }
-        Tile(
-            index = 0,
-            hue = palette.sky,
-            onClick = when {
-                !hasDictionary -> onOpenDictionaries
-                !assistant -> onSetAssistant
-                else -> null
-            },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 132.dp),
-            decoration = {
-                Mascot(
-                    mood = when {
-                        !hasDictionary -> MascotMood.Sleepy
-                        assistant -> MascotMood.Happy
-                        else -> MascotMood.Idle
-                    },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .offset(x = 2.dp, y = 18.dp)
-                        .graphicsLayer {
-                            translationX = -tilt.value.x * 5.dp.toPx()
-                            translationY = -tilt.value.y * 3.dp.toPx()
-                        }
-                        .size(70.dp, 57.dp),
+        } else {
+            // The assistant is the second step, so it waits until a dictionary is in.
+            Tile(
+                index = 0,
+                hue = palette.sky,
+                onClick = if (assistant) null else onSetAssistant,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 132.dp),
+                padding = Space.card,
+                decoration = {
+                    Mascot(
+                        mood = if (assistant) MascotMood.Happy else MascotMood.Idle,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .offset(x = 2.dp, y = 18.dp)
+                            .graphicsLayer {
+                                translationX = -tilt.value.x * 5.dp.toPx()
+                                translationY = -tilt.value.y * 3.dp.toPx()
+                            }
+                            .size(70.dp, 57.dp),
+                    )
+                },
+            ) {
+                // The pill's wash matches the tile, so only its inset shows: pull it out by that
+                // inset so the icon starts on the title's keyline.
+                InfoPill("Screen lens", Modifier.offset(x = -Space.sm), icon = Icons.Rounded.CenterFocusWeak, hue = palette.sky)
+                Text(
+                    text = if (assistant) "Ready" else "Set as assistant",
+                    modifier = Modifier.padding(top = Space.md),
+                    style = MaterialTheme.typography.headlineMediumEmphasized.copy(fontWeight = FontWeight.ExtraBold),
                 )
-            },
-        ) {
-            InfoPill("Screen lens", icon = Icons.Rounded.CenterFocusWeak, hue = palette.sky)
-            Text(
-                text = if (assistant) "Ready" else "Set as assistant",
-                modifier = Modifier.padding(top = Space.md),
-                style = MaterialTheme.typography.headlineMediumEmphasized.copy(fontWeight = FontWeight.ExtraBold),
-            )
-            Text(
-                text = if (assistant) "Call the assistant over any app" else "Takes the assistant gesture",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+                Text(
+                    text = if (assistant) "Call the assistant over any app" else "Takes the assistant gesture",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.cardGap)) {
             Tile(
                 index = 1,
                 hue = palette.lime,
                 modifier = Modifier.weight(1f).heightIn(min = 148.dp),
-                decoration = { TinyCalendar(month, day, tilt, Modifier.align(Alignment.TopEnd)) },
+                decoration = { TinyCalendar(month, tilt, Modifier.align(Alignment.TopEnd)) },
             ) {
                 RollingNumber(knownCount, Modifier.padding(top = Space.xxl))
                 Text("Known", style = MaterialTheme.typography.titleSmallEmphasized, color = palette.lime.strong)
@@ -286,12 +284,12 @@ fun ScanHomeContent(
                 Text("Today", style = MaterialTheme.typography.titleSmallEmphasized, color = palette.sun.strong)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.cardGap)) {
             ActionTile(3, "Camera", Icons.Rounded.CameraAlt, if (hasDictionary) onCamera else onOpenDictionaries, Modifier.weight(1f))
             ActionTile(4, "Gallery", Icons.Rounded.PhotoLibrary, if (hasDictionary) onGallery else onOpenDictionaries, Modifier.weight(1f))
         }
         if (recent.isNotEmpty()) {
-            SectionHeader("Recent", Modifier.padding(start = Space.xs, top = Space.md), count = lookups.size)
+            SectionHeader("Recent", Modifier.padding(top = Space.md), count = lookups.size)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                 recent.forEachIndexed { index, word ->
                     WordPill(word, onClick = { onOpenWord(word) }, Modifier.jellyIn(word, appear = true, delayMillis = 260 + index * 45))
@@ -312,6 +310,8 @@ private fun Tile(
     hue: Hue?,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    // Tighter than a card by default, so the big numbers fit a half-width tile.
+    padding: Dp = Space.lg,
     decoration: (@Composable BoxScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -348,7 +348,7 @@ private fun Tile(
                     Modifier
                 },
             )
-            .padding(horizontal = Space.xl, vertical = Space.lg),
+            .padding(padding),
     ) {
         Column(content = content)
         decoration?.invoke(this)
@@ -435,12 +435,12 @@ private fun Reel(digit: Int, place: Int, motion: Boolean, style: androidx.compos
 }
 
 /**
- * Today's date on a small holographic sticker stuck on askew. Tilting the phone slides the
+ * This month on a small holographic sticker stuck on askew. Tilting the phone slides the
  * foil's rainbow and glint across it and shifts it a little, and its bottom corner curls up.
  * Pressing it lifts it off the page and straightens it, and letting go slaps it back down.
  */
 @Composable
-private fun TinyCalendar(month: String, day: String, tilt: State<Offset>, modifier: Modifier = Modifier) {
+private fun TinyCalendar(month: String, tilt: State<Offset>, modifier: Modifier = Modifier) {
     val palette = MaterialTheme.palette
     val card = MaterialTheme.colorScheme.surfaceContainerLow
     val curl = lerp(card, MaterialTheme.colorScheme.onSurface, 0.14f)
@@ -503,7 +503,7 @@ private fun TinyCalendar(month: String, day: String, tilt: State<Offset>, modifi
                     blendMode = BlendMode.SrcAtop,
                 )
                 // The bottom-right corner curls up off the page.
-                val fold = 10.dp.toPx() * (1f - lift * 0.5f)
+                val fold = minOf(10.dp.toPx(), size.height * 0.45f) * (1f - lift * 0.5f)
                 val corner = Path().apply {
                     moveTo(size.width - fold, size.height)
                     lineTo(size.width, size.height - fold)
@@ -522,13 +522,13 @@ private fun TinyCalendar(month: String, day: String, tilt: State<Offset>, modifi
             .sheetCard(card, shape = RoundedCornerShape(Radius.sm)),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // The month only: the day's number would read as a second count beside Today's.
         Text(
             text = month,
-            modifier = Modifier.fillMaxWidth().background(palette.lime.strong).padding(vertical = Space.xxs),
+            modifier = Modifier.fillMaxWidth().background(palette.lime.strong).padding(vertical = Space.xs),
             style = MonoStyle.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
             color = card,
         )
-        Text(day, style = MaterialTheme.typography.titleMediumEmphasized.copy(fontWeight = FontWeight.ExtraBold))
     }
 }
 

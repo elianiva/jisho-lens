@@ -1,6 +1,15 @@
 package com.elianiva.jisholens.ui.screens
 
-import com.elianiva.jisholens.ui.theme.Radius
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.elianiva.jisholens.ui.components.TwoFifthsDown
 import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.automirrored.rounded.Notes
@@ -41,14 +50,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.MediumFlexibleTopAppBar
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.elianiva.jisholens.ui.components.MonoLabel
 import com.elianiva.jisholens.ui.components.PillButton
@@ -220,7 +230,7 @@ private fun ReaderPage(
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
-            LargeFlexibleTopAppBar(
+            MediumFlexibleTopAppBar(
                 scrollBehavior = scroll,
                 title = { Text("Read") },
                 subtitle = state.fileName?.let { name ->
@@ -232,39 +242,66 @@ private fun ReaderPage(
                     }
                 },
                 actions = {
-                    SoftCircleButton(
-                        onClick = onOpenFile,
-                        contentDescription = "Open a text or subtitle file",
-                        modifier = Modifier.padding(end = Space.md),
-                    ) {
-                        Icon(Icons.Rounded.FileOpen, contentDescription = null, modifier = Modifier.size(22.dp))
+                    // The empty state has its own Open a file button, so the bar shows this one only beside a page.
+                    if (state.lines.isNotEmpty()) {
+                        SoftCircleButton(
+                            onClick = onOpenFile,
+                            contentDescription = "Open a text or subtitle file",
+                            modifier = Modifier.padding(end = Space.md),
+                        ) {
+                            Icon(Icons.Rounded.FileOpen, contentDescription = null, modifier = Modifier.size(22.dp))
+                        }
                     }
                 },
             )
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopStart) {
             when {
                 state.loading -> PawLoader(Modifier.align(Alignment.Center))
-                state.lines.isEmpty() -> EmptyState(
-                    mood = MascotMood.Idle,
-                    title = "Open something to read",
-                    body = state.error ?: "Plain text, SubRip, and WebVTT stay on this device.",
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = Space.xxxl),
-                    action = {
-                        LargeActionButton("Open a file", Icons.Rounded.FileOpen, onClick = onOpenFile)
-                    },
-                )
-                else -> Column(Modifier.fillMaxSize()) {
+                state.lines.isEmpty() -> TwoFifthsDown {
+                    EmptyState(
+                        mood = if (state.error != null) MascotMood.Oops else MascotMood.Idle,
+                        title = if (state.error != null) "Can't open this file" else "Open something to read",
+                        body = state.error ?: "Plain text, SubRip, and WebVTT stay on this device.",
+                        action = {
+                            LargeActionButton(
+                                if (state.error != null) "Open another file" else "Open a file",
+                                Icons.Rounded.FileOpen,
+                                onClick = onOpenFile,
+                            )
+                        },
+                    )
+                }
+                // Lines stop at about 600 dp, a comfortable measure, and start on the title's keyline.
+                else -> Column(Modifier.fillMaxHeight().widthIn(max = 600.dp).fillMaxWidth()) {
+                    val list = rememberLazyListState()
                     LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(start = Space.xl, end = Space.xl, top = Space.sm, bottom = Space.lg),
+                        state = list,
+                        modifier = Modifier
+                            .weight(1f)
+                            // Fades the bottom edge while more lines sit below it, so a cut line reads as "scroll".
+                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                            .drawWithContent {
+                                drawContent()
+                                if (list.canScrollForward) {
+                                    val fade = Space.xxxl.toPx()
+                                    drawRect(
+                                        Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - fade, endY = size.height),
+                                        topLeft = Offset(0f, size.height - fade),
+                                        size = Size(size.width, fade),
+                                        blendMode = BlendMode.DstIn,
+                                    )
+                                }
+                            },
+                        contentPadding = PaddingValues(start = Space.screen, end = Space.screen, top = Space.sm, bottom = Space.lg),
                         verticalArrangement = Arrangement.spacedBy(Space.xxs),
                     ) {
                         itemsIndexed(state.lines) { index, line ->
+                            val word = state.word?.takeIf { index == state.selectedLine }
                             ReaderLine(
                                 text = line,
-                                selected = index == state.selectedLine,
+                                selection = word?.let { it.start until it.end },
                                 onTap = { offset -> onTap(index, offset) },
                             )
                         }
@@ -274,7 +311,7 @@ private fun ReaderPage(
                         enter = slideInVertically(initialOffsetY = { it / 4 }) + fadeIn(),
                         exit = slideOutVertically(targetOffsetY = { it / 4 }) + fadeOut(),
                     ) {
-                        Box(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.md)) {
+                        Box(Modifier.fillMaxWidth().padding(horizontal = Space.screen, vertical = Space.md)) {
                             if (state.candidates.isNotEmpty()) androidx.compose.animation.AnimatedVisibility(
                                 visible = !state.expanded,
                                 enter = fadeIn(tween(220)),
@@ -316,21 +353,28 @@ private fun ReaderPage(
 @Composable
 private fun ReaderLine(
     text: String,
-    selected: Boolean,
+    selection: IntRange?,
     onTap: (Int) -> Unit,
 ) {
     var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
-    // The reader's own lilac marks the line in use, the way the lens marks its word.
-    val wash by animateColorAsState(
-        if (selected) MaterialTheme.palette.lilac.wash else Color.Transparent,
-        label = "reader-line",
-    )
+    // The reader's own lilac marks the tapped word, the way the lens marks its word.
+    val wash = MaterialTheme.palette.lilac.wash
+    val marked = remember(text, selection, wash) {
+        buildAnnotatedString {
+            val range = selection?.takeIf { it.first >= 0 && it.last < text.length && !it.isEmpty() }
+            if (range == null) {
+                append(text)
+            } else {
+                append(text.substring(0, range.first))
+                withStyle(SpanStyle(background = wash)) { append(text.substring(range.first, range.last + 1)) }
+                append(text.substring(range.last + 1))
+            }
+        }
+    }
     Text(
-        text = text,
+        text = marked,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.md))
-            .background(wash)
             .padding(horizontal = Space.lg, vertical = Space.md)
             .pointerInput(text) {
                 detectTapGestures { position ->
@@ -344,7 +388,7 @@ private fun ReaderLine(
 
 @Composable
 private fun RowNoEntry(line: String, onClear: () -> Unit) {
-    Column(Modifier.padding(horizontal = Space.xxl, vertical = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+    Column(Modifier.padding(Space.card), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         Text("No entry for this line", style = MaterialTheme.typography.titleMediumEmphasized)
         Text(
             text = line,

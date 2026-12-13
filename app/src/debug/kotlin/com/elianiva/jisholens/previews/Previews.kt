@@ -98,6 +98,7 @@ private fun Search(
         notes = notes,
         onSaveNote = onSaveNote,
         onSpeak = onSpeak,
+        onSearchDefinitions = {},
     )
 }
 
@@ -125,7 +126,7 @@ fun OnboardingDownloading() = Frame(false) {
     )
 }
 
-@Preview(name = "Catalogue", widthDp = W, heightDp = 3400)
+@Preview(name = "Catalogue", widthDp = W, heightDp = 4200)
 @Composable
 fun Catalogue() = Dictionaries(false, ImportState.Idle, emptyList())
 
@@ -574,6 +575,7 @@ private fun Kanji(state: KanjiUiState) = Frame(false) {
         onOpenWord = {},
         onSpeak = {},
         onSaveNote = { _, _ -> },
+        onOpenDictionaries = {},
     )
 }
 
@@ -646,7 +648,7 @@ fun ReaderWord() = Reader(
         fileName = "chapter-01.txt",
         lines = Samples.readerLines,
         selectedLine = 0,
-        candidates = listOf(ScanWord("食べた", 12, 15, listOf(Samples.tabeta))),
+        candidates = listOf(ScanWord("食べた", 11, 14, listOf(Samples.tabeta))),
     ),
 )
 

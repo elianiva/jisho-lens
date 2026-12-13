@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -55,7 +56,7 @@ fun DictionarySourceList(
             if (sources.isEmpty()) return@forEach
             Text(
                 text = group.label,
-                modifier = Modifier.fillMaxWidth().padding(start = Space.xs, top = Space.sm),
+                modifier = Modifier.fillMaxWidth().padding(top = Space.md),
                 style = MaterialTheme.typography.titleSmallEmphasized,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -88,13 +89,20 @@ fun DictionaryStarterCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(Radius.lg))
             .background(palette.sky.wash)
-            .padding(Space.xl),
+            .padding(Space.card),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Mascot(MascotMood.Happy)
             Spacer(Modifier.width(Space.lg))
             Column {
-                InfoPill("Starter set", Modifier.padding(bottom = Space.xs), icon = Icons.Rounded.AutoAwesome, hue = palette.sky)
+                // The pill's wash matches the card, so only its inset shows: pull it out by
+                // that inset so the icon starts on the title's keyline.
+                InfoPill(
+                    "Starter set",
+                    Modifier.offset(x = -Space.sm).padding(bottom = Space.xs),
+                    icon = Icons.Rounded.AutoAwesome,
+                    hue = palette.sky,
+                )
                 Text("Terms, kanji, frequency, and pitch", style = MaterialTheme.typography.titleMediumEmphasized)
             }
         }
@@ -125,8 +133,8 @@ private fun DictionarySourceCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(Radius.md))
-            .padding(start = Space.xl, top = Space.lg, end = Space.lg, bottom = Space.lg),
+            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(Radius.lg))
+            .padding(Space.card),
     ) {
         run {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -138,27 +146,27 @@ private fun DictionarySourceCard(
                 KindChip(source.kind.label)
             }
             FlowRow(
-                modifier = Modifier.padding(top = Space.sm),
-                horizontalArrangement = Arrangement.spacedBy(Space.sm),
-                verticalArrangement = Arrangement.spacedBy(Space.sm),
+                modifier = Modifier.padding(top = Space.block),
+                horizontalArrangement = Arrangement.spacedBy(Space.chipGap),
+                verticalArrangement = Arrangement.spacedBy(Space.chipGap),
             ) {
                 InfoPill(formatBytes(source.sizeBytes), icon = Icons.Rounded.SdStorage)
                 InfoPill(source.license, icon = Icons.Rounded.Copyright)
             }
             Text(
                 text = source.description,
-                modifier = Modifier.padding(top = Space.sm, end = Space.sm),
+                modifier = Modifier.padding(top = Space.block, end = Space.sm),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
                 text = source.terms,
-                modifier = Modifier.padding(top = Space.sm, end = Space.sm),
+                modifier = Modifier.padding(top = Space.block, end = Space.sm),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = Space.md),
+                modifier = Modifier.fillMaxWidth().padding(top = Space.block),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.xs),
             ) {

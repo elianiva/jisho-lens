@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.elianiva.jisholens.ui.theme.palette
@@ -45,11 +46,21 @@ fun TabIcon(
     )
     Canvas(modifier.size(size)) {
         val glyphs = Glyphs(this, size.toPx() / 28f, ink, fill, blush, selected)
-        when (glyph) {
-            TabGlyph.Lookup -> glyphs.lookup()
-            TabGlyph.Scan -> glyphs.scan()
-            TabGlyph.Read -> glyphs.read()
-            TabGlyph.Settings -> glyphs.settings()
+        // Each drawing fills its box differently: the gear's teeth reach the corners and the
+        // magnifier leaves them empty. These scales give all four the same optical size.
+        val optical = when (glyph) {
+            TabGlyph.Lookup -> 1f
+            TabGlyph.Scan -> 0.96f
+            TabGlyph.Read -> 0.94f
+            TabGlyph.Settings -> 0.9f
+        }
+        scale(optical) {
+            when (glyph) {
+                TabGlyph.Lookup -> glyphs.lookup()
+                TabGlyph.Scan -> glyphs.scan()
+                TabGlyph.Read -> glyphs.read()
+                TabGlyph.Settings -> glyphs.settings()
+            }
         }
     }
 }

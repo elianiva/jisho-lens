@@ -22,6 +22,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import com.elianiva.jisholens.ui.theme.Sizes
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -247,6 +251,7 @@ fun AppRoot(
                                 onBack = { navController.popBackStack() },
                                 onOpenWord = { word -> navController.navigate(SearchRoute(word)) },
                                 onOpenKanji = { kanji -> navController.navigate(KanjiRoute(kanji.toString())) },
+                                onOpenDictionaries = { navController.navigate(DictionariesRoute) },
                             )
                         }
                         composable<SettingsRoute> {
@@ -314,9 +319,6 @@ private fun NavHostController.openTopLevel(item: TopLevel) {
     }
 }
 
-/** How much wider than the others a fully selected tab gets, in tab widths. */
-private const val SELECTED_GROWTH = 1.6f
-
 /**
  * The bottom bar: a card of tabs that floats over the page. The selected tab sits on a mint
  * pill and widens to unroll its name, so the other tabs squeeze in. When the tab changes, the
@@ -352,10 +354,21 @@ internal fun AppNavigationBar(current: TopLevel?, onOpen: (TopLevel) -> Unit) {
     val open = tabs.map { item ->
         animateFloatAsState(if (current == item) 1f else 0f, nameSpec, label = "tab-name")
     }
+    // Every tab gets the same cell, and a tab grows by as much of its name and the pill's
+    // padding as shows. The pill sits half a gap inside its cell, so the space between any two
+    // icons, or an icon and the pill, is the same whichever tab is selected.
+    val measurer = rememberTextMeasurer()
+    val labelStyle = MaterialTheme.typography.labelLargeEmphasized
+    val density = LocalDensity.current
+    val iconWidth = with(density) { TAB_ICON.toPx() }
+    val labelWidths = remember(measurer, labelStyle, density) {
+        val grow = with(density) { (Space.sm + Space.lg * 2).toPx() }
+        FloatArray(tabs.size) { i -> measurer.measure(tabs[i].label, labelStyle, maxLines = 1, softWrap = false).size.width + grow }
+    }
     fun widths(total: Float): FloatArray {
-        val weights = FloatArray(tabs.size) { 1f + SELECTED_GROWTH * open[it].value.coerceAtLeast(0f) }
-        val unit = total / weights.sum()
-        return FloatArray(tabs.size) { weights[it] * unit }
+        val extra = FloatArray(tabs.size) { labelWidths[it] * open[it].value.coerceIn(0f, 1f) }
+        val unit = (total - extra.sum()) / tabs.size
+        return FloatArray(tabs.size) { unit + extra[it] }
     }
     // Where a point counted in tabs lands, in pixels.
     fun x(at: Float, widths: FloatArray): Float {
@@ -372,7 +385,7 @@ internal fun AppNavigationBar(current: TopLevel?, onOpen: (TopLevel) -> Unit) {
         Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = Space.xxl, vertical = Space.md),
+            .padding(horizontal = Space.screen, vertical = Space.md),
     ) {
         Layout(
             content = {
@@ -393,8 +406,10 @@ internal fun AppNavigationBar(current: TopLevel?, onOpen: (TopLevel) -> Unit) {
                 .drawBehind {
                     val widths = widths(size.width)
                     val inset = 6.dp.toPx()
-                    val l = x(left.value, widths) + inset
-                    val r = x(right.value + 1f, widths) - inset
+                    // Half the gap between two icons, so the pill keeps one gap from its neighbours.
+                    val side = (widths.min() - iconWidth) / 2
+                    val l = x(left.value, widths) + side
+                    val r = x(right.value + 1f, widths) - side
                     // A stretched pill gets thinner, as if pulled.
                     val stretch = (right.value - left.value).coerceIn(0f, 1f)
                     val height = (size.height - 2 * inset) * (1f - 0.18f * stretch)
@@ -434,6 +449,7 @@ private fun DockTab(item: TopLevel, selected: Boolean, onOpen: (TopLevel) -> Uni
             selected = selected,
             selectedFill = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier.tabHop(selected),
+            size = TAB_ICON,
         )
         Text(
             item.label,
@@ -444,6 +460,7 @@ private fun DockTab(item: TopLevel, selected: Boolean, onOpen: (TopLevel) -> Uni
             modifier = Modifier
                 .layout { measurable, _ ->
                     val placeable = measurable.measure(Constraints())
+                    // Matches the width the bar gives this tab, so the icon and name stay centred in it.
                     layout((placeable.width * open.value.coerceIn(0f, 1f)).roundToInt(), placeable.height) {
                         placeable.placeRelative(0, 0)
                     }
@@ -477,7 +494,7 @@ internal fun AppNavigationRail(current: TopLevel?, onOpen: (TopLevel) -> Unit) {
                 .padding(top = Space.xxxl)
                 .selectableGroup(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(Space.xl),
+            verticalArrangement = Arrangement.spacedBy(Space.xxl),
         ) {
             Text(
                 "辞書",
@@ -491,22 +508,33 @@ internal fun AppNavigationRail(current: TopLevel?, onOpen: (TopLevel) -> Unit) {
     }
 }
 
-/** One tab on the rail: its icon, filled mint when selected, over its name. */
+/** One tab on the rail: its icon over its name, on the bar's mint pill when selected. */
 @Composable
 private fun RailTab(item: TopLevel, selected: Boolean, onOpen: (TopLevel) -> Unit) {
     val ink by animateColorAsState(
         if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         label = "tab-ink",
     )
+    val pill by animateColorAsState(
+        if (selected) MaterialTheme.palette.mint.wash else MaterialTheme.colorScheme.surface.copy(alpha = 0f),
+        label = "tab-pill",
+    )
     Column(
         modifier = Modifier
-            .clip(RoundedCornerShape(Radius.sm))
+            .clip(CircleShape)
+            .background(pill)
             .tabSelectable(item, selected, onOpen)
-            .padding(horizontal = Space.md, vertical = Space.sm),
+            .padding(horizontal = Space.lg, vertical = Space.md),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Space.xs),
+        verticalArrangement = Arrangement.spacedBy(Space.iconGap),
     ) {
-        TabIcon(glyph = item.glyph, selected = selected, modifier = Modifier.tabHop(selected))
+        TabIcon(
+            glyph = item.glyph,
+            selected = selected,
+            size = Sizes.iconLg,
+            selectedFill = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.tabHop(selected),
+        )
         Text(item.label, style = MaterialTheme.typography.labelLargeEmphasized, color = ink, maxLines = 1)
     }
 }
@@ -566,3 +594,6 @@ private fun Modifier.tabHop(selected: Boolean): Modifier {
         transformOrigin = TransformOrigin(0.5f, 1f)
     }
 }
+
+/** The tab bar's icon size, which its gaps are measured from. */
+private val TAB_ICON = 30.dp

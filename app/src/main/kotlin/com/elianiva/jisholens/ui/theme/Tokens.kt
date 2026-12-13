@@ -26,11 +26,6 @@ object Space {
     val huge = 48.dp
     val giant = 64.dp
 
-    // The steps below are on their way out; screens move to the roles as they are respaced.
-    val xl = 20.dp
-    val cardX = xxl
-    val cardY = xl
-
     /** From the edge of the screen to its content and its cards: Material's phone margin. */
     val screen = lg
 

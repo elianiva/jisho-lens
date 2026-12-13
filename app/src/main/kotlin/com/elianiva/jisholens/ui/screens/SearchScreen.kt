@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.ui.screens
 
+import com.elianiva.jisholens.ui.components.TwoFifthsDown
 import com.elianiva.jisholens.ui.theme.Space
 import com.elianiva.jisholens.ui.components.SectionHeader
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +13,9 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.elianiva.jisholens.data.SearchQuery
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Box
@@ -23,6 +27,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -31,7 +37,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.LibraryBooks
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.automirrored.rounded.ManageSearch
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Translate
@@ -97,6 +104,8 @@ fun SearchScreen(
         },
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
+    val scope = rememberCoroutineScope()
     val recents by viewModel.recents.collectAsStateWithLifecycle()
     val notes by viewModel.savedNotes.collectAsStateWithLifecycle()
     val dictionaries by container.dictionaries.collectAsStateWithLifecycle()
@@ -124,6 +133,17 @@ fun SearchScreen(
         onSaveNote = viewModel::saveNote,
         onOpenKanji = onOpenKanji,
         onSpeak = speaker?.let { voice -> { word: String -> voice.speak(word) } },
+        // Offered only when turning the setting on would change what this query searches.
+        onSearchDefinitions = if (settings?.fullTextSearch == false && !SearchQuery.useFullText(state.query, false)) {
+            {
+                scope.launch {
+                    container.settings.setFullTextSearch(true)
+                    viewModel.submit()
+                }
+            }
+        } else {
+            null
+        },
     )
 }
 
@@ -145,6 +165,7 @@ fun SearchContent(
     onSaveNote: ((String, String) -> Unit)? = null,
     onOpenKanji: ((Char) -> Unit)? = null,
     onSpeak: ((String) -> Unit)? = null,
+    onSearchDefinitions: (() -> Unit)? = null,
 ) {
     val body: @Composable (Modifier) -> Unit = { bodyModifier ->
         Column(
@@ -170,6 +191,8 @@ fun SearchContent(
                     onSaveNote = onSaveNote,
                     onOpenKanji = onOpenKanji,
                     onSpeak = onSpeak,
+                    onClear = onClear,
+                    onSearchDefinitions = onSearchDefinitions,
                 )
             }
         }
@@ -204,11 +227,11 @@ private fun SearchField(
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Search bar margins: 24dp at rest, 12dp focused, so the field widens as you start typing.
+    // Search bar margins: the screen margin at rest, 12dp focused, so the field widens as you start typing.
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val margin by animateDpAsState(
-        targetValue = if (focused) 12.dp else 24.dp,
+        targetValue = if (focused) Space.md else Space.screen,
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "search-margin",
     )
@@ -221,7 +244,8 @@ private fun SearchField(
         shape = CircleShape,
         textStyle = MaterialTheme.typography.bodyLarge.copy(localeList = JapaneseLocale),
         placeholder = { Text("Search a word, kanji or gloss", style = MaterialTheme.typography.bodyLarge) },
-        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+        // Nudged toward the text, so the icon sits 16 dp from the placeholder instead of 21.
+        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.offset(x = Space.xs)) },
         trailingIcon = if (query.isNotEmpty()) {
             {
                 IconButton(onClick = onClear) {
@@ -255,37 +279,42 @@ private fun SearchBody(
     onSaveNote: ((String, String) -> Unit)?,
     onOpenKanji: ((Char) -> Unit)?,
     onSpeak: ((String) -> Unit)?,
+    onClear: () -> Unit,
+    onSearchDefinitions: (() -> Unit)?,
 ) {
     when {
-        status == DictionaryStatus.None -> EmptyState(
-            mood = MascotMood.Sleepy,
-            title = "Add a dictionary first",
-            modifier = Modifier.padding(top = Space.xxxl),
-            action = onOpenDictionaries?.let { open ->
-                { LargeActionButton("Import dictionary", Icons.Rounded.LibraryBooks, onClick = open) }
-            },
-        )
-        status == DictionaryStatus.AllOff -> EmptyState(
-            mood = MascotMood.Sleepy,
-            title = "No dictionary is on",
-            modifier = Modifier.padding(top = Space.xxxl),
-            action = onOpenDictionaries?.let { open ->
-                { LargeActionButton("Manage dictionaries", Icons.Rounded.Translate, onClick = open, tonal = true) }
-            },
-        )
-        state.error != null -> EmptyState(
-            mood = MascotMood.Oops,
-            title = "The search failed",
-            body = state.error,
-            modifier = Modifier.padding(top = Space.xxxl),
-        )
+        status == DictionaryStatus.None -> TwoFifthsDown {
+            EmptyState(
+                mood = MascotMood.Sleepy,
+                title = "Add a dictionary first",
+                action = onOpenDictionaries?.let { open ->
+                    { LargeActionButton("Import dictionary", Icons.Rounded.Add, onClick = open) }
+                },
+            )
+        }
+        status == DictionaryStatus.AllOff -> TwoFifthsDown {
+            EmptyState(
+                mood = MascotMood.Sleepy,
+                title = "No dictionary is on",
+                action = onOpenDictionaries?.let { open ->
+                    { LargeActionButton("Manage dictionaries", Icons.Rounded.Translate, onClick = open, tonal = true) }
+                },
+            )
+        }
+        state.error != null -> TwoFifthsDown {
+            EmptyState(
+                mood = MascotMood.Oops,
+                title = "The search failed",
+                body = state.error,
+            )
+        }
         state.results.isNotEmpty() -> LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = Space.xl, end = Space.xl, top = Space.sm, bottom = Space.xxl),
-            verticalArrangement = Arrangement.spacedBy(Space.lg),
+            contentPadding = PaddingValues(start = Space.screen, end = Space.screen, top = Space.sm, bottom = Space.xxl),
+            verticalArrangement = Arrangement.spacedBy(Space.cardGap),
         ) {
             item(key = "count") {
-                SectionHeader("Results", Modifier.padding(start = Space.sm), count = state.results.size)
+                SectionHeader("Results", count = state.results.size)
             }
             items(items = state.results, key = { "${it.termId}:${it.dictionaryId}" }) { entry ->
                 EntryCard(
@@ -313,18 +342,29 @@ private fun SearchBody(
                 }
             }
         }
-        state.hasSearched -> EmptyState(
-            mood = MascotMood.Oops,
-            title = "No matches",
-            modifier = Modifier.padding(top = Space.xxxl),
-        )
-        recents.isNotEmpty() -> Column(Modifier.fillMaxWidth().padding(horizontal = Space.xl)) {
-            SectionHeader(
-                "Recent",
-                Modifier.padding(start = Space.sm, top = Space.md, bottom = Space.sm),
-                count = recents.size,
-                trailing = { TextButton(onClick = onClearRecents) { Text("Clear") } },
+        state.hasSearched -> TwoFifthsDown {
+            EmptyState(
+                mood = MascotMood.Oops,
+                title = "No matches",
+                action = {
+                    if (onSearchDefinitions != null) {
+                        LargeActionButton("Search inside definitions", Icons.AutoMirrored.Rounded.ManageSearch, onClick = onSearchDefinitions, tonal = true)
+                    } else {
+                        LargeActionButton("Clear search", Icons.Rounded.Close, onClick = onClear, tonal = true)
+                    }
+                },
             )
+        }
+        recents.isNotEmpty() -> Column(Modifier.fillMaxWidth().padding(horizontal = Space.screen)) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = Space.md, bottom = Space.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // The header takes the free width itself, so Clear ends on the right margin.
+                SectionHeader("Recent", Modifier.weight(1f), count = recents.size)
+                // Shifted by the text button's own inset, so the word ends on the margin.
+                TextButton(onClick = onClearRecents, modifier = Modifier.offset(x = Space.md)) { Text("Clear") }
+            }
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(Space.sm),
                 verticalArrangement = Arrangement.spacedBy(Space.sm),
@@ -334,10 +374,11 @@ private fun SearchBody(
                 }
             }
         }
-        else -> EmptyState(
-            mood = MascotMood.Idle,
-            title = "Look up a word",
-            modifier = Modifier.padding(top = Space.xxxl),
-        )
+        else -> TwoFifthsDown {
+            EmptyState(
+                mood = MascotMood.Idle,
+                title = "Look up a word",
+            )
+        }
     }
 }

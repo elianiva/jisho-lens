@@ -14,9 +14,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - give every tag and chip one 28 dp height, put section headings on the screen margin with 32 dp above them, space list rows 12 dp apart, and mark a known word with a solid lime 済 coin the same 48 dp size as the buttons beside it
 - slide the frozen page up when the lens's card would cover the tapped word, so the word stays 16 dp clear of the card and its capsule
 - lay out the lens's messages as one card with 24 dp of padding, the cat beside a title and a line, and its actions below, with a Dismiss button in place of the ✕ on "No entry here"
+- give every screen the same medium title bar, and put empty screens' cat about 40% of the way down with one thing to do next: search inside definitions when nothing matches, open Dictionaries when a kanji has no entry, and open another file when the reader can't open one
+- name the import button "Import dictionary" with a plus everywhere, and keep the catalogue under the onboarding download card while the starter set downloads
+- space the tab bar's icons evenly whichever tab is selected, draw each tab icon at the same optical size, and mark the selected tab on the wide rail with the same mint pill
+- give the kanji page's stat tiles one height per row, with five tiles as rows of three and two, and show dictionary revisions as dates such as 2026-10-29
 
 ### Fixed
 
+- highlight the tapped word in the reader instead of its whole line, fade the reader's last visible line when more sit below it, and start its lines on the title's keyline on wide screens
+- move "Clear" beside the Recent heading in search, and show the home screen's calendar sticker without a day number that ran into the count under it
 - show furigana in study mode in dark ink on a white outline when the page's colors are unknown, instead of the app theme's colors, and drop the tint behind unknown words so only their underline marks them
 - hide the lens's line count when there is no text, since the card already says so, and give the photo scan's back button the same 48 dp size and 16 dp inset as every other
 - set furigana right on top of their kanji, and keep two readings on one line apart, such as しょう over 商 and ひん over 品, which ran into each other

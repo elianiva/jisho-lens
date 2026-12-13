@@ -1,7 +1,16 @@
 package com.elianiva.jisholens.ui.screens
 
 import com.elianiva.jisholens.ui.theme.Space
+import com.elianiva.jisholens.ui.theme.Sizes
 import com.elianiva.jisholens.ui.components.SectionHeader
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -113,14 +122,26 @@ fun OnboardingContent(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = Space.xxl),
+                .padding(horizontal = Space.screen),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
-                TextButton(onClick = onSkip) { Text("Skip") }
+                // The label ends on the content keyline: it fills the button's minimum width,
+                // ends there, and the button shifts out by its own end inset.
+                TextButton(
+                    onClick = onSkip,
+                    modifier = Modifier.offset(x = Space.md),
+                    contentPadding = PaddingValues(horizontal = Space.md),
+                ) {
+                    Text(
+                        "Skip",
+                        modifier = Modifier.widthIn(min = ButtonDefaults.MinWidth - Space.md * 2),
+                        textAlign = TextAlign.End,
+                    )
+                }
             }
             Column(
                 modifier = Modifier.padding(bottom = Space.xxl),
@@ -131,7 +152,8 @@ fun OnboardingContent(
                     Modifier.size(132.dp).clip(CircleShape).background(MaterialTheme.palette.sky.wash),
                     contentAlignment = Alignment.BottomCenter,
                 ) {
-                    Mascot(MascotMood.Happy, Modifier.offset(y = 6.dp).size(96.dp, 78.dp))
+                    // Raised so the winter scarf's tail stays inside the circle.
+                    Mascot(MascotMood.Happy, Modifier.offset(y = (-2).dp).size(96.dp, 78.dp))
                 }
                 Text(
                     text = "辞書",
@@ -162,11 +184,15 @@ fun OnboardingContent(
             } else {
                 DictionaryStarterCard(onDownload = { onDownload(DictionaryCatalog.starterSet) })
                 TextButton(onClick = onImport, modifier = Modifier.padding(top = Space.xs)) {
-                    Text("Import a downloaded file")
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(Sizes.icon))
+                    Spacer(Modifier.width(Space.iconGap))
+                    Text("Import dictionary")
                 }
-                SectionHeader("Or choose your own", Modifier.padding(start = Space.xs, top = Space.lg, bottom = Space.xs))
-                DictionarySourceList(onDownload = onDownload, onOpenPage = onOpenPage)
             }
+            // The catalogue stays under the progress card, so the screen keeps its shape while
+            // the starter set arrives.
+            SectionHeader("Or choose your own", Modifier.padding(top = Space.lg, bottom = Space.xs))
+            DictionarySourceList(onDownload = onDownload, onOpenPage = onOpenPage, enabled = !busy)
         }
     }
 }

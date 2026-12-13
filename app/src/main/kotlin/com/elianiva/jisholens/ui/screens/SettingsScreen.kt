@@ -4,6 +4,8 @@ import com.elianiva.jisholens.ui.theme.Space
 import android.content.ActivityNotFoundException
 import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,7 +29,7 @@ import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.FilledTonalToggleButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -66,10 +68,9 @@ import com.elianiva.jisholens.data.TextDetection
 import com.elianiva.jisholens.ui.components.SectionLabel
 import com.elianiva.jisholens.ui.components.accentSwitchColors
 import com.elianiva.jisholens.ui.components.accentToggleColors
-import com.elianiva.jisholens.ui.components.RowGap
+import com.elianiva.jisholens.ui.components.SegmentedList
 import com.elianiva.jisholens.ui.components.roundRowShapes
 import com.elianiva.jisholens.ui.components.segmentedItemColors
-import com.elianiva.jisholens.ui.components.SegmentedList
 import kotlinx.coroutines.launch
 
 @Composable
@@ -134,7 +135,7 @@ fun SettingsContent(
     Scaffold(
         modifier = modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
-            LargeFlexibleTopAppBar(
+            MediumFlexibleTopAppBar(
                 title = { Text("Settings") },
                 scrollBehavior = scroll,
             )
@@ -145,7 +146,7 @@ fun SettingsContent(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = Space.xl),
+                .padding(horizontal = Space.screen),
         ) {
             SectionLabel("Dictionaries")
             SegmentedList {
@@ -153,6 +154,7 @@ fun SettingsContent(
                     onClick = onOpenDictionaries,
                     shapes = roundRowShapes(),
                     colors = segmentedItemColors(),
+                    contentPadding = rowPadding,
                     leadingContent = { RowIcon(Icons.AutoMirrored.Rounded.LibraryBooks, MaterialTheme.palette.sky) },
                     supportingContent = { Text(dictionarySummary) },
                     trailingContent = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null) },
@@ -167,6 +169,7 @@ fun SettingsContent(
                     onClick = {},
                     shapes = roundRowShapes(),
                     colors = segmentedItemColors(),
+                    contentPadding = rowPadding,
                     leadingContent = { RowIcon(Icons.Rounded.Palette, MaterialTheme.palette.berry) },
                     supportingContent = { Choices(AppTheme.entries, settings.theme, AppTheme::label, onTheme) },
                     content = { Text("Theme") },
@@ -175,7 +178,8 @@ fun SettingsContent(
                     SegmentedListItem(
                         onClick = { onDynamicColor(!settings.dynamicColor) },
                         shapes = roundRowShapes(),
-                    colors = segmentedItemColors(),
+                        colors = segmentedItemColors(),
+                        contentPadding = rowPadding,
                         leadingContent = { RowIcon(Icons.Rounded.Wallpaper, MaterialTheme.palette.lilac) },
                         trailingContent = { Switch(checked = settings.dynamicColor, onCheckedChange = null, colors = accentSwitchColors()) },
                         content = { Text("Wallpaper colors") },
@@ -189,6 +193,7 @@ fun SettingsContent(
                     onClick = { onFullText(!settings.fullTextSearch) },
                     shapes = roundRowShapes(),
                     colors = segmentedItemColors(),
+                    contentPadding = rowPadding,
                     leadingContent = { RowIcon(Icons.AutoMirrored.Rounded.ManageSearch, MaterialTheme.palette.sun) },
                     trailingContent = { Switch(checked = settings.fullTextSearch, onCheckedChange = null, colors = accentSwitchColors()) },
                     content = { Text("Search inside definitions") },
@@ -201,6 +206,7 @@ fun SettingsContent(
                     onClick = {},
                     shapes = roundRowShapes(),
                     colors = segmentedItemColors(),
+                    contentPadding = rowPadding,
                     leadingContent = { RowIcon(Icons.Rounded.Speed, MaterialTheme.palette.mint) },
                     supportingContent = { Choices(TextDetection.entries, settings.textDetection, TextDetection::label, onTextDetection) },
                     content = { Text("Text detection") },
@@ -213,6 +219,7 @@ fun SettingsContent(
                     onClick = onOpenAssistant,
                     shapes = roundRowShapes(),
                     colors = segmentedItemColors(),
+                    contentPadding = rowPadding,
                     leadingContent = { RowIcon(Icons.Rounded.CenterFocusStrong, MaterialTheme.palette.mint) },
                     supportingContent = { Text(if (assistant) "Jisho Lens" else "Another app") },
                     trailingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null) },
@@ -226,6 +233,7 @@ fun SettingsContent(
                     onClick = { onOpenLink("https://github.com/elianiva/jisho-lens") },
                     shapes = roundRowShapes(),
                     colors = segmentedItemColors(),
+                    contentPadding = rowPadding,
                     leadingContent = { RowIcon(Icons.Rounded.Code) },
                     trailingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null) },
                     content = { Text("Jisho Lens $versionName") },
@@ -234,6 +242,7 @@ fun SettingsContent(
                     onClick = { onOpenLink("https://github.com/elianiva/jisho-lens/issues") },
                     shapes = roundRowShapes(),
                     colors = segmentedItemColors(),
+                    contentPadding = rowPadding,
                     leadingContent = { RowIcon(Icons.Rounded.BugReport) },
                     trailingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null) },
                     content = { Text("Report an issue") },
@@ -242,6 +251,7 @@ fun SettingsContent(
                     onClick = { onOpenLink("https://github.com/elianiva/jisho-lens/blob/master/THIRD_PARTY_NOTICES.md") },
                     shapes = roundRowShapes(),
                     colors = segmentedItemColors(),
+                    contentPadding = rowPadding,
                     leadingContent = { RowIcon(Icons.Rounded.Description) },
                     supportingContent = { Text("Jitendex and JMdict are CC BY-SA 4.0") },
                     trailingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null) },
@@ -252,6 +262,9 @@ fun SettingsContent(
         }
     }
 }
+
+/** Rows have a card's padding on every side, like every other card. */
+private val rowPadding = PaddingValues(Space.card)
 
 /** A connected row of buttons, one per choice, with [selected] checked. */
 @Composable

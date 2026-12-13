@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.ui.screens
 
+import com.elianiva.jisholens.ui.components.TwoFifthsDown
 import com.elianiva.jisholens.ui.theme.Space
 import com.elianiva.jisholens.ui.theme.Radius
 import androidx.compose.foundation.layout.size
@@ -20,9 +21,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.ui.unit.Dp
+import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
+import com.elianiva.jisholens.ui.components.InfoPill
+import com.elianiva.jisholens.ui.components.LargeActionButton
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -75,6 +82,7 @@ fun KanjiScreen(
     onBack: () -> Unit,
     onOpenWord: (String) -> Unit,
     onOpenKanji: ((Char) -> Unit)? = null,
+    onOpenDictionaries: (() -> Unit)? = null,
 ) {
     val viewModel: KanjiViewModel = viewModel(
         key = character,
@@ -95,6 +103,7 @@ fun KanjiScreen(
         notes = notes,
         onSaveNote = viewModel::saveNote,
         onSpeak = speaker?.let { voice -> { word: String -> voice.speak(word) } },
+        onOpenDictionaries = onOpenDictionaries,
     )
 }
 
@@ -108,6 +117,7 @@ fun KanjiContent(
     notes: Map<String, String> = emptyMap(),
     onSaveNote: ((String, String) -> Unit)? = null,
     onSpeak: ((String) -> Unit)? = null,
+    onOpenDictionaries: (() -> Unit)? = null,
 ) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
@@ -129,12 +139,16 @@ fun KanjiContent(
             state.loading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 PawLoader()
             }
-            detail == null -> EmptyState(
-                mood = MascotMood.Oops,
-                title = "No kanji entry",
-                body = state.error ?: "Import KANJIDIC in Dictionaries to see readings, meanings, and statistics.",
-                modifier = Modifier.padding(padding).padding(top = Space.xxxl),
-            )
+            detail == null -> TwoFifthsDown(Modifier.padding(padding)) {
+                EmptyState(
+                    mood = MascotMood.Oops,
+                    title = "No kanji entry",
+                    body = state.error ?: "Import KANJIDIC in Dictionaries to see readings, meanings, and statistics.",
+                    action = onOpenDictionaries?.let { open ->
+                        { LargeActionButton("Open Dictionaries", Icons.AutoMirrored.Rounded.LibraryBooks, onClick = open) }
+                    },
+                )
+            }
             else -> KanjiBody(
                 detail = detail,
                 words = state.words,
@@ -162,8 +176,8 @@ private fun KanjiBody(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(contentPadding),
-        contentPadding = PaddingValues(start = Space.xl, end = Space.xl, top = Space.sm, bottom = Space.xxxl),
-        verticalArrangement = Arrangement.spacedBy(Space.lg),
+        contentPadding = PaddingValues(start = Space.screen, end = Space.screen, top = Space.sm, bottom = Space.xxxl),
+        verticalArrangement = Arrangement.spacedBy(Space.cardGap),
     ) {
         item { KanjiHero(detail) }
         if (detail.onyomi.isNotEmpty() || detail.kunyomi.isNotEmpty()) {
@@ -175,7 +189,7 @@ private fun KanjiBody(
         }
         if (words.isNotEmpty()) {
             item {
-                SectionHeader("Words with ${detail.character}", Modifier.padding(start = Space.xs, top = Space.lg), count = words.size)
+                SectionHeader("Words with ${detail.character}", Modifier.padding(top = Space.lg), count = words.size)
             }
             items(words, key = { "${it.termId}:${it.dictionaryId}" }) { entry ->
                 var editingNote by remember(entry.expression) { mutableStateOf(false) }
@@ -235,11 +249,12 @@ private fun ReadingsCard(detail: KanjiDetail) {
 
 @Composable
 private fun ReadingRow(mark: String, description: String, hue: Hue, readings: List<String>) {
+    // The badge is 32 dp and a chip 28, so the chips start 2 dp lower and their first row
+    // shares the badge's centre line, even when the readings wrap.
     Row(horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.Top) {
         // 音 and 訓 are what a dictionary prints beside on and kun readings.
         Box(
             Modifier
-                .padding(top = Space.xxs)
                 .size(32.dp)
                 .clip(RoundedCornerShape(Radius.sm))
                 .background(hue.wash)
@@ -248,25 +263,22 @@ private fun ReadingRow(mark: String, description: String, hue: Hue, readings: Li
         ) {
             Text(mark, style = MaterialTheme.typography.titleMediumEmphasized.copy(localeList = JapaneseLocale), color = hue.strong)
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-            readings.forEach { reading ->
-                Text(
-                    text = reading,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(MaterialTheme.palette.faint)
-                        .padding(horizontal = Space.lg, vertical = Space.sm),
-                    style = MaterialTheme.typography.titleMedium.copy(localeList = JapaneseLocale),
-                )
-            }
+        FlowRow(
+            modifier = Modifier.padding(top = Space.xxs),
+            horizontalArrangement = Arrangement.spacedBy(Space.chipGap),
+            verticalArrangement = Arrangement.spacedBy(Space.chipGap),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            readings.forEach { reading -> InfoPill(reading) }
         }
     }
 }
 
 @Composable
 private fun MeaningCard(detail: KanjiDetail) {
-    Card {
-        SectionHeader("Meaning")
+    // Label, value, and tags are one block, so they sit a chip gap apart.
+    Card(spacing = Space.sm) {
+        Text("Meaning", style = MaterialTheme.typography.titleMediumEmphasized)
         Text(
             text = Glossary.text(detail.meanings),
             style = MaterialTheme.typography.titleMedium.copy(localeList = JapaneseLocale),
@@ -281,18 +293,22 @@ private fun MeaningCard(detail: KanjiDetail) {
 
 /** A white card with the flat, round look of every other card. */
 @Composable
-private fun Card(content: @Composable ColumnScope.() -> Unit) {
+private fun Card(spacing: Dp = Space.md, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(horizontal = Space.xxl, vertical = Space.xl),
-        verticalArrangement = Arrangement.spacedBy(Space.md),
+            .padding(Space.card),
+        verticalArrangement = Arrangement.spacedBy(spacing),
         content = content,
     )
 }
 
-/** The numbers as small bento tiles, three to a row. JLPT keeps its lime, as on every screen. */
+/**
+ * The numbers as small bento tiles, at most three to a row, spread evenly over the rows so no
+ * row is left with an empty slot. Tiles in a row share its width and its height. JLPT keeps
+ * its lime, as on every screen.
+ */
 @Composable
 private fun StatTiles(stats: KanjiStats) {
     val palette = MaterialTheme.palette
@@ -303,15 +319,18 @@ private fun StatTiles(stats: KanjiStats) {
         stats.frequency?.let { add(Triple("Frequency", "#$it", null)) }
         stats.radical?.let { add(Triple("Radical", it, null)) }
     }
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(Space.md),
-        verticalArrangement = Arrangement.spacedBy(Space.md),
-        maxItemsInEachRow = 3,
-    ) {
-        tiles.forEach { (label, value, hue) -> StatTile(label, value, hue, Modifier.weight(1f)) }
-        // Empty slots keep the last row's tiles the same width as the rest.
-        repeat((3 - tiles.size % 3) % 3) { Spacer(Modifier.weight(1f)) }
+    if (tiles.isEmpty()) return
+    val rows = (tiles.size + 2) / 3
+    val perRow = (tiles.size + rows - 1) / rows
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.md)) {
+        tiles.chunked(perRow).forEach { row ->
+            Row(
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(Space.md),
+            ) {
+                row.forEach { (label, value, hue) -> StatTile(label, value, hue, Modifier.weight(1f).fillMaxHeight()) }
+            }
+        }
     }
 }
 
