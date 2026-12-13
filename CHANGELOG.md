@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.0.0-rc.16] - 2026-12-13
+
 ### Changed
 
 - set every gap, inset, and corner in the app on one 4 dp scale of spacing and radius tokens, so cards, chips, and lists line up from screen to screen instead of mixing 6, 10, 14, and 22 dp
