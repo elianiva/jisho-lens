@@ -10,6 +10,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.em
 import com.elianiva.jisholens.R
 
@@ -51,6 +52,14 @@ val LocalHeadwordFamily = staticCompositionLocalOf<FontFamily?> { null }
 val TextStyle.headword: TextStyle
     @Composable @ReadOnlyComposable
     get() = copy(fontFamily = LocalHeadwordFamily.current ?: fontFamily, localeList = JapaneseLocale)
+
+/**
+ * This style with its line box cut to the glyphs: no leading above the first line or below
+ * the last. Big headwords use it, so the space around them is the space the layout sets, not
+ * half a line of air, and a reading sits right on its kanji.
+ */
+val TextStyle.tight: TextStyle
+    get() = copy(lineHeight = fontSize, lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both))
 
 private val Base = Typography()
 

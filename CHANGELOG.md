@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - set every gap, inset, and corner in the app on one 4 dp scale of spacing and radius tokens, so cards, chips, and lists line up from screen to screen instead of mixing 6, 10, 14, and 22 dp
 - look up each line the lens reads in the background, so the card for a tapped word comes up sooner
+- space the app on a scale where each step is at least a quarter larger than the one before, so sizes never sit close enough to look like a mistake: screens keep a 16 dp margin, cards keep 24 dp of padding on every side, and sections sit 32 dp apart
 
 ### Fixed
 

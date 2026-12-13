@@ -5,9 +5,14 @@ import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.dp
 
 /**
- * Spacing on a 4 dp grid. Every gap, inset, and margin in the app is one of these steps, so
- * an odd value such as 6, 14, or 22 dp is a bug. The role names below the scale say which
- * step a recurring job uses; reach for a role first and a raw step only when no role fits.
+ * Spacing, on a 4 dp grid. Each step is at least 25% larger than the one before, because the
+ * eye compares sizes by ratio: 20 dp next to 24 dp reads as a mistake, not a choice. So the scale
+ * skips 20, and any value off the scale, such as 6, 14, or 22 dp, is a bug.
+ *
+ * Two rules decide which step to use:
+ * - The space around a group is at least twice the space inside it, so a label sits closer to
+ *   its value than to the next row, and a heading closer to its section than to the one above.
+ * - Reach for a role below first, and for a raw step only when no role fits.
  */
 object Space {
     /** Inside dense pieces only: a chip's vertical inset, a label under a number. */
@@ -16,20 +21,21 @@ object Space {
     val sm = 8.dp
     val md = 12.dp
     val lg = 16.dp
-    val xl = 20.dp
     val xxl = 24.dp
     val xxxl = 32.dp
     val huge = 48.dp
     val giant = 64.dp
 
-    /** From the edge of the screen to its content and its cards. */
-    val screen = xl
-
-    /** From a card's edge to its content, left and right. */
+    // The steps below are on their way out; screens move to the roles as they are respaced.
+    val xl = 20.dp
     val cardX = xxl
-
-    /** From a card's edge to its content, top and bottom. */
     val cardY = xl
+
+    /** From the edge of the screen to its content and its cards: Material's phone margin. */
+    val screen = lg
+
+    /** From a card's edge to its content, on every side. */
+    val card = xxl
 
     /** Between cards in a list. */
     val cardGap = md
@@ -46,13 +52,14 @@ object Space {
     /** Between blocks of one card, such as the header and the meanings. */
     val block = lg
 
-    /** Between sections of a screen. */
-    val section = xxl
+    /** Between sections of a screen, and above a section's heading. */
+    val section = xxxl
 }
 
 /**
- * Corner radii. Pills and coins use `CircleShape`; everything with corners uses one of these,
- * smaller for smaller things, so a card inside a card always has the smaller radius.
+ * Corner radii. Pills and coins use `CircleShape`; everything with corners uses one of these.
+ * A shape inside another takes the outer radius less the padding between them, so the two
+ * curves run parallel; the same radius on both makes the inner corners look too round.
  */
 object Radius {
     /** Thumbnails and small marks. */
@@ -61,7 +68,7 @@ object Radius {
     /** Images and small tiles. */
     val sm = 12.dp
 
-    /** Cards inside cards: examples, notes, list rows. */
+    /** Rows and small cards that sit on the screen. */
     val md = 20.dp
 
     /** Standalone tiles and dialogs. */
@@ -69,6 +76,9 @@ object Radius {
 
     /** The sheets that hold a whole entry or screen section. */
     val xl = 36.dp
+
+    /** A card inside a sheet, such as an example or a note: the sheet's radius less its padding. */
+    val nested = xl - Space.card
 }
 
 /** Sizes that recur: icons, the coins and circles that hold them, touch targets, and lines. */
@@ -76,6 +86,9 @@ object Sizes {
     val iconSm = 16.dp
     val icon = 20.dp
     val iconLg = 24.dp
+
+    /** Every chip, pill, and tag: one height, so chips in a row line up. */
+    val chip = 28.dp
 
     /** A sense number or a small icon on a round wash. */
     val coin = 24.dp
