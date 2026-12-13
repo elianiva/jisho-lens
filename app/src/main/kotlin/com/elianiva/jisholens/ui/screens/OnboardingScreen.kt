@@ -2,6 +2,7 @@ package com.elianiva.jisholens.ui.screens
 
 import com.elianiva.jisholens.ui.theme.Space
 import com.elianiva.jisholens.ui.theme.Sizes
+import com.elianiva.jisholens.ui.components.LogoMark
 import com.elianiva.jisholens.ui.components.SectionHeader
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -32,15 +33,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
-import com.elianiva.jisholens.ui.components.Mascot
-import com.elianiva.jisholens.ui.components.MascotMood
 import com.elianiva.jisholens.ui.components.MonoLabel
-import com.elianiva.jisholens.ui.theme.palette
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -56,7 +51,6 @@ import com.elianiva.jisholens.ui.components.ImportProgressCard
 import com.elianiva.jisholens.ui.components.ShapeBadge
 import com.elianiva.jisholens.ui.components.rememberDictionaryDownloader
 import com.elianiva.jisholens.ui.components.rememberDictionaryImporter
-import com.elianiva.jisholens.ui.theme.JapaneseLocale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -148,22 +142,10 @@ fun OnboardingContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Box(
-                    Modifier.size(132.dp).clip(CircleShape).background(MaterialTheme.palette.sky.wash),
-                    contentAlignment = Alignment.BottomCenter,
-                ) {
-                    // Raised so the winter scarf's tail stays inside the circle.
-                    Mascot(MascotMood.Happy, Modifier.offset(y = (-2).dp).size(96.dp, 78.dp))
-                }
-                Text(
-                    text = "辞書",
-                    modifier = Modifier.padding(top = Space.lg),
-                    style = MaterialTheme.typography.labelLargeEmphasized.copy(localeList = JapaneseLocale),
-                    color = MaterialTheme.palette.berry.strong,
-                )
+                LogoMark(Modifier.size(132.dp), contentDescription = "Jisho Lens")
                 Text(
                     text = "Read Japanese\non any screen",
-                    modifier = Modifier.padding(top = Space.xs),
+                    modifier = Modifier.padding(top = Space.lg),
                     style = MaterialTheme.typography.displaySmallEmphasized,
                     textAlign = TextAlign.Center,
                 )

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -29,13 +30,13 @@ import com.elianiva.jisholens.ui.theme.Sizes
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.systemBarsPadding
-import com.elianiva.jisholens.ui.theme.JapaneseLocale
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.State
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import com.elianiva.jisholens.ui.components.LogoMark
 import com.elianiva.jisholens.ui.components.TabGlyph
 import com.elianiva.jisholens.ui.components.TabIcon
 import com.elianiva.jisholens.ui.components.pressScale
@@ -481,7 +482,7 @@ private fun DockTab(item: TopLevel, selected: Boolean, onOpen: (TopLevel) -> Uni
 
 /**
  * The wide-screen rail: the same tabs stacked down the left edge, beside a hairline,
- * with 辞書 from the logo on top.
+ * with the logo on top.
  */
 @Composable
 internal fun AppNavigationRail(current: TopLevel?, onOpen: (TopLevel) -> Unit) {
@@ -496,12 +497,7 @@ internal fun AppNavigationRail(current: TopLevel?, onOpen: (TopLevel) -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(Space.xxl),
         ) {
-            Text(
-                "辞書",
-                style = MaterialTheme.typography.titleMediumEmphasized.copy(localeList = JapaneseLocale),
-                color = MaterialTheme.palette.berry.strong,
-                modifier = Modifier.padding(bottom = Space.md),
-            )
+            LogoMark(Modifier.padding(bottom = Space.md).size(48.dp), contentDescription = "Jisho Lens")
             TopLevel.entries.forEach { item -> RailTab(item, current == item, onOpen) }
         }
         VerticalDivider(color = MaterialTheme.palette.faint)

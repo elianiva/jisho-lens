@@ -51,6 +51,10 @@ import com.elianiva.jisholens.ui.screens.ScanUiState
 import com.elianiva.jisholens.ui.screens.SearchContent
 import com.elianiva.jisholens.ui.screens.SearchUiState
 import com.elianiva.jisholens.ui.screens.SettingsContent
+import com.elianiva.jisholens.ui.components.LogoMark
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.font.FontWeight
 import com.elianiva.jisholens.ui.theme.JishoLensTheme
 import com.elianiva.jisholens.ui.navigation.AppNavigationRail
 import com.elianiva.jisholens.ui.navigation.TopLevel
@@ -352,6 +356,27 @@ fun SettingsLight() = SettingsPreview(false)
 @Preview(name = "Settings dark", widthDp = W, heightDp = H)
 @Composable
 fun SettingsDark() = SettingsPreview(true)
+
+/** The README logo: the mark beside the name, on the theme's paper. */
+@Composable
+private fun LogoLockup(dark: Boolean) = Frame(dark) {
+    Row(
+        Modifier.fillMaxSize().padding(horizontal = 24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        LogoMark(Modifier.size(96.dp))
+        Text("Jisho Lens", style = MaterialTheme.typography.displayMediumEmphasized.copy(fontWeight = FontWeight.ExtraBold))
+    }
+}
+
+@Preview(name = "Logo", widthDp = 440, heightDp = 144)
+@Composable
+fun LogoLight() = LogoLockup(false)
+
+@Preview(name = "Logo dark", widthDp = 440, heightDp = 144)
+@Composable
+fun LogoDark() = LogoLockup(true)
 
 @Preview(name = "App icon", widthDp = 216, heightDp = 216)
 @Composable

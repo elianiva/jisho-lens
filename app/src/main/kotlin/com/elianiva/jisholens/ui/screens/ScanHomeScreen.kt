@@ -3,6 +3,7 @@ package com.elianiva.jisholens.ui.screens
 import com.elianiva.jisholens.ui.theme.Space
 import com.elianiva.jisholens.ui.theme.Radius
 import androidx.compose.material.icons.rounded.CenterFocusWeak
+import com.elianiva.jisholens.ui.components.LogoMark
 import com.elianiva.jisholens.ui.components.InfoPill
 import com.elianiva.jisholens.ui.components.SectionHeader
 import android.content.Context
@@ -105,7 +106,6 @@ import com.elianiva.jisholens.ui.components.jellyIn
 import com.elianiva.jisholens.ui.components.pressScale
 import com.elianiva.jisholens.ui.components.sheetCard
 import com.elianiva.jisholens.ui.theme.Hue
-import com.elianiva.jisholens.ui.theme.JapaneseLocale
 import com.elianiva.jisholens.ui.theme.palette
 import androidx.compose.ui.graphics.lerp
 import kotlinx.coroutines.Dispatchers
@@ -206,12 +206,8 @@ fun ScanHomeContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.sm),
         ) {
+            LogoMark(Modifier.size(40.dp))
             Text("Jisho Lens", style = MaterialTheme.typography.headlineMediumEmphasized.copy(fontWeight = FontWeight.ExtraBold))
-            Text(
-                "辞書",
-                style = MaterialTheme.typography.labelMediumEmphasized.copy(localeList = JapaneseLocale),
-                color = palette.berry.strong,
-            )
         }
         if (!hasDictionary) {
             Row(

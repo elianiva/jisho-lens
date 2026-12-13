@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Miku teal, a little lighter at the top. Full bleed: the launcher supplies the
-     mask, so the corners stay square. -->
+<!-- The logo's teal, #58E4D0 at the top to #13C8BF at the bottom. Full
+     bleed: the launcher supplies the mask. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
@@ -15,8 +15,8 @@
                 android:endX="54"
                 android:endY="108"
                 android:type="linear">
-                <item android:color="#FF6FDCCB" android:offset="0.0" />
-                <item android:color="#FF33BBAA" android:offset="1.0" />
+                <item android:color="#FF58E4D0" android:offset="0.0" />
+                <item android:color="#FF13C8BF" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>

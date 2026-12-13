@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- draw a new logo, a cat's paw tapping 字 through a lens, traced from its artwork as vector paths, for the launcher icon, the themed icon, the splash screen, the home screen, onboarding, the wide-screen rail, and the README
+
 ## [2.0.0-rc.16] - 2026-12-13
 
 ### Changed

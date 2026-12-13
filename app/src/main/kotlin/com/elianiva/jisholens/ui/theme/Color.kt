@@ -23,13 +23,18 @@ data class JishoPalette(
     val lime: Hue,
     /** Unknown words and the nakadaka pattern. */
     val sun: Hue,
-    /** The atamadaka pattern and the logo accent. */
+    /** The atamadaka pattern and the mascot's blush. */
     val berry: Hue,
     /** Study mode and the reader. */
     val lilac: Hue,
     /** Hairlines and quiet fills, one step off the paper. */
     val faint: Color,
+    /** The color behind the logo. */
+    val logo: Color = MikuTeal,
 )
+
+/** Miku's image color, behind the logo and the launcher icon. */
+private val MikuTeal = Color(0xFF33CCBB)
 
 /*
  * The hues are Project Sekai image colors made pastel: each wash is the color lifted toward
