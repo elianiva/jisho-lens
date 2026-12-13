@@ -648,10 +648,9 @@ private fun AnnotatedString.Builder.appendInline(element: JsonElement, onQuery: 
                 "a" -> {
                     val href = (element["href"] as? JsonPrimitive)?.contentOrNull
                     val text = inline(element["content"] ?: JsonNull, onQuery, linkColor)
-                    if (href == null) {
-                        append(text)
-                    } else {
-                        append(text)
+                    val start = length
+                    append(text)
+                    if (href != null) {
                         val internal = internalQuery(href)
                         val link: LinkAnnotation = if (internal != null) {
                             LinkAnnotation.Clickable(
@@ -663,8 +662,8 @@ private fun AnnotatedString.Builder.appendInline(element: JsonElement, onQuery: 
                             LinkAnnotation.Url(href, linkStyles(linkColor))
                         }
                         when (link) {
-                            is LinkAnnotation.Url -> addLink(link, 0, length)
-                            is LinkAnnotation.Clickable -> addLink(link, 0, length)
+                            is LinkAnnotation.Url -> addLink(link, start, length)
+                            is LinkAnnotation.Clickable -> addLink(link, start, length)
                         }
                     }
                 }
@@ -701,11 +700,10 @@ private inline fun AnnotatedString.Builder.applyElementStyle(
     withStyle(span) { block() }
 }
 
+/** Links read as bold mint words, like the example keywords, and tint while pressed. */
 private fun linkStyles(color: Color): TextLinkStyles = TextLinkStyles(
-    style = SpanStyle(
-        color = color,
-        textDecoration = TextDecoration.Underline,
-    ),
+    style = SpanStyle(color = color, fontWeight = FontWeight.SemiBold),
+    pressedStyle = SpanStyle(color = color, fontWeight = FontWeight.SemiBold, background = color.copy(alpha = 0.14f)),
 )
 
 private fun internalQuery(href: String): String? {

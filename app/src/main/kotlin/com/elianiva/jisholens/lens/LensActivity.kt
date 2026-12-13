@@ -85,6 +85,7 @@ class LensActivity : ComponentActivity() {
                     screenSize = IntSize(frozen.width, frozen.height),
                     frozen = image,
                     loadMedia = container.repository::media,
+                    lookUp = container.repository::linked,
                     onTap = lens::onTap,
                     onScrub = lens::onScrub,
                     onScrubEnd = lens::onScrubEnd,

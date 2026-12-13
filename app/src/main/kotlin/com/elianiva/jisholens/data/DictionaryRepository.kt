@@ -74,6 +74,9 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
 
     suspend fun search(text: String): List<Entry> = onDb { entries(lookup.search(text.trim())) }
 
+    /** The word a glossary link points at: its exact entries, or the best search hits. */
+    suspend fun linked(text: String): List<Entry> = lookup(text).ifEmpty { search(text) }
+
     /** The kanji rows for [character], with the tag notes this database knows. */
     suspend fun kanji(character: String): List<KanjiDetail> = onDb {
         val notes = store.tags().associate { it.name to it.notes }

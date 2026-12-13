@@ -79,6 +79,7 @@ fun LensOverlayContent(
     state: LensUiState,
     screenSize: IntSize,
     loadMedia: suspend (Long, String) -> ByteArray?,
+    lookUp: suspend (String) -> List<Entry>,
     onTap: (imageX: Float, imageY: Float) -> Unit,
     onSelectCandidate: (Int) -> Unit,
     onToggleKnown: () -> Unit,
@@ -252,6 +253,7 @@ fun LensOverlayContent(
                     ExpandedEntrySheet(
                         entries = state.entries,
                         loadMedia = loadMedia,
+                        lookUp = lookUp,
                         onBack = onCollapse,
                         noteFor = { entry -> state.notes[entry.expression].orEmpty() },
                         onSaveNote = onSaveNote,

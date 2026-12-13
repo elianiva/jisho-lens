@@ -109,6 +109,7 @@ fun ReaderScreen(
         knownWords = knownWords,
         notes = notes,
         loadMedia = container.repository::media,
+        lookUp = container.repository::linked,
         onOpenFile = { picker.launch(arrayOf("*/*")) },
         onTap = viewModel::tap,
         onSelectCandidate = viewModel::selectCandidate,
@@ -136,6 +137,7 @@ fun ReaderContent(
     knownWords: Set<String>,
     notes: Map<String, String>,
     loadMedia: suspend (Long, String) -> ByteArray?,
+    lookUp: suspend (String) -> List<Entry>,
     onOpenFile: () -> Unit,
     onTap: (line: Int, offset: Int) -> Unit,
     onSelectCandidate: (Int) -> Unit,
@@ -182,6 +184,7 @@ fun ReaderContent(
                     ExpandedEntrySheet(
                         entries = state.entries,
                         loadMedia = loadMedia,
+                        lookUp = lookUp,
                         onBack = onCollapse,
                         onKanji = onOpenKanji,
                         noteFor = { entry -> notes[entry.expression].orEmpty() },

@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- open a link in a full entry, such as the → 文字通り that 文字どおり redirects to, on the same page, with back returning to the word before; the lens and the reader ignored the tap
+- mark only a link's own words as the link, not the text before it on the line, and show links as semibold mint words instead of underlined ones
 - keep the capsule of words to choose between round at its right end when the words run past the screen, and drop the white ring around the chosen word
 
 ## [2.0.0-rc.15] - 2026-12-12

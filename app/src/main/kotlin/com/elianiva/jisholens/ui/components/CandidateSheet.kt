@@ -43,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -335,31 +336,51 @@ fun CandidatePills(
     }
 }
 
-/** Every entry for the tapped word, with every gloss, tag, image, and link. */
+/**
+ * Every entry for the tapped word, with every gloss, tag, image, and link. A link, such as a
+ * redirect to the main spelling, opens its word on this page; back returns to the word before.
+ */
 @Composable
 fun ExpandedEntrySheet(
     entries: List<Entry>,
     loadMedia: suspend (Long, String) -> ByteArray?,
+    lookUp: suspend (String) -> List<Entry>,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    onQuery: (String) -> Unit = {},
     onKanji: ((Char) -> Unit)? = null,
     noteFor: (Entry) -> String = { "" },
     onSaveNote: ((String, String) -> Unit)? = null,
     onSpeak: ((String) -> Unit)? = null,
 ) {
+    // The linked words opened from this page, newest last.
+    var trail by remember(entries) { mutableStateOf(emptyList<List<Entry>>()) }
+    val shown = trail.lastOrNull() ?: entries
     // The back gesture shrinks the page toward the edge it started from and rounds its
     // corners, so what is behind shows through before the page lets go.
     val back = remember { Animatable(0f) }
     var fromLeft by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
+    val goBack = { if (trail.isEmpty()) onBack() else trail = trail.dropLast(1) }
+    val onQuery: (String) -> Unit = { query ->
+        scope.launch {
+            val found = try {
+                lookUp(query)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                emptyList()
+            }
+            if (found.isNotEmpty()) trail = trail + listOf(found)
+        }
+    }
     PredictiveBackHandler { progress ->
         try {
             progress.collect { event ->
                 fromLeft = event.swipeEdge == BackEventCompat.EDGE_LEFT
                 back.snapTo(event.progress)
             }
-            onBack()
+            goBack()
+            back.snapTo(0f)
         } catch (cancelled: CancellationException) {
             scope.launch { back.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 600f)) }
             throw cancelled
@@ -383,33 +404,36 @@ fun ExpandedEntrySheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                SoftCircleButton(onClick = onBack, contentDescription = "Back") {
+                SoftCircleButton(onClick = goBack, contentDescription = "Back") {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, null)
                 }
                 Text(
-                    text = entries.firstOrNull()?.expression.orEmpty(),
+                    text = shown.firstOrNull()?.expression.orEmpty(),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleLargeEmphasized.copy(localeList = JapaneseLocale),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                DictionaryStack(entries.map { it.dictionaryTitle }.distinct())
+                DictionaryStack(shown.map { it.dictionaryTitle }.distinct())
             }
             // Each sense is its own row, so a word with dozens of them opens without building them all.
-            val rows = remember(entries) { entries.map { glossaryRows(it.glossary) } }
-            LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
-                entries.forEachIndexed { index, entry ->
-                    if (index > 0) item { Spacer(Modifier.height(16.dp)) }
-                    entryCardItems(
-                        entry = entry,
-                        rows = rows[index],
-                        loadMedia = loadMedia,
-                        onQuery = onQuery,
-                        onKanji = onKanji,
-                        note = noteFor(entry),
-                        onSaveNote = onSaveNote?.let { save -> { value -> save(entry.expression, value) } },
-                        onSpeak = onSpeak?.let { speak -> { speak(entry.expression) } },
-                    )
+            val rows = remember(shown) { shown.map { glossaryRows(it.glossary) } }
+            // A new list for each word, so a linked word opens at its top.
+            key(shown) {
+                LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
+                    shown.forEachIndexed { index, entry ->
+                        if (index > 0) item { Spacer(Modifier.height(16.dp)) }
+                        entryCardItems(
+                            entry = entry,
+                            rows = rows[index],
+                            loadMedia = loadMedia,
+                            onQuery = onQuery,
+                            onKanji = onKanji,
+                            note = noteFor(entry),
+                            onSaveNote = onSaveNote?.let { save -> { value -> save(entry.expression, value) } },
+                            onSpeak = onSpeak?.let { speak -> { speak(entry.expression) } },
+                        )
+                    }
                 }
             }
         }
