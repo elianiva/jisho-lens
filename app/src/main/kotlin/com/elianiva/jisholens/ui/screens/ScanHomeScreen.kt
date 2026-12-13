@@ -227,7 +227,7 @@ fun ScanHomeContent(
             // The assistant is the second step, so it waits until a dictionary is in.
             Tile(
                 index = 0,
-                hue = palette.sky,
+                hue = palette.feature,
                 onClick = if (assistant) null else onSetAssistant,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 132.dp),
                 padding = Space.card,
@@ -247,7 +247,7 @@ fun ScanHomeContent(
             ) {
                 // The pill's wash matches the tile, so only its inset shows: pull it out by that
                 // inset so the icon starts on the title's keyline.
-                InfoPill("Screen lens", Modifier.offset(x = -Space.sm), icon = Icons.Rounded.CenterFocusWeak, hue = palette.sky)
+                InfoPill("Screen lens", Modifier.offset(x = -Space.sm), icon = Icons.Rounded.CenterFocusWeak, hue = palette.feature)
                 Text(
                     text = if (assistant) "Ready" else "Set as assistant",
                     modifier = Modifier.padding(top = Space.md),

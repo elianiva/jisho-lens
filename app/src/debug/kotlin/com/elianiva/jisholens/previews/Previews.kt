@@ -51,6 +51,7 @@ import com.elianiva.jisholens.ui.screens.ScanUiState
 import com.elianiva.jisholens.ui.screens.SearchContent
 import com.elianiva.jisholens.ui.screens.SearchUiState
 import com.elianiva.jisholens.ui.screens.SettingsContent
+import com.elianiva.jisholens.data.UnitColor
 import com.elianiva.jisholens.ui.components.LogoMark
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
@@ -71,8 +72,8 @@ private val noMedia: suspend (Long, String) -> ByteArray? = { _, _ -> null }
 
 /** Static palette and still decoration, so previews and screenshots are repeatable. */
 @Composable
-private fun Frame(dark: Boolean, content: @Composable () -> Unit) {
-    JishoLensTheme(darkTheme = dark, dynamicColor = false) {
+private fun Frame(dark: Boolean, unit: UnitColor = UnitColor.VIRTUAL_SINGER, content: @Composable () -> Unit) {
+    JishoLensTheme(darkTheme = dark, dynamicColor = false, unitColor = unit) {
         WithoutDecorativeMotion {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) { content() }
         }
@@ -147,6 +148,14 @@ fun SearchResultsLight() = Frame(false) { Search(results) }
 @Preview(name = "Search results dark", widthDp = W, heightDp = H)
 @Composable
 fun SearchResultsDark() = Frame(true) { Search(results) }
+
+@Preview(name = "Search results Leo/need", widthDp = W, heightDp = H)
+@Composable
+fun SearchResultsLeoNeed() = Frame(false, UnitColor.LEO_NEED) { Search(results) }
+
+@Preview(name = "Search results Nightcord dark", widthDp = W, heightDp = H)
+@Composable
+fun SearchResultsNightcordDark() = Frame(true, UnitColor.NIGHTCORD) { Search(results) }
 
 @Preview(name = "Search deinflected", widthDp = W, heightDp = H)
 @Composable
@@ -335,9 +344,9 @@ fun DictionariesDone() = Dictionaries(
 fun DictionariesEmpty() = Dictionaries(false, ImportState.Idle, emptyList())
 
 @Composable
-private fun SettingsPreview(dark: Boolean) = Frame(dark) {
+private fun SettingsPreview(dark: Boolean, unit: UnitColor = UnitColor.VIRTUAL_SINGER) = Frame(dark, unit) {
     SettingsContent(
-        settings = Settings(),
+        settings = Settings(unitColor = unit),
         dictionarySummary = "2 of 3 on",
         versionName = "2.0.0",
         dynamicColorAvailable = true,
@@ -356,6 +365,34 @@ fun SettingsLight() = SettingsPreview(false)
 @Preview(name = "Settings dark", widthDp = W, heightDp = H)
 @Composable
 fun SettingsDark() = SettingsPreview(true)
+
+@Preview(name = "Settings Leo/need", widthDp = W, heightDp = H)
+@Composable
+fun SettingsLeoNeed() = SettingsPreview(false, UnitColor.LEO_NEED)
+
+@Preview(name = "Settings Nightcord dark", widthDp = W, heightDp = H)
+@Composable
+fun SettingsNightcordDark() = SettingsPreview(true, UnitColor.NIGHTCORD)
+
+@Preview(name = "Scan home Wonderlands", widthDp = W, heightDp = H)
+@Composable
+fun ScanHomeWonderlands() = Frame(false, UnitColor.WONDERLANDS_SHOWTIME) { Home(dark = false) }
+
+@Preview(name = "Scan home Vivid BAD SQUAD dark", widthDp = W, heightDp = H)
+@Composable
+fun ScanHomeVividDark() = Frame(true, UnitColor.VIVID_BAD_SQUAD) { Home(dark = true) }
+
+@Preview(name = "Scan home Leo/need", widthDp = W, heightDp = H)
+@Composable
+fun ScanHomeLeoNeed() = Frame(false, UnitColor.LEO_NEED) { Home(dark = false) }
+
+@Preview(name = "Scan home Nightcord", widthDp = W, heightDp = H)
+@Composable
+fun ScanHomeNightcord() = Frame(false, UnitColor.NIGHTCORD) { Home(dark = false) }
+
+@Preview(name = "Scan home MORE MORE JUMP!", widthDp = W, heightDp = H)
+@Composable
+fun ScanHomeMoreMoreJump() = Frame(false, UnitColor.MORE_MORE_JUMP) { Home(dark = false) }
 
 /** The README logo: the mark beside the name, on the theme's paper. */
 @Composable
@@ -377,6 +414,20 @@ fun LogoLight() = LogoLockup(false)
 @Preview(name = "Logo dark", widthDp = 440, heightDp = 144)
 @Composable
 fun LogoDark() = LogoLockup(true)
+
+@Preview(name = "Logo per unit", widthDp = 440, heightDp = 88)
+@Composable
+fun LogoUnits() = Frame(false) {
+    Row(
+        Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        UnitColor.entries.forEach { unit ->
+            JishoLensTheme(dynamicColor = false, unitColor = unit) { LogoMark(Modifier.size(56.dp)) }
+        }
+    }
+}
 
 @Preview(name = "App icon", widthDp = 216, heightDp = 216)
 @Composable

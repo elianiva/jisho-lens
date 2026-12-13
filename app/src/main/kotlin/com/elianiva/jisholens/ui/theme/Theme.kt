@@ -15,30 +15,34 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import com.elianiva.jisholens.data.UnitColor
 import com.elianiva.jisholens.ui.components.LocalDecorativeMotion
 
 /**
- * The paper and night themes, with spring motion and the Allo type scale. Wallpaper colors
- * replace the neutral roles when the reader turns them on, on Android 12 and later; the job
- * hues in [JishoPalette] stay the same either way, so their meaning does not change.
+ * The paper and night themes in the colors of [unitColor], with spring motion and the Allo
+ * type scale. Wallpaper colors replace the scheme when the reader turns them on, on Android 12
+ * and later; the job hues in [JishoPalette] stay the same either way, so their meaning does
+ * not change.
  * [headwordTypeface] is the downloaded headword face, read through [headword].
  */
 @Composable
 fun JishoLensTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
+    unitColor: UnitColor = UnitColor.VIRTUAL_SINGER,
     headwordTypeface: Typeface? = null,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     // A wallpaper scheme reads about 60 system colors and is a new object each time, which
     // would invalidate every reader of the theme, so it is built once per setting.
-    val colors = remember(context, darkTheme, dynamicColor) {
+    val unit = unitColor.theme
+    val colors = remember(context, darkTheme, dynamicColor, unit) {
         when {
             dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
                 if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            darkTheme -> DarkColors
-            else -> LightColors
+            darkTheme -> unit.dark
+            else -> unit.light
         }
     }
     // Looping decoration stops when the system animator scale is off.
@@ -47,7 +51,7 @@ fun JishoLensTheme(
     }
     val headwordFamily = remember(headwordTypeface) { headwordTypeface?.let { FontFamily(it) } }
     CompositionLocalProvider(
-        LocalJishoPalette provides if (darkTheme) NightPalette else PaperPalette,
+        LocalJishoPalette provides if (darkTheme) unit.night else unit.paper,
         LocalDecorativeMotion provides motion,
         LocalHeadwordFamily provides headwordFamily,
     ) {
@@ -66,3 +70,13 @@ fun JishoLensTheme(
 val MaterialTheme.palette: JishoPalette
     @Composable @ReadOnlyComposable get() = LocalJishoPalette.current
 
+/** The colors of this unit. */
+val UnitColor.theme: UnitTheme
+    get() = when (this) {
+        UnitColor.VIRTUAL_SINGER -> VirtualSingerTheme
+        UnitColor.LEO_NEED -> LeoNeedTheme
+        UnitColor.MORE_MORE_JUMP -> MoreMoreJumpTheme
+        UnitColor.VIVID_BAD_SQUAD -> VividBadSquadTheme
+        UnitColor.WONDERLANDS_SHOWTIME -> WonderlandsShowtimeTheme
+        UnitColor.NIGHTCORD -> NightcordTheme
+    }

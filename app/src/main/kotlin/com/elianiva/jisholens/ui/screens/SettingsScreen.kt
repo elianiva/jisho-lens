@@ -50,6 +50,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -65,6 +66,14 @@ import com.elianiva.jisholens.lens.rememberIsLensAssistant
 import com.elianiva.jisholens.data.AppTheme
 import com.elianiva.jisholens.data.Settings
 import com.elianiva.jisholens.data.TextDetection
+import com.elianiva.jisholens.data.UnitColor
+import com.elianiva.jisholens.ui.theme.theme
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.ui.semantics.contentDescription
 import com.elianiva.jisholens.ui.components.SectionLabel
 import com.elianiva.jisholens.ui.components.accentSwitchColors
 import com.elianiva.jisholens.ui.components.accentToggleColors
@@ -106,6 +115,7 @@ fun SettingsScreen(
         dynamicColorAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
         onTheme = { theme -> scope.launch { container.settings.setTheme(theme) } },
         onDynamicColor = { scope.launch { container.settings.setDynamicColor(it) } },
+        onUnitColor = { scope.launch { container.settings.setUnitColor(it) } },
         onFullText = { scope.launch { container.settings.setFullTextSearch(it) } },
         onTextDetection = { scope.launch { container.settings.setTextDetection(it) } },
         onOpenDictionaries = onOpenDictionaries,
@@ -130,6 +140,7 @@ fun SettingsContent(
     assistant: Boolean = false,
     onOpenAssistant: () -> Unit = {},
     onTextDetection: (TextDetection) -> Unit = {},
+    onUnitColor: (UnitColor) -> Unit = {},
 ) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
@@ -163,7 +174,6 @@ fun SettingsContent(
             }
 
             SectionLabel("Appearance")
-            val appearanceCount = if (dynamicColorAvailable) 2 else 1
             SegmentedList {
                 SegmentedListItem(
                     onClick = {},
@@ -173,6 +183,15 @@ fun SettingsContent(
                     leadingContent = { RowIcon(Icons.Rounded.Palette, MaterialTheme.palette.berry) },
                     supportingContent = { Choices(AppTheme.entries, settings.theme, AppTheme::label, onTheme) },
                     content = { Text("Theme") },
+                )
+                SegmentedListItem(
+                    onClick = {},
+                    shapes = roundRowShapes(),
+                    colors = segmentedItemColors(),
+                    contentPadding = rowPadding,
+                    leadingContent = { RowIcon(Icons.Rounded.MusicNote, MaterialTheme.palette.mint) },
+                    supportingContent = { UnitSwatches(settings.unitColor, onUnitColor) },
+                    content = { Text(settings.unitColor.label) },
                 )
                 if (dynamicColorAvailable) {
                     SegmentedListItem(
@@ -286,6 +305,37 @@ private fun <T> Choices(entries: List<T>, selected: T, label: (T) -> String, onS
                 },
             ) {
                 Text(label(entry))
+            }
+        }
+    }
+}
+
+/** One swatch per unit in its accent color, with a check on [selected]. */
+@Composable
+private fun UnitSwatches(selected: UnitColor, onSelect: (UnitColor) -> Unit) {
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    Row(
+        Modifier.fillMaxWidth().padding(top = Space.sm).selectableGroup(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        UnitColor.entries.forEach { unit ->
+            val accent = (if (dark) unit.theme.night else unit.theme.paper).mint
+            val checked = unit == selected
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(accent.wash)
+                    .border(if (checked) 3.dp else 0.dp, accent.strong, CircleShape)
+                    .selectable(selected = checked, role = Role.RadioButton, onClick = { onSelect(unit) })
+                    .semantics { contentDescription = unit.label },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(24.dp).clip(CircleShape).background(accent.strong), contentAlignment = Alignment.Center) {
+                    if (checked) {
+                        Icon(Icons.Rounded.Check, contentDescription = null, tint = accent.wash, modifier = Modifier.size(16.dp))
+                    }
+                }
             }
         }
     }

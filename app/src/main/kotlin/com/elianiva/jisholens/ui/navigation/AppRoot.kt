@@ -154,6 +154,7 @@ fun AppRoot(
     JishoLensTheme(
         darkTheme = loaded.theme.isDark(isSystemInDarkTheme()),
         dynamicColor = loaded.dynamicColor,
+        unitColor = loaded.unitColor,
         headwordTypeface = headwordTypeface,
     ) {
         val navController = rememberNavController()

@@ -1,5 +1,6 @@
 package com.elianiva.jisholens
 
+import com.elianiva.jisholens.data.UnitColor
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -35,6 +36,7 @@ class LookupActivity : ComponentActivity() {
             JishoLensTheme(
                 darkTheme = dark,
                 dynamicColor = settings?.dynamicColor ?: false,
+                unitColor = settings?.unitColor ?: UnitColor.VIRTUAL_SINGER,
                 headwordTypeface = headwordTypeface,
             ) {
                 Surface(

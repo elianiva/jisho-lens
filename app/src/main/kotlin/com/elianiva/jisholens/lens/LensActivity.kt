@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.lens
 
+import com.elianiva.jisholens.data.UnitColor
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -78,6 +79,7 @@ class LensActivity : ComponentActivity() {
             JishoLensTheme(
                 darkTheme = settings?.theme?.isDark(isSystemInDarkTheme()) ?: false,
                 dynamicColor = settings?.dynamicColor ?: false,
+                unitColor = settings?.unitColor ?: UnitColor.VIRTUAL_SINGER,
                 headwordTypeface = headwordTypeface,
             ) {
                 LensOverlayContent(

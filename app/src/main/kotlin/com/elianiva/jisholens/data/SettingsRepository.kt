@@ -34,6 +34,16 @@ enum class AppTheme {
         }
 }
 
+/** The Project Sekai unit whose image color tints the accent and the paper. */
+enum class UnitColor(val label: String) {
+    VIRTUAL_SINGER("Virtual Singer"),
+    LEO_NEED("Leo/need"),
+    MORE_MORE_JUMP("MORE MORE JUMP!"),
+    VIVID_BAD_SQUAD("Vivid BAD SQUAD"),
+    WONDERLANDS_SHOWTIME("Wonderlands×Showtime"),
+    NIGHTCORD("25-ji, Nightcord de."),
+}
+
 /** How large the page is when the OCR looks for lines of text. Half finds them in about a third of the time. */
 enum class TextDetection(val scale: Float, val label: String) {
     HALF(0.5f, "Fast"),
@@ -44,6 +54,7 @@ data class Settings(
     val theme: AppTheme = AppTheme.SYSTEM,
     val fullTextSearch: Boolean = false,
     val dynamicColor: Boolean = false,
+    val unitColor: UnitColor = UnitColor.VIRTUAL_SINGER,
     val onboardingComplete: Boolean = false,
     val textDetection: TextDetection = TextDetection.HALF,
 )
@@ -62,6 +73,9 @@ class SettingsRepository(context: Context) {
                 }.getOrDefault(AppTheme.SYSTEM),
                 fullTextSearch = preferences[FULL_TEXT] ?: false,
                 dynamicColor = preferences[DYNAMIC_COLOR] ?: false,
+                unitColor = runCatching {
+                    UnitColor.valueOf(preferences[UNIT_COLOR].orEmpty())
+                }.getOrDefault(UnitColor.VIRTUAL_SINGER),
                 onboardingComplete = preferences[ONBOARDING] ?: false,
                 textDetection = runCatching {
                     TextDetection.valueOf(preferences[TEXT_DETECTION].orEmpty())
@@ -135,6 +149,10 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[DYNAMIC_COLOR] = enabled }
     }
 
+    suspend fun setUnitColor(unit: UnitColor) {
+        dataStore.edit { it[UNIT_COLOR] = unit.name }
+    }
+
     suspend fun setFullTextSearch(enabled: Boolean) {
         dataStore.edit { it[FULL_TEXT] = enabled }
     }
@@ -151,6 +169,7 @@ class SettingsRepository(context: Context) {
         val THEME = stringPreferencesKey("theme")
         val FULL_TEXT = booleanPreferencesKey("full_text_search")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        val UNIT_COLOR = stringPreferencesKey("unit_color")
         val RECENTS = stringPreferencesKey("recent_searches")
         const val MAX_RECENTS = 12
         val ONBOARDING = booleanPreferencesKey("onboarding_complete")

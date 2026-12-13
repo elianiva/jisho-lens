@@ -6,9 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- pick a Project Sekai unit in Settings to color the app: Leo/need, MORE MORE JUMP!, Vivid BAD SQUAD, Wonderlands×Showtime, or 25-ji, Nightcord de. The unit color becomes the accent, every neutral takes its hue, from the paper, cards, chips, and search fields to the ink and hairlines, the home screen's screen lens card turns the unit's color, the other hues take its members' colors, such as Saki's yellow for unknown words in Leo/need, and the hue nearest the unit color takes Miku teal. Virtual Singer keeps the current colors
+
 ### Changed
 
-- draw a new logo, a cat's paw tapping 字 through a lens, traced from its artwork as vector paths, for the launcher icon, the themed icon, the splash screen, the home screen, onboarding, the wide-screen rail, and the README
+- draw a new logo, a cat's paw tapping 字 through a lens, traced from its artwork as vector paths, for the launcher icon, the themed icon, the splash screen, the home screen, onboarding, the wide-screen rail, and the README. In the app it sits on the selected unit's color
+- darken the muted ink a step, so captions on search fields and faint fills reach 4.5:1
 
 ## [2.0.0-rc.16] - 2026-12-13
 
