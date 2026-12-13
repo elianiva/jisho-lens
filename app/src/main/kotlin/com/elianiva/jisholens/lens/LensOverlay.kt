@@ -1,5 +1,7 @@
 package com.elianiva.jisholens.lens
 
+import kotlin.math.ceil
+import androidx.compose.ui.unit.IntOffset
 import com.elianiva.jisholens.ui.theme.Space
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -38,6 +40,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,12 +50,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.IntSize
@@ -63,7 +73,11 @@ import com.elianiva.jisholens.ui.components.LocalCardLift
 import com.elianiva.jisholens.ui.components.LocalSharedEntryLayout
 import com.elianiva.jisholens.ui.components.LocalSharedEntryVisibility
 import com.elianiva.jisholens.ui.components.MascotMood
+import com.elianiva.jisholens.ui.components.fitOrigin
+import com.elianiva.jisholens.ui.components.fitScale
 import com.elianiva.jisholens.ui.theme.palette
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
 
 /**
  * The lens over a frozen copy of the page.
@@ -107,6 +121,10 @@ fun LensOverlayContent(
 
     var sheetTop by remember { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
     var topBarBottom by remember { mutableFloatStateOf(0f) }
+    // Where the card, with the capsule over it, starts in the lens, measured on layout.
+    var cardTop by remember { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
+    var stage by remember { mutableStateOf(IntSize.Zero) }
+    var scrubbing by remember { mutableStateOf(false) }
 
     val kind = when {
         state.message != null -> SheetKind.Message
@@ -134,18 +152,66 @@ fun LensOverlayContent(
         val target = if (state.scanning) 1f else 0.8f
         if (motion) veil.animateTo(target, tween(if (state.scanning) 1200 else 500, easing = FastOutSlowInEasing)) else veil.snapTo(target)
     }
+    // A tapped word low on the page would sit under its card, so the frozen page and its
+    // highlights slide up until the word's box clears the card by a block's space. A live
+    // page cannot move, so without a frozen one the highlights stay where its words are.
+    val pageShift = remember { Animatable(0f) }
+    val shiftSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val gap = with(LocalDensity.current) { Space.block.toPx() }
+    val current by rememberUpdatedState(state)
+    LaunchedEffect(frozen, screenSize, motion, gap) {
+        snapshotFlow {
+            val word = current.wordBox
+            when {
+                frozen == null || word == null || stage.height == 0 -> 0f
+                // Held while a finger slides, so the page does not move under it, and while
+                // the full entry covers it, so it is where it was on the way back.
+                scrubbing || current.expanded -> null
+                else -> {
+                    val base = fitScale(stage, screenSize.width, screenSize.height)
+                    val origin = fitOrigin(stage, screenSize.width, screenSize.height, base)
+                    // The highlight reaches a few page pixels past the word.
+                    val bottom = origin.y + (word.bottom + 4f) * base
+                    val top = origin.y + (word.top - 4f) * base
+                    val clear = (cardTop - gap - bottom).coerceAtMost(0f)
+                    // Never so far that the word slides under the top controls.
+                    val floor = (topBarBottom + gap - top).coerceAtMost(0f)
+                    maxOf(clear, floor)
+                }
+            }
+        }.filterNotNull().collectLatest { target ->
+            if (motion) pageShift.animateTo(target, shiftSpec) else pageShift.snapTo(target)
+        }
+    }
 
     // The page stays composed under the full entry, so coming back does not replay its
     // entrance, and the entry card grows into the full entry and shrinks back into it.
     SharedTransitionLayout(modifier.fillMaxSize()) {
         // Cards float a little over the page.
         CompositionLocalProvider(LocalSharedEntryLayout provides this, LocalCardLift provides 10.dp) {
-            Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .onSizeChanged { stage = it }
+                    // Fills the strip a raised page leaves at the bottom with the page's last row, so it reads as more page.
+                    .drawBehind {
+                        val shift = pageShift.value
+                        if (frozen != null && shift < 0f) {
+                            drawImage(
+                                frozen,
+                                srcOffset = IntOffset(0, frozen.height - 1),
+                                srcSize = IntSize(frozen.width, 1),
+                                dstOffset = IntOffset(0, (size.height + shift).toInt() - 1),
+                                dstSize = IntSize(size.width.toInt(), ceil(-shift).toInt() + 1),
+                            )
+                        }
+                    },
+            ) {
                 if (frozen != null) {
                     Image(
                         bitmap = frozen,
                         contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().graphicsLayer { translationY = pageShift.value },
                         contentScale = ContentScale.FillBounds,
                     )
                 }
@@ -156,16 +222,29 @@ fun LensOverlayContent(
                     },
                 )
                 if (state.scanning) ScanBeam()
-                HighlightLayer(
-                    state = state,
-                    screenSize = screenSize,
-                    frozen = frozen,
-                    onTap = { x, y -> onTap(x, y) },
-                    onScrub = onScrub,
-                    onScrubEnd = onScrubEnd,
-                    sheetTop = { sheetTop },
-                    topBarBottom = { topBarBottom },
-                )
+                // Moves with the page. Touches land in the moved layer, so the edges it reads
+                // are moved the other way.
+                Box(Modifier.fillMaxSize().graphicsLayer { translationY = pageShift.value }) {
+                    HighlightLayer(
+                        state = state,
+                        screenSize = screenSize,
+                        frozen = frozen,
+                        onTap = { x, y ->
+                            scrubbing = false
+                            onTap(x, y)
+                        },
+                        onScrub = { x, y ->
+                            scrubbing = true
+                            onScrub(x, y)
+                        },
+                        onScrubEnd = {
+                            scrubbing = false
+                            onScrubEnd()
+                        },
+                        sheetTop = { sheetTop - pageShift.value },
+                        topBarBottom = { topBarBottom - pageShift.value },
+                    )
+                }
                 Box(
                     Modifier.fillMaxSize().drawBehind {
                         val alpha = flash.value
@@ -187,7 +266,8 @@ fun LensOverlayContent(
                         .fillMaxWidth()
                         .windowInsetsPadding(insets.only(WindowInsetsSides.Bottom))
                         .padding(start = Space.lg, end = Space.lg, bottom = Space.lg, top = Space.sm)
-                        .onGloballyPositioned { sheetTop = it.positionInWindow().y },
+                        .onGloballyPositioned { sheetTop = it.positionInWindow().y }
+                        .onPlaced { cardTop = it.positionInParent().y },
                     // Centers the short pills; full-width cards fill the row on their own.
                     contentAlignment = Alignment.BottomCenter,
                 ) {

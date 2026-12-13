@@ -1,7 +1,6 @@
 package com.elianiva.jisholens.previews
 
 import android.graphics.Rect
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
@@ -16,10 +15,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -42,8 +39,6 @@ import com.elianiva.jisholens.domain.ScanWord
 import com.elianiva.jisholens.lens.LensLine
 import com.elianiva.jisholens.lens.LensMessage
 import com.elianiva.jisholens.lens.LensUiState
-import com.elianiva.jisholens.ui.components.fitOrigin
-import com.elianiva.jisholens.ui.components.fitScale
 import com.elianiva.jisholens.ui.screens.KanjiContent
 import com.elianiva.jisholens.ui.screens.KanjiUiState
 import com.elianiva.jisholens.lens.LensOverlayContent
@@ -389,21 +384,8 @@ fun AppIconThemed() {
 
 @Composable
 private fun Lens(state: LensUiState, dark: Boolean = false, showPage: Boolean = true) = Frame(dark) {
-    val (bitmap, _) = Samples.screenPage
-    Box(Modifier.fillMaxSize().background(PageColor)) {
-        if (showPage) {
-            Canvas(Modifier.fillMaxSize()) {
-                val canvas = IntSize(size.width.toInt(), size.height.toInt())
-                val base = fitScale(canvas, bitmap.width, bitmap.height)
-                val origin = fitOrigin(canvas, bitmap.width, bitmap.height, base)
-                withTransform({
-                    translate(origin.x, origin.y)
-                    scale(scaleX = base, scaleY = base, pivot = Offset.Zero)
-                }) {
-                    drawImage(bitmap.asImageBitmap())
-                }
-            }
-        }
+    val (bitmap, _) = if (dark) Samples.darkScreenPage else Samples.screenPage
+    Box(Modifier.fillMaxSize().background(if (dark) DarkPageColor else PageColor)) {
         LensOverlayContent(
             state = state,
             screenSize = IntSize(bitmap.width, bitmap.height),
@@ -421,11 +403,13 @@ private fun Lens(state: LensUiState, dark: Boolean = false, showPage: Boolean = 
             onClose = {},
             onSaveNote = { _, _ -> },
             onSpeak = {},
+            frozen = if (showPage) bitmap.asImageBitmap() else null,
         )
     }
 }
 
 private val PageColor = Color(0xFFF6F0E2)
+private val DarkPageColor = Color(0xFF1E1C20)
 
 /** The sample page's lines with one box per character, as the text layer would provide. */
 private val lensLines: List<LensLine> by lazy {
@@ -552,7 +536,7 @@ fun LensNoEntry() = Lens(lensState(selectedLine = 2))
 
 @Preview(name = "Lens loading", widthDp = W, heightDp = H)
 @Composable
-fun LensLoading() = Lens(lensState(scanning = true))
+fun LensLoading() = Lens(lensState(lines = emptyList(), scanning = true))
 
 @Preview(name = "Lens no text", widthDp = W, heightDp = H)
 @Composable

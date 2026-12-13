@@ -18,6 +18,10 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 
 /** Sample content shared by the previews and the screenshot tests. */
+// The 411 by 891 dp preview screen at the page's 0.411 scale, with the lines where they sat on the old page.
+private const val SCREEN_HEIGHT = 2168
+private const val SCREEN_TOP = 803f
+
 internal object Samples {
     private fun glossary(json: String): JsonArray = Json.parseToJsonElement(json) as JsonArray
 
@@ -206,17 +210,24 @@ internal object Samples {
     )
 
     /** The drawn page, built once and shared by the frozen-reader previews. */
-    val screenPage: Pair<Bitmap, List<TextLineBox>> by lazy { scanPage() }
+    /** The shape of the preview phone, as a screenshot of its whole screen would be. */
+    val screenPage: Pair<Bitmap, List<TextLineBox>> by lazy { scanPage(height = SCREEN_HEIGHT, top = SCREEN_TOP) }
+
+    /** The same page in a reader's night mode, for the dark lens previews. */
+    val darkScreenPage: Pair<Bitmap, List<TextLineBox>> by lazy { scanPage(dark = true, height = SCREEN_HEIGHT, top = SCREEN_TOP) }
 
     /** A drawn page of Japanese text, so the scan screen can be shown without a camera. */
-    fun scanPage(): Pair<Bitmap, List<TextLineBox>> {
-        val bitmap = Bitmap.createBitmap(1000, 1400, Bitmap.Config.ARGB_8888)
+    fun scanPage(dark: Boolean = false, height: Int = 1400, top: Float = 420f): Pair<Bitmap, List<TextLineBox>> {
+        val bitmap = Bitmap.createBitmap(1000, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        canvas.drawColor(Color.rgb(246, 240, 226))
-        val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(40, 36, 40); textSize = 78f }
+        canvas.drawColor(if (dark) Color.rgb(30, 28, 32) else Color.rgb(246, 240, 226))
+        val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (dark) Color.rgb(232, 226, 214) else Color.rgb(40, 36, 40)
+            textSize = 78f
+        }
         val lines = listOf("昨日、友達と", "ラーメンを食べた。", "とても美味しかった。")
         val boxes = lines.mapIndexed { index, text ->
-            val baseline = 420f + index * 170f
+            val baseline = top + index * 170f
             canvas.drawText(text, 90f, baseline, ink)
             val width = ink.measureText(text).toInt()
             val rect = Rect(90, (baseline - 78).toInt(), 90 + width, (baseline + 18).toInt())

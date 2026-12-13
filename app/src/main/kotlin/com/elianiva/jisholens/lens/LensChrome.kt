@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -62,6 +61,7 @@ import com.elianiva.jisholens.ui.components.SoftCircleButton
 import com.elianiva.jisholens.ui.components.sheetCard
 import com.elianiva.jisholens.ui.components.LocalCardLift
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
+import com.elianiva.jisholens.ui.theme.Sizes
 import com.elianiva.jisholens.ui.theme.palette
 
 /** Round buttons and the meta pill. A hairline and a shadow keep them apart from a white page. */
@@ -79,7 +79,7 @@ internal fun LensTopBar(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(insets.only(WindowInsetsSides.Top))
-            .padding(horizontal = Space.lg, vertical = Space.md),
+            .padding(start = Space.screen, top = Space.screen, end = Space.screen, bottom = Space.md),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.md),
     ) {
@@ -87,8 +87,11 @@ internal fun LensTopBar(
             Icon(Icons.Rounded.Close, null, Modifier.size(20.dp))
         }
         StudyToggle(on = state.study, onToggle = onToggleStudy, card = card)
-        Spacer(Modifier.weight(1f))
-        MetaPill(state, card)
+        // The pill wraps its words and sits at the end, so a longer count keeps the same gap.
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            // With no lines, the message card already says so.
+            if (state.scanning || state.reading || state.lines.isNotEmpty()) MetaPill(state, card)
+        }
     }
 }
 
@@ -210,7 +213,8 @@ internal fun StatusPill(text: String, mood: MascotMood) {
         modifier = Modifier
             .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, shape = CircleShape, outline = lensOutline(), lift = LocalCardLift.current)
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
-            .padding(start = Space.lg, end = Space.xxl, top = Space.md, bottom = Space.md),
+            .height(Sizes.circleButton)
+            .padding(horizontal = Space.lg),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.md),
     ) {
@@ -225,41 +229,29 @@ internal fun NoEntryCard(
     onCopy: (String) -> Unit,
     onClearSelection: () -> Unit,
 ) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, lift = LocalCardLift.current)
-            .padding(start = Space.xxl, top = Space.xl, end = Space.xl, bottom = Space.lg),
+    LensMessageCard(
+        mood = MascotMood.Sleepy,
+        title = "No entry here",
+        body = if (surface.isNotBlank()) {
+            {
+                Text(
+                    text = surface,
+                    style = MaterialTheme.typography.bodyMedium.copy(localeList = JapaneseLocale),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        } else {
+            null
+        },
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.md)) {
-            Mascot(MascotMood.Sleepy)
-            Column(Modifier.weight(1f)) {
-                Text("No entry here", style = MaterialTheme.typography.titleMediumEmphasized)
-                if (surface.isNotBlank()) {
-                    Text(
-                        text = surface,
-                        style = MaterialTheme.typography.bodyMedium.copy(localeList = JapaneseLocale),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = Space.lg),
-            horizontalArrangement = Arrangement.spacedBy(Space.sm),
-        ) {
-            PillButton(
-                text = "Copy the line",
-                onClick = { onCopy(surface) },
-                icon = { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(16.dp)) },
-            )
-            Spacer(Modifier.weight(1f))
-            SoftCircleButton(onClick = onClearSelection, contentDescription = "Clear the selection") {
-                Icon(Icons.Rounded.Close, null, Modifier.size(20.dp))
-            }
-        }
+        PillButton(
+            text = "Copy the line",
+            onClick = { onCopy(surface) },
+            icon = { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(16.dp)) },
+        )
+        PillButton("Dismiss", onClick = onClearSelection)
     }
 }
 
@@ -275,7 +267,7 @@ internal fun MessageCard(
     when (message) {
         LensMessage.NoText -> {
             title = "No Japanese text here"
-            body = "Very small or stylized text can be hard to read."
+            body = "Small or stylized text is hard to read."
             mood = MascotMood.Sleepy
         }
         LensMessage.Protected -> {
@@ -284,39 +276,63 @@ internal fun MessageCard(
             mood = MascotMood.Oops
         }
         LensMessage.NoAccess -> {
-            title = "Jisho Lens can't see the screen"
+            title = "Can't see the screen"
             body = "Let the assistant use screenshots."
             mood = MascotMood.Oops
         }
         LensMessage.Failed -> {
-            title = "The page could not be read"
+            title = "Couldn't read the page"
             body = "Close the lens and open it again."
             mood = MascotMood.Oops
         }
     }
+    LensMessageCard(
+        mood = mood,
+        title = title,
+        body = {
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+    ) {
+        if (message == LensMessage.NoAccess) PillButton("Allow", onClick = onAllowScreen, ink = true)
+        PillButton("Close", onClick = onClose)
+    }
+}
+
+/**
+ * Every lens card that explains something: the cat, a title with its body on the title's
+ * column, and a row of actions under them.
+ */
+@Composable
+private fun LensMessageCard(
+    mood: MascotMood,
+    title: String,
+    body: (@Composable () -> Unit)?,
+    modifier: Modifier = Modifier,
+    actions: @Composable () -> Unit,
+) {
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, lift = LocalCardLift.current)
-            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
-            .padding(start = Space.xxl, top = Space.xxl, end = Space.xxl, bottom = Space.lg),
+            .padding(Space.card),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.md)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
             Mascot(mood)
-            Text(title, style = MaterialTheme.typography.titleLargeEmphasized, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.stack)) {
+                Text(title, style = MaterialTheme.typography.titleLargeEmphasized)
+                body?.invoke()
+            }
         }
-        Text(
-            text = body,
-            modifier = Modifier.padding(top = Space.md),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         Row(
-            modifier = Modifier.padding(top = Space.lg),
-            horizontalArrangement = Arrangement.spacedBy(Space.sm),
+            modifier = Modifier.fillMaxWidth().padding(top = Space.block),
+            horizontalArrangement = Arrangement.spacedBy(Space.chipGap),
         ) {
-            if (message == LensMessage.NoAccess) PillButton("Allow", onClick = onAllowScreen, ink = true)
-            PillButton("Close", onClick = onClose)
+            actions()
         }
     }
 }

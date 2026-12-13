@@ -85,8 +85,6 @@ internal fun HighlightLayer(
     topBarBottom: () -> Float,
 ) {
     val palette = MaterialTheme.palette
-    val surface = MaterialTheme.colorScheme.surface
-    val onSurface = MaterialTheme.colorScheme.onSurface
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val motion = LocalDecorativeMotion.current
@@ -222,17 +220,10 @@ internal fun HighlightLayer(
             }
             // One dp in page pixels, so the marks keep their weight on any screenshot size.
             val unit = hairline / 1.5f
-            // Unknown words get a sky marker, the lens's highlight color, over their lower half and a solid bar under it.
+            // Unknown words get a bold underline in sky, the lens's highlight color, which leaves their glyphs clear.
             studyMarks.forEach { mark ->
                 if (mark.known) return@forEach
                 val rect = mark.rect
-                val band = rect.height() * 0.42f
-                drawRoundRect(
-                    color = palette.sky.strong.copy(alpha = 0.4f),
-                    topLeft = Offset(rect.left - 2 * unit, rect.bottom - band),
-                    size = Size(rect.width() + 4 * unit, band + 2 * unit),
-                    cornerRadius = CornerRadius(3 * unit),
-                )
                 drawLine(
                     color = palette.sky.strong,
                     start = Offset(rect.left.toFloat(), rect.bottom + 3 * unit),
@@ -242,7 +233,8 @@ internal fun HighlightLayer(
                 )
             }
             // Furigana print over the kanji they read, outlined in the page's own tone so
-            // they read on white pages and dark ones whatever the app theme is.
+            // they read on white pages and dark ones whatever the app theme is. A page that
+            // cannot be read is taken as light, the usual case, never as the app theme.
             studyMarks.forEach { mark ->
                 mark.ruby.forEach { ruby ->
                     val reading = ruby.reading
@@ -250,11 +242,7 @@ internal fun HighlightLayer(
                         ruby.over.left + (ruby.over.width() - reading.size.width) / 2f,
                         (ruby.over.top - reading.size.height - 2 * unit).coerceAtLeast(0f),
                     )
-                    val (halo, ink) = when (ruby.lightPage) {
-                        true -> Color.White to Color(0xFF1D1B20)
-                        false -> Color.Black to Color.White
-                        null -> surface to onSurface
-                    }
+                    val (halo, ink) = if (ruby.lightPage == false) Color.Black to Color.White else Color.White to Color(0xFF1D1B20)
                     drawText(reading, color = halo, topLeft = at, drawStyle = Stroke(width = 3.5f * unit, join = StrokeJoin.Round))
                     // The stroke style stays on the paragraph's paint, so the fill is asked for again.
                     drawText(reading, color = ink, topLeft = at, drawStyle = Fill)

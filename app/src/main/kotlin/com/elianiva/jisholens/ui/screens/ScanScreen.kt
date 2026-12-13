@@ -4,6 +4,7 @@ import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.elianiva.jisholens.ui.theme.Radius
+import com.elianiva.jisholens.ui.theme.Sizes
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.TouchApp
 import com.elianiva.jisholens.ui.components.InfoPill
@@ -242,7 +243,7 @@ fun ScanContent(
                         .align(Alignment.Center)
                         .padding(Space.xxl)
                         .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(Radius.md))
-                        .padding(start = Space.md, end = Space.xl, top = Space.md, bottom = Space.md),
+                        .padding(start = Space.md, end = Space.lg, top = Space.md, bottom = Space.md),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Space.md),
                 ) {
@@ -254,8 +255,8 @@ fun ScanContent(
             Box(
                 Modifier
                     .statusBarsPadding()
-                    .padding(Space.md)
-                    .size(42.dp)
+                    .padding(Space.screen)
+                    .size(Sizes.touch)
                     .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f), shape = CircleShape),
             ) {
                 SoftCircleButton(onClick = onBack, contentDescription = "Back", container = Color.Transparent) {
@@ -280,7 +281,7 @@ private fun ScanSheet(
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm)) {
         if (state.words.isEmpty()) {
             Row(
-                modifier = Modifier.padding(start = Space.xs, top = Space.sm, bottom = Space.sm),
+                modifier = Modifier.padding(vertical = Space.sm),
                 horizontalArrangement = Arrangement.spacedBy(Space.sm),
             ) {
                 InfoPill("Tap a line", icon = Icons.Rounded.TouchApp, hue = MaterialTheme.palette.sky)

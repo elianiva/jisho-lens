@@ -12,9 +12,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - look up each line the lens reads in the background, so the card for a tapped word comes up sooner
 - space the app on a scale where each step is at least a quarter larger than the one before, so sizes never sit close enough to look like a mistake: screens keep a 16 dp margin, cards keep 24 dp of padding on every side, and sections sit 32 dp apart
 - give every tag and chip one 28 dp height, put section headings on the screen margin with 32 dp above them, space list rows 12 dp apart, and mark a known word with a solid lime 済 coin the same 48 dp size as the buttons beside it
+- slide the frozen page up when the lens's card would cover the tapped word, so the word stays 16 dp clear of the card and its capsule
+- lay out the lens's messages as one card with 24 dp of padding, the cat beside a title and a line, and its actions below, with a Dismiss button in place of the ✕ on "No entry here"
 
 ### Fixed
 
+- show furigana in study mode in dark ink on a white outline when the page's colors are unknown, instead of the app theme's colors, and drop the tint behind unknown words so only their underline marks them
+- hide the lens's line count when there is no text, since the card already says so, and give the photo scan's back button the same 48 dp size and 16 dp inset as every other
 - set furigana right on top of their kanji, and keep two readings on one line apart, such as しょう over 商 and ひん over 品, which ran into each other
 - line up bullet and numbered meanings on one keyline, so Jitendex and JMdict entries in one list start their meanings at the same place
 - space the pitch line 8 dp under the word and 16 dp above its chips, keep each arrow in a word's deinflection steps with the step it points at, and show the forms table's ＊ beside its spelling
