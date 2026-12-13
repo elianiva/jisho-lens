@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- set furigana right on top of their kanji, and keep two readings on one line apart, such as しょう over 商 and ひん over 品, which ran into each other
+- line up bullet and numbered meanings on one keyline, so Jitendex and JMdict entries in one list start their meanings at the same place
+- space the pitch line 8 dp under the word and 16 dp above its chips, keep each arrow in a word's deinflection steps with the step it points at, and show the forms table's ＊ beside its spelling
+- keep the chosen word's thumb inside the capsule of words when the words scroll, fade the capsule's end while more words sit past it, and drop the dictionary badges from the full entry's top bar, which every entry already names
 - lay out Jitendex entries as Jitendex numbers them: the senses of a second group go on at ③ instead of starting over at 1, its tags and a restriction such as 〔配る only〕 sit on one row of pills, a sense with a single list of meanings reads on one line, and the forms table shows its marks under the right spellings
 - line up "Add a note" with the text above it
 - open a link in a full entry, such as the → 文字通り that 文字どおり redirects to, on the same page, with back returning to the word before; the lens and the reader ignored the tap

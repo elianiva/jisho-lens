@@ -1,5 +1,7 @@
 package com.elianiva.jisholens.ui.components
 
+import com.elianiva.jisholens.ui.theme.Sizes
+import androidx.compose.foundation.layout.heightIn
 import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.Icons
@@ -91,7 +93,8 @@ fun InfoPill(
         modifier
             .clip(CircleShape)
             .background(hue?.wash ?: MaterialTheme.palette.faint)
-            .padding(start = if (icon != null) Space.sm else Space.md, end = Space.md, top = Space.xs, bottom = Space.xs),
+            .heightIn(min = Sizes.chip)
+            .padding(start = if (icon != null) Space.sm else Space.md, end = Space.md),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
@@ -162,42 +165,20 @@ fun ReachedChain(surface: String, steps: List<String>, modifier: Modifier = Modi
             contentDescription = (listOf(surface) + steps).joinToString(", ")
         },
         horizontalArrangement = Arrangement.spacedBy(Space.xs),
-        verticalArrangement = Arrangement.spacedBy(Space.xs),
+        verticalArrangement = Arrangement.spacedBy(Space.sm),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         InfoPill(surface, hue = palette.sun)
+        // Each arrow travels with the step it points at, so a wrap never leaves one dangling.
         steps.forEach { step ->
-            Icon(
-                Icons.AutoMirrored.Rounded.ArrowForward,
-                contentDescription = null,
-                modifier = Modifier.size(14.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            InfoPill(step, hue = palette.lilac)
-        }
-    }
-}
-
-/** The shapes of several dictionaries, overlapped like a hand of cards. */
-@Composable
-fun DictionaryStack(titles: List<String>, modifier: Modifier = Modifier) {
-    val shapes = DictionaryShapes
-    val surface = MaterialTheme.colorScheme.surface
-    Row(
-        modifier.semantics {
-            contentDescription = titles.joinToString(", ") { dictionaryName(it) }
-        },
-        horizontalArrangement = Arrangement.spacedBy((-8).dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        titles.forEach { title ->
-            val name = dictionaryName(title)
-            Box(Modifier.size(28.dp).clip(CircleShape).background(surface), contentAlignment = Alignment.Center) {
-                ShapeBadge(
-                    polygon = shapes[Math.floorMod(name.hashCode(), shapes.size)],
-                    containerColor = dictionaryHue(title).strong,
-                    size = 22.dp,
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.ArrowForward,
+                    contentDescription = null,
+                    modifier = Modifier.size(Sizes.iconSm),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                InfoPill(step, hue = palette.lilac)
             }
         }
     }

@@ -23,6 +23,7 @@ import androidx.compose.ui.text.withLink
 import com.elianiva.jisholens.dictionary.RubySegment
 import com.elianiva.jisholens.domain.isKanji
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
+import com.elianiva.jisholens.ui.theme.tight
 
 /**
  * Text with furigana set above each segment. Every segment reserves a reading line, so bases with
@@ -53,12 +54,10 @@ fun RubyText(
     ) {
         for (segment in segments) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // Both lines are cut to their glyphs, so the reading sits just above its kanji.
                 Text(
                     text = segment.reading ?: " ",
-                    style = readingStyle.copy(
-                        localeList = JapaneseLocale,
-                        lineHeight = readingStyle.fontSize,
-                    ),
+                    style = readingStyle.tight.copy(localeList = JapaneseLocale),
                     color = readingColor,
                     maxLines = 1,
                     softWrap = false,
@@ -71,7 +70,7 @@ fun RubyText(
                 }
                 Text(
                     text = base,
-                    style = baseStyle.copy(localeList = JapaneseLocale),
+                    style = baseStyle.tight.copy(localeList = JapaneseLocale),
                     maxLines = 1,
                     softWrap = false,
                 )

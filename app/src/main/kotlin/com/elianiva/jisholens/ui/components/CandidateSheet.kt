@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -66,6 +67,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -126,7 +128,7 @@ fun CandidateSheet(
         }
     }
 
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.lg)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
         if (candidates.size > 1) {
             CandidatePills(
                 candidates = candidates,
@@ -292,6 +294,8 @@ fun CandidatePills(
         }
     }
     val thumb = MaterialTheme.colorScheme.onSurface
+    val track = MaterialTheme.colorScheme.surfaceContainerLow
+    val scroll = rememberScrollState()
     Box(
         modifier
             .fillMaxWidth()
@@ -299,10 +303,24 @@ fun CandidatePills(
     ) {
         Row(
             Modifier
-                .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, shape = CircleShape, lift = LocalCardLift.current)
+                .sheetCard(track, shape = CircleShape, lift = LocalCardLift.current)
+                // Fades the end edge while more words sit past it, so a cut word reads as "scroll", not as a tight edge.
+                .drawWithContent {
+                    drawContent()
+                    if (scroll.canScrollForward) {
+                        val fade = Space.xxxl.toPx()
+                        drawRect(
+                            Brush.horizontalGradient(listOf(track.copy(alpha = 0f), track), startX = size.width - fade, endX = size.width),
+                            topLeft = Offset(size.width - fade, 0f),
+                            size = Size(fade, size.height),
+                        )
+                    }
+                }
                 // Scrolls inside the capsule, so a long row ends at the capsule's round edge, not a hard cut.
-                .horizontalScroll(rememberScrollState())
+                .horizontalScroll(scroll)
                 .drawBehind {
+                    // The track spans the whole scrolled row, so the thumb never sits past it.
+                    drawRoundRect(track, cornerRadius = CornerRadius(size.height / 2))
                     if (width.value > 0f) {
                         drawRoundRect(
                             color = thumb,
@@ -328,7 +346,7 @@ fun CandidatePills(
                         .pressScale(source)
                         .clip(CircleShape)
                         .selectable(selected = on, interactionSource = source, indication = null, role = Role.Tab) { onSelect(index) }
-                        .padding(horizontal = Space.xl, vertical = Space.md),
+                        .padding(horizontal = Space.lg, vertical = Space.md),
                     style = MaterialTheme.typography.titleMediumEmphasized.headword,
                     color = content,
                 )
@@ -401,7 +419,7 @@ fun ExpandedEntrySheet(
     ) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.md),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.screen, vertical = Space.md),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.md),
             ) {
@@ -415,13 +433,12 @@ fun ExpandedEntrySheet(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                DictionaryStack(shown.map { it.dictionaryTitle }.distinct())
             }
             // Each sense is its own row, so a word with dozens of them opens without building them all.
             val rows = remember(shown) { shown.map { glossaryRows(it.glossary) } }
             // A new list for each word, so a linked word opens at its top.
             key(shown) {
-                LazyColumn(contentPadding = PaddingValues(start = Space.xl, end = Space.xl, bottom = Space.xxl)) {
+                LazyColumn(contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = Space.xxl)) {
                     shown.forEachIndexed { index, entry ->
                         if (index > 0) item { Spacer(Modifier.height(Space.lg)) }
                         entryCardItems(

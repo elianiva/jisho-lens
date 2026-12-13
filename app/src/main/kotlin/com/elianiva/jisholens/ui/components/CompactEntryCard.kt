@@ -1,5 +1,9 @@
 package com.elianiva.jisholens.ui.components
 
+import com.elianiva.jisholens.ui.theme.tight
+import com.elianiva.jisholens.ui.theme.Sizes
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.heightIn
 import com.elianiva.jisholens.ui.theme.Radius
 import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
@@ -120,7 +124,7 @@ fun CompactEntryCard(
                 },
                 onClick = onExpand,
             )
-            .padding(start = Space.xxl, top = Space.xl, end = Space.xxl, bottom = Space.lg),
+            .padding(Space.card),
     ) {
         val reached = entry.deinflection?.takeIf { ladder.isEmpty() }
         if (reached != null || page != null) {
@@ -146,7 +150,7 @@ fun CompactEntryCard(
             } else {
                 Text(
                     text = entry.expression,
-                    style = MaterialTheme.typography.displayMediumEmphasized.headword,
+                    style = MaterialTheme.typography.displayMediumEmphasized.headword.tight,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.sharedEntryWord(entry).jellyIn(entry.expression),
@@ -162,7 +166,7 @@ fun CompactEntryCard(
             }
         }
         val pitch = entry.pitch.firstOrNull()
-        if (pitch != null) PitchDots(pitch, entry.reading, Modifier.padding(top = Space.sm, bottom = Space.xxs))
+        if (pitch != null) PitchDots(pitch, entry.reading, Modifier.padding(vertical = Space.sm))
         EntryChips(entry, pitch, Modifier.padding(top = Space.sm))
         GrammarChips(entry, Modifier.padding(top = Space.sm))
         if (ladder.isNotEmpty()) InflectionLadder(ladder, Modifier.padding(top = Space.lg))
@@ -179,14 +183,14 @@ fun CompactEntryCard(
             Row(
                 modifier = Modifier
                     .padding(top = Space.md)
-                    .clip(RoundedCornerShape(Radius.md))
+                    .clip(RoundedCornerShape(Radius.nested))
                     .background(palette.sun.wash)
                     .then(if (onEditNote != null) Modifier.clickable(onClickLabel = "Edit the note", onClick = onEditNote) else Modifier)
                     .padding(horizontal = Space.md, vertical = Space.sm),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.sm),
             ) {
-                Icon(Icons.AutoMirrored.Rounded.StickyNote2, null, Modifier.size(14.dp), tint = palette.sun.strong)
+                Icon(Icons.AutoMirrored.Rounded.StickyNote2, null, Modifier.size(Sizes.iconSm), tint = palette.sun.strong)
                 Text(
                     text = note,
                     style = MaterialTheme.typography.labelMedium,
@@ -246,7 +250,9 @@ private fun Chip(text: String, hue: Hue) {
         modifier = Modifier
             .clip(CircleShape)
             .background(hue.wash)
-            .padding(horizontal = Space.md, vertical = Space.xs),
+            .heightIn(min = Sizes.chip)
+            .wrapContentHeight()
+            .padding(horizontal = Space.md),
         style = MaterialTheme.typography.labelMediumEmphasized,
         color = hue.strong,
     )
@@ -277,7 +283,8 @@ internal fun GrammarChips(entry: Entry, modifier: Modifier = Modifier) {
                     .clip(CircleShape)
                     .background(mint.wash)
                     .semantics(mergeDescendants = true) { contentDescription = if (grammar.godan) "Godan verb" else "Ichidan verb" }
-                    .padding(start = Space.md, end = Space.xs, top = Space.xs, bottom = Space.xs),
+                    .heightIn(min = Sizes.chip)
+                    .padding(start = Space.md, end = Space.xs),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.xxs),
             ) {
@@ -325,7 +332,9 @@ private fun GrammarChip(text: AnnotatedString, container: Color, content: Color,
             .clip(CircleShape)
             .background(container)
             .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
-            .padding(horizontal = Space.md, vertical = Space.xs),
+            .heightIn(min = Sizes.chip)
+            .wrapContentHeight()
+            .padding(horizontal = Space.md),
         style = MaterialTheme.typography.labelMediumEmphasized.copy(localeList = JapaneseLocale),
         color = content,
     )
@@ -437,13 +446,14 @@ private fun NestedStep(
     val card = MaterialTheme.colorScheme.surfaceContainerLow
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val softEnding = lerp(lilac.strong, card, 0.28f)
-    val shape = RoundedCornerShape((22 - depth * 3).coerceAtLeast(12).dp)
+    // Each box sits inside the last, so its corners shrink a step; the full inset would square them off.
+    val shape = RoundedCornerShape((Radius.nested - Space.xs * depth).coerceAtLeast(Radius.xs))
     Column(
         modifier
             .clip(shape)
             .background(fills[depth.coerceAtMost(fills.lastIndex)])
-            .then(if (outer) Modifier.border(1.dp, lerp(lilac.strong, card, 0.45f), shape) else Modifier)
-            .padding(horizontal = Space.md, vertical = if (step.rule == null) Space.md else Space.md),
+            .then(if (outer) Modifier.border(Sizes.outline, lerp(lilac.strong, card, 0.45f), shape) else Modifier)
+            .padding(Space.md),
     ) {
         val word = buildAnnotatedString {
             append(step.form.removeSuffix(step.ending))

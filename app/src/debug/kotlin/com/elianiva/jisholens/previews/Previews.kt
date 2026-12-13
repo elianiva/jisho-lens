@@ -176,13 +176,13 @@ fun SearchNoDictionary() = Frame(false) { Search(SearchUiState(), status = Dicti
 @Preview(name = "Entry card", widthDp = W, heightDp = 560)
 @Composable
 fun EntryCardLight() = Frame(false) {
-    Box(Modifier.padding(16.dp)) { EntryCard(Samples.taberu, noMedia, onQuery = {}) }
+    Box(Modifier.padding(16.dp)) { EntryCard(Samples.taberu, noMedia, onQuery = {}, onSaveNote = {}) }
 }
 
 @Preview(name = "Entry card dark", widthDp = W, heightDp = 560)
 @Composable
 fun EntryCardDark() = Frame(true) {
-    Box(Modifier.padding(16.dp)) { EntryCard(Samples.taberu, noMedia, onQuery = {}) }
+    Box(Modifier.padding(16.dp)) { EntryCard(Samples.taberu, noMedia, onQuery = {}, onSaveNote = {}) }
 }
 
 @Preview(name = "Compact entry deinflected", widthDp = W, heightDp = 760)

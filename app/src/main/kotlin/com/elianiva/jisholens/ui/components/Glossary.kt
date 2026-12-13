@@ -1,5 +1,7 @@
 package com.elianiva.jisholens.ui.components
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import com.elianiva.jisholens.ui.theme.Sizes
 import com.elianiva.jisholens.ui.theme.Radius
 import com.elianiva.jisholens.ui.theme.Space
@@ -167,6 +169,10 @@ private fun FuriganaText(text: AnnotatedString, modifier: Modifier) {
             drawContent()
             val result = layout ?: return@drawWithContent
             val glyphTop = base.fontSize.toPx() * 0.9f
+            // Where the last reading on each line ends, so a reading wider than its kanji, such as
+            // しょう over 商, pushes the next one right instead of overlapping it.
+            var lastLine = -1
+            var lastRight = Float.NEGATIVE_INFINITY
             for (ruby in rubies) {
                 // A base that wraps keeps its reading over the part on the first line.
                 val line = result.getLineForOffset(ruby.start)
@@ -176,7 +182,11 @@ private fun FuriganaText(text: AnnotatedString, modifier: Modifier) {
                 val right = result.getBoundingBox(last).right
                 val reading = measurer.measure(ruby.item, readingStyle, softWrap = false)
                 val top = result.getLineBaseline(line) - glyphTop - reading.size.height
-                drawText(reading, topLeft = Offset((left + right - reading.size.width) / 2f, top))
+                if (line != lastLine) lastRight = Float.NEGATIVE_INFINITY
+                val x = maxOf((left + right - reading.size.width) / 2f, lastRight + Space.xxs.toPx())
+                drawText(reading, topLeft = Offset(x, top))
+                lastLine = line
+                lastRight = x + reading.size.width
             }
         },
         style = style,
@@ -220,7 +230,8 @@ fun glossaryRows(glossary: JsonElement): List<GlossaryRow> = buildList {
                 }
             (tag == "ul" || tag == "ol") && role !in LEAF_ROLES -> {
                 val items = childrenOf((element as JsonObject)["content"])
-                val width = if (tag == "ol") BADGE_WIDTH else BULLET_WIDTH
+                // A top-level list takes the coin's column either way, so every dictionary's glosses share one keyline.
+                val width = if (tag == "ol" || start == 0.dp) BADGE_WIDTH else BULLET_WIDTH
                 items.forEachIndexed { index, child ->
                     val marker = (if (tag == "ol") senseNumber(child, index) else BULLET) to width
                     val content = (child as? JsonObject)?.get("content") ?: child
@@ -243,9 +254,12 @@ fun glossaryRows(glossary: JsonElement): List<GlossaryRow> = buildList {
 
 private val ROW_GAP = Space.sm
 private val SENSE_GAP = Space.lg
-private val GROUP_GAP = Space.xxl
+private val GROUP_GAP = Space.xxxl
 private val BADGE_WIDTH = Sizes.coin + Space.md
-private val BULLET_WIDTH = Space.xl
+private val BULLET_WIDTH = Space.lg
+
+/** How many lists wrap the current one, so only a top-level list lines up with the sense coins. */
+private val LocalListDepth = compositionLocalOf { 0 }
 private const val BULLET = "\u2022"
 
 /** Elements that draw themselves as one piece, instead of as the blocks inside them. */
@@ -262,19 +276,20 @@ fun GlossaryRowContent(
 ) {
     Row(modifier) {
         Spacer(Modifier.width(row.indent))
-        row.markers.forEach { (marker, width) -> ListMarker(marker, Modifier.width(width)) }
+        row.markers.forEach { (marker, width) -> ListMarker(marker, Modifier.width(width), wide = width == BADGE_WIDTH) }
         GlossaryContent(row.element, dictionaryId, loadMedia, onQuery, Modifier.weight(1f))
     }
 }
 
 /** A sense number on a mint coin, or a small bullet. */
 @Composable
-private fun ListMarker(marker: String, modifier: Modifier) {
+private fun ListMarker(marker: String, modifier: Modifier, wide: Boolean = marker != BULLET) {
     Box(modifier.padding(top = 1.dp)) {
         if (marker == BULLET) {
             Box(
                 Modifier
-                    .padding(start = Space.xxs, top = Space.md)
+                    // In the coin's column, the dot sits where the coin's center would be.
+                    .padding(start = if (wide) (Sizes.coin - 5.dp) / 2 else Space.xxs, top = Space.md)
                     .size(5.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.palette.mint.strong.copy(alpha = 0.6f)),
@@ -341,7 +356,7 @@ private fun NoteCallout(element: JsonObject, onQuery: (String) -> Unit, modifier
     val body = remember(element, linkColor) { inline(findRole(element, "sense-note-content") ?: element, onQuery, linkColor) }
     Row(
         modifier
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(RoundedCornerShape(Radius.nested))
             .background(sun.wash.copy(alpha = 0.7f))
             .padding(horizontal = Space.md, vertical = Space.sm),
         horizontalArrangement = Arrangement.spacedBy(Space.md),
@@ -369,7 +384,7 @@ private fun ExampleSentence(
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(RoundedCornerShape(Radius.nested))
             .background(lilac.wash.copy(alpha = 0.55f))
             .padding(start = Space.lg, top = Space.sm, end = Space.lg, bottom = Space.md),
         verticalArrangement = Arrangement.spacedBy(Space.xs),
@@ -389,8 +404,8 @@ private fun CrossReference(element: JsonObject, onQuery: (String) -> Unit, modif
     val gloss = remember(element) { findRole(element, "xref-glossary")?.let { plainText(it).trim() } }
     Row(
         modifier
-            .clip(RoundedCornerShape(Radius.sm))
-            .border(Sizes.outline, MaterialTheme.palette.faint, RoundedCornerShape(Radius.sm))
+            .clip(RoundedCornerShape(Radius.nested))
+            .border(Sizes.outline, MaterialTheme.palette.faint, RoundedCornerShape(Radius.nested))
             .padding(horizontal = Space.md, vertical = Space.sm),
         horizontalArrangement = Arrangement.spacedBy(Space.md),
     ) {
@@ -424,6 +439,12 @@ private fun BlockElement(
         "sense-note" -> return NoteCallout(element, onQuery, modifier)
         "xref" -> return CrossReference(element, onQuery, modifier)
         "glossary" -> return GlossaryContent(JsonArray(listOf(element)), dictionaryId, loadMedia, onQuery, modifier)
+        "attribution" -> return Text(
+            text = remember(element) { plainText(element).trim() },
+            modifier = modifier.padding(top = Space.sm),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         "sense-groups" -> return Column(modifier, verticalArrangement = Arrangement.spacedBy(GROUP_GAP)) {
             childrenOf(content).forEach { child ->
                 GlossaryContent((child as? JsonObject)?.get("content") ?: child, dictionaryId, loadMedia, onQuery)
@@ -432,21 +453,26 @@ private fun BlockElement(
     }
     when (tag) {
         "ul", "ol" -> {
+            val depth = LocalListDepth.current
+            val wide = tag == "ol" || depth == 0
             Column(modifier, verticalArrangement = Arrangement.spacedBy(if (tag == "ol") SENSE_GAP else ROW_GAP)) {
                 childrenOf(content).forEachIndexed { index, child ->
                     val item = child as? JsonObject
                     Row(modifier = Modifier.fillMaxWidth()) {
                         ListMarker(
                             if (tag == "ol") senseNumber(child, index) else BULLET,
-                            Modifier.width(if (tag == "ol") BADGE_WIDTH else BULLET_WIDTH),
+                            Modifier.width(if (wide) BADGE_WIDTH else BULLET_WIDTH),
+                            wide = wide,
                         )
-                        GlossaryContent(
-                            element = item?.get("content") ?: child,
-                            dictionaryId = dictionaryId,
-                            loadMedia = loadMedia,
-                            onQuery = onQuery,
-                            modifier = Modifier.weight(1f),
-                        )
+                        CompositionLocalProvider(LocalListDepth provides depth + 1) {
+                            GlossaryContent(
+                                element = item?.get("content") ?: child,
+                                dictionaryId = dictionaryId,
+                                loadMedia = loadMedia,
+                                onQuery = onQuery,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
             }
@@ -492,11 +518,11 @@ private fun TableElement(
     onQuery: (String) -> Unit,
     modifier: Modifier,
 ) {
-    val rows = childrenOf(element["content"])
+    val rows = remember(element) { withSenseMarks(childrenOf(element["content"])) }
     Column(
         modifier
-            .clip(RoundedCornerShape(Radius.md))
-            .border(Sizes.outline, MaterialTheme.palette.faint, RoundedCornerShape(Radius.md))
+            .clip(RoundedCornerShape(Radius.nested))
+            .border(Sizes.outline, MaterialTheme.palette.faint, RoundedCornerShape(Radius.nested))
             .padding(horizontal = Space.md, vertical = Space.sm),
         verticalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
@@ -548,7 +574,7 @@ private fun DictionaryImage(
                 .fillMaxWidth()
                 .heightIn(max = 220.dp)
                 .padding(vertical = Space.xs)
-                .clip(RoundedCornerShape(Radius.sm)),
+                .clip(RoundedCornerShape(Radius.nested)),
             contentScale = ContentScale.FillWidth,
         )
     }
@@ -581,6 +607,27 @@ private fun childrenOf(content: JsonElement?): List<JsonElement> = when (content
     null, JsonNull -> emptyList()
     is JsonArray -> content
     else -> listOf(content)
+}
+
+/**
+ * Jitendex sets the senses a form covers, ＊ or ①②, on a row of their own above the forms,
+ * where they read as table content. This folds each mark onto its form, as 配る ＊.
+ */
+private fun withSenseMarks(rows: List<JsonElement>): List<JsonElement> {
+    val marksAt = rows.indexOfFirst { (it as? JsonObject)?.let(::roleOf) == "forms-col-senses-row" }
+    val formsAt = rows.indexOfFirst { (it as? JsonObject)?.let(::roleOf) == "forms-header-row" }
+    if (marksAt < 0 || formsAt != marksAt + 1) return rows
+    // The marks row opens with the corner cell that spans both rows; the forms row has no such cell.
+    val marks = childrenOf((rows[marksAt] as JsonObject)["content"]).drop(1).map { plainText(it).trim() }
+    val forms = childrenOf((rows[formsAt] as JsonObject)["content"])
+    val corner = JsonObject(mapOf("tag" to JsonPrimitive("th")))
+    val merged = listOf(corner) + forms.mapIndexed { index, cell ->
+        val mark = marks.getOrNull(index).orEmpty()
+        if (cell !is JsonObject || mark.isEmpty()) return@mapIndexed cell
+        JsonObject(cell + ("content" to JsonArray(listOf(cell["content"] ?: JsonNull, JsonPrimitive(" $mark")))))
+    }
+    val formsRow = JsonObject((rows[formsAt] as JsonObject) + ("content" to JsonArray(merged)))
+    return rows.take(marksAt) + formsRow + rows.drop(formsAt + 1)
 }
 
 /**

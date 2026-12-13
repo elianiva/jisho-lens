@@ -1,5 +1,10 @@
 package com.elianiva.jisholens.ui.components
 
+import com.elianiva.jisholens.ui.theme.tight
+import com.elianiva.jisholens.ui.theme.Sizes
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Box
 import com.elianiva.jisholens.ui.theme.Radius
 import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.animation.animateContentSize
@@ -67,7 +72,7 @@ fun EntryCard(
             .sharedEntryCard(entry)
             .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())
             .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(start = Space.xxl, top = Space.xl, end = Space.xxl, bottom = Space.xl),
+            .padding(Space.card),
     ) {
         EntryHeader(entry, onKanji, onSpeak)
         if (entry.glossary != JsonNull && entry.glossary != JsonArray(emptyList())) {
@@ -106,7 +111,7 @@ fun LazyListScope.entryCardItems(
                 .sharedEntryCard(entry)
                 .clip(RoundedCornerShape(topStart = Radius.xl, topEnd = Radius.xl))
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                .padding(start = Space.xxl, top = Space.xl, end = Space.xxl, bottom = Space.lg),
+                .padding(start = Space.card, top = Space.card, end = Space.card, bottom = Space.lg),
         ) {
             EntryHeader(entry, onKanji, onSpeak)
         }
@@ -120,7 +125,7 @@ fun LazyListScope.entryCardItems(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                .padding(start = Space.xxl, top = row.top, end = Space.xxl),
+                .padding(start = Space.card, top = row.top, end = Space.card),
         )
     }
     item(key = "$key:foot") {
@@ -129,7 +134,8 @@ fun LazyListScope.entryCardItems(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(bottomStart = Radius.xl, bottomEnd = Radius.xl))
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                .padding(start = Space.xxl, top = Space.sm, end = Space.xxl, bottom = Space.xl),
+                // The note button carries its own touch inset, so the card adds less below it.
+                .padding(start = Space.card, top = Space.sm, end = Space.card, bottom = Space.sm),
         ) {
             EntryFooter(entry, note, onSaveNote)
         }
@@ -143,35 +149,38 @@ private fun EntryHeader(entry: Entry, onKanji: ((Char) -> Unit)?, onSpeak: (() -
     val phrase = remember(entry) { deinflectionPhrase(entry.deinflectionReasons, senses(entry.glossary).firstOrNull()) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-                DictionaryTag(entry.dictionaryTitle)
-                entry.deinflection?.let { surface -> ReachedChain(surface, phrase?.steps.orEmpty()) }
+        Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+            DictionaryTag(entry.dictionaryTitle)
+            entry.deinflection?.let { surface -> ReachedChain(surface, phrase?.steps.orEmpty()) }
+        }
+        // The speak button sits beside the word it speaks, so the header keeps one height on every card.
+        Row(Modifier.fillMaxWidth().padding(top = Space.lg), verticalAlignment = Alignment.Bottom) {
+            Box(Modifier.weight(1f)) {
+                RubyText(
+                    segments = entry.ruby,
+                    baseStyle = MaterialTheme.typography.displayMediumEmphasized.headword,
+                    readingStyle = MaterialTheme.typography.labelLarge,
+                    readingColor = muted,
+                    onKanji = onKanji,
+                    modifier = Modifier.sharedEntryWord(entry),
+                )
+                if (entry.ruby.isEmpty()) {
+                    Text(
+                        text = entry.expression,
+                        modifier = Modifier.sharedEntryWord(entry),
+                        style = MaterialTheme.typography.displayMediumEmphasized.headword.tight,
+                    )
+                }
             }
             if (onSpeak != null) {
                 SoftCircleButton(onClick = onSpeak, contentDescription = "Pronounce ${entry.expression}") {
-                    Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(20.dp))
+                    Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(Sizes.icon))
                 }
             }
         }
-        RubyText(
-            segments = entry.ruby,
-            baseStyle = MaterialTheme.typography.displayMediumEmphasized.headword,
-            readingStyle = MaterialTheme.typography.labelLarge,
-            readingColor = muted,
-            onKanji = onKanji,
-            modifier = Modifier.sharedEntryWord(entry),
-        )
-        if (entry.ruby.isEmpty()) {
-            Text(
-                text = entry.expression,
-                modifier = Modifier.sharedEntryWord(entry),
-                style = MaterialTheme.typography.displayMediumEmphasized.headword,
-            )
-        }
         val pitch = entry.pitch.firstOrNull()
         if (pitch != null) {
-            PitchDots(pitch, entry.reading, Modifier.padding(top = Space.sm, bottom = Space.xxs))
+            PitchDots(pitch, entry.reading, Modifier.padding(vertical = Space.sm))
         } else if (entry.reading.isNotBlank() && entry.reading != entry.expression &&
             entry.ruby.none { it.reading != null }
         ) {
