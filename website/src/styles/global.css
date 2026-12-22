@@ -97,7 +97,6 @@
   --deep-soda: oklch(0.77 0.11 188);
   --deep-pink: oklch(0.77 0.14 0);
   --deep-melon: oklch(0.79 0.15 128);
-  --deep-lilac: oklch(0.73 0.13 300);
 }
 
 @layer base {
@@ -124,7 +123,6 @@
       --deep-soda: oklch(0.55 0.085 188);
       --deep-pink: oklch(0.56 0.12 0);
       --deep-melon: oklch(0.55 0.1 130);
-      --deep-lilac: oklch(0.56 0.12 300);
     }
   }
 
