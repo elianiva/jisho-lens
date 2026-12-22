@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.0.0-rc.18] - 2026-12-22
+
 ### Changed
 
 - give the app a look of its own instead of Material's: a colored field with a pale sheet over it, a flat cat that rises out of the sheet's edge, and four candy colors with a deeper pink under white labels for the main actions. Soda is the default color. Each color has its own field, with a motif on it and the cat in costume
