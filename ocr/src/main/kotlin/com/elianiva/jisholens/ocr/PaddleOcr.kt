@@ -3,6 +3,7 @@ package com.elianiva.jisholens.ocr
 import ai.onnxruntime.OnnxJavaType
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtLoggingLevel
 import ai.onnxruntime.OrtSession
 import java.nio.Buffer
 import java.nio.ByteBuffer
@@ -151,10 +152,12 @@ class PaddleOcr(
     private val dictionary: List<String>,
     private val threads: Int = 4,
 ) : AutoCloseable {
-    private val env = OrtEnvironment.getEnvironment()
+    // Errors only: the models make it warn about dozens of unused constants on every start.
+    private val env = OrtEnvironment.getEnvironment(OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR).apply { setTelemetry(false) }
     private val detOptions = OrtSession.SessionOptions().apply {
         setIntraOpNumThreads(threads)
         setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+        setSessionLogLevel(OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR)
     }
 
     // One session serves every reading thread: ONNX Runtime allows concurrent runs, and each
@@ -162,6 +165,7 @@ class PaddleOcr(
     private val lineOptions = OrtSession.SessionOptions().apply {
         setIntraOpNumThreads(1)
         setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+        setSessionLogLevel(OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR)
     }
     private val det = env.createSession(detector, detOptions)
     private val rec = env.createSession(recognizer, lineOptions)
