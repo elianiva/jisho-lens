@@ -97,6 +97,16 @@ class LensTextTest {
     }
 
     @Test
+    fun `a last row of one character joins, though its box is taller than its text`() {
+        // Boxes that PP-OCR returned for 20 sp text on a 720 px wide screen.
+        val text = "その声は曖昧で、どこから来るの"
+        val first = LensLine(text, Rect(46, 659, 646, 703), text.indices.map { Rect(46 + it * 40, 659, 86 + it * 40, 703) })
+        val box = Rect(37, 740, 98, 796)
+        val merged = mergeWrappedLines(listOf(first, LensLine("か", box, listOf(box))))
+        assertEquals(listOf("その声は曖昧で、どこから来るのか"), merged.map { it.text })
+    }
+
+    @Test
     fun `a heading does not join the smaller text under it, and a short row does not join a longer one`() {
         val heading = row("設定", 40, 100, size = 60)
         val body = row("ネットワークとインターネット", 40, 170)

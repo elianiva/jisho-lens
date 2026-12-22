@@ -163,7 +163,7 @@ internal fun mergeWrappedLines(lines: List<LensLine>): List<LensLine> {
     val merged = ArrayList<LensLine>(pieces.size)
     val order = pieces.indices.sortedWith(compareBy(readingOrder) { pieces[it] })
     // Every candidate is tested against every chain step, so measure each piece once.
-    val sizes = FloatArray(pieces.size) { pieces[it].textSize() }
+    val sizes = pieces.map { TextSize(it.advance(), it.thickness()) }
     val vertical = BooleanArray(pieces.size) { pieces[it].vertical }
     for (first in order) {
         if (consumed[first]) continue
@@ -249,9 +249,10 @@ private fun continuesRow(piece: LensLine, next: LensLine): Boolean {
     }
 }
 
-/** True when [next] reads as the row that [row] wraps into. [size] and [nextSize] are their [textSize]s. */
-private fun wraps(row: LensLine, size: Float, vertical: Boolean, next: LensLine, nextSize: Float): Boolean {
-    if (!sameSize(row, size, next, nextSize)) return false
+/** True when [next] reads as the row that [row] wraps into. [measured] and [nextMeasured] are their text sizes. */
+private fun wraps(row: LensLine, measured: TextSize, vertical: Boolean, next: LensLine, nextMeasured: TextSize): Boolean {
+    if (!sameSize(row, measured, next, nextMeasured)) return false
+    val size = measured.value
     val a = row.rect
     val b = next.rect
     val gap = gap(a, b, vertical)
@@ -265,31 +266,41 @@ private fun wraps(row: LensLine, size: Float, vertical: Boolean, next: LensLine,
     }
 }
 
+/** The size of a row's text: its [advance], or how thick the row is when it has none. */
+private class TextSize(val advance: Float?, val thickness: Float) {
+    val value: Float get() = advance ?: thickness
+}
+
+private fun LensLine.thickness(): Float = (if (vertical) rect.width() else rect.height()).toFloat()
+
 /**
- * The text size: the median advance from one full-width character to the next. OCR gives
+ * The median advance from one full-width character to the next. OCR gives
  * every character of a line the same height, and a glyph's ink width varies, but
- * full-width text advances by one font size per character.
+ * full-width text advances by one font size per character. A row
+ * of one character has no advance.
  */
-private fun LensLine.textSize(): Float {
-    if (characters.size == text.length) {
-        val advances = (1 until text.length)
-            .filter { fullWidth(text[it - 1]) && fullWidth(text[it]) }
-            .map { (if (vertical) characters[it].top - characters[it - 1].top else characters[it].left - characters[it - 1].left).toFloat() }
-            .filter { it > 0f }
-            .sorted()
-        if (advances.isNotEmpty()) return advances[advances.size / 2]
-    }
-    return (if (vertical) rect.width() else rect.height()).toFloat()
+private fun LensLine.advance(): Float? {
+    if (characters.size != text.length) return null
+    val advances = (1 until text.length)
+        .filter { fullWidth(text[it - 1]) && fullWidth(text[it]) }
+        .map { (if (vertical) characters[it].top - characters[it - 1].top else characters[it].left - characters[it - 1].left).toFloat() }
+        .filter { it > 0f }
+        .sorted()
+    return advances.getOrNull(advances.size / 2)
 }
 
 /** A full-width letter. Punctuation is left out: its ink sits off its advance. */
 private fun fullWidth(char: Char): Boolean = char.code > 0x2FFF && char !in "、。，．・「」『』（）【】！？ー〜…"
 
 /** True when the two sizes are the same text size. A row of a few characters measures loosely. */
-private fun sameSize(a: LensLine, one: Float, b: LensLine, two: Float): Boolean {
-    if (one <= 0f || two <= 0f) return false
+private fun sameSize(a: LensLine, one: TextSize, b: LensLine, two: TextSize): Boolean {
+    // OCR boxes are taller than the text in them, so a box only compares with another box.
+    val advances = one.advance != null && two.advance != null
+    val first = if (advances) one.value else one.thickness
+    val second = if (advances) two.value else two.thickness
+    if (first <= 0f || second <= 0f) return false
     val tolerance = if (min(a.text.length, b.text.length) <= 3) 0.3f else 0.12f
-    return abs(one - two) <= max(one, two) * tolerance
+    return abs(first - second) <= max(first, second) * tolerance
 }
 
 /** The space between [row] and the row after it: down for rows, left for columns. */
