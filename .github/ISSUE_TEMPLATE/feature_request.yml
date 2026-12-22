@@ -1,0 +1,28 @@
+name: Feature request
+description: Suggest an idea or an improvement for Jisho Lens.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Describe the need before the solution.
+      placeholder: "When I ... I cannot ..., so I ..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like to happen?
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: A workaround, or another app that does this well.
+    validations:
+      required: false

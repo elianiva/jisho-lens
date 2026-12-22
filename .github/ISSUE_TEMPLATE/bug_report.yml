@@ -1,0 +1,76 @@
+name: Bug report
+description: Report something that is not working in Jisho Lens.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. A screenshot helps most when the lens misreads a
+        page or draws a highlight in the wrong place. Hide private messages and
+        names before you attach one.
+
+  - type: input
+    id: version
+    attributes:
+      label: Jisho Lens version
+      description: The version at the bottom of Settings.
+      placeholder: "2.0.0"
+    validations:
+      required: true
+
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+      placeholder: "Pixel 8, Android 16"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where does it happen?
+      options:
+        - Screen lens
+        - Camera or photo scan
+        - Search or an entry
+        - Importing a dictionary
+        - Reading a file
+        - Anki
+        - Home screen
+        - Settings or appearance
+        - Somewhere else
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: The steps that lead to it, what you expected, and what happened instead.
+      placeholder: |
+        1. Open ...
+        2. Tap ...
+
+        Expected: ...
+        Instead: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: word
+    attributes:
+      label: Word or sentence
+      description: For a wrong lookup or a misread page, paste the Japanese text here.
+    validations:
+      required: false
+
+  - type: input
+    id: dictionaries
+    attributes:
+      label: Dictionaries
+      description: The dictionaries you have turned on, if the problem is about a lookup.
+      placeholder: "Jitendex, KANJIDIC"
+    validations:
+      required: false

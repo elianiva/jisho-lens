@@ -1,0 +1,9 @@
+# Blank issues stay on for reports that fit none of the forms.
+blank_issues_enabled: true
+contact_links:
+  - name: Contributing to Jisho Lens
+    url: https://github.com/elianiva/jisho-lens/blob/master/CONTRIBUTING.md
+    about: How to report a problem, set up the project, and open a pull request.
+  - name: Download Jisho Lens
+    url: https://github.com/elianiva/jisho-lens/releases
+    about: Get the newest version. Your problem may be fixed already.

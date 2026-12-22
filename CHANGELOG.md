@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [2.0.0] - Unreleased
+## [2.0.0] - 2026-12-23
 
 Jisho Lens is rebuilt from scratch as a native Android app. It reads Japanese on any screen, works with Yomitan dictionaries, and has a new look.
 
