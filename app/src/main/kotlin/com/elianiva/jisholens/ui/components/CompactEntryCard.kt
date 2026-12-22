@@ -10,6 +10,7 @@ import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,21 +39,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathMeasure
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -61,7 +56,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.elianiva.jisholens.dictionary.Glossary
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.PitchAccent
@@ -84,8 +81,8 @@ import com.elianiva.jisholens.ui.theme.palette
 /**
  * The card that sits over a frozen screen and under a selection.
  *
- * A mono line on top tells how the word was reached. The headword follows with its reading,
- * the pitch drawn in its pattern's color, small chips, and the first senses. Tapping the
+ * A mono line on top tells how the word was reached. The headword follows with its reading
+ * as pitch beads, small chips, and the first senses. Tapping the
  * card opens the full entry, and a long press runs [onLongPress], such as copying the word.
  */
 @Composable
@@ -142,10 +139,12 @@ fun CompactEntryCard(
         }
         // A long reading moves under the headword instead of squeezing it to nothing.
         FlowRow(itemVerticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(Space.md)) {
+            val pitch = entry.pitch.firstOrNull()
             val hasRuby = entry.ruby.any { it.reading != null }
             if (onKanji != null && hasRuby) {
                 RubyText(
-                    segments = entry.ruby,
+                    // The beads under the word already spell its reading.
+                    segments = if (pitch != null) entry.ruby.map { it.copy(reading = null) } else entry.ruby,
                     baseStyle = MaterialTheme.typography.displayMediumEmphasized.headword,
                     readingStyle = MaterialTheme.typography.labelMedium,
                     readingColor = muted,
@@ -160,7 +159,7 @@ fun CompactEntryCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.sharedEntryWord(entry).jellyIn(entry.expression),
                 )
-                if (entry.reading.isNotBlank() && entry.reading != entry.expression) {
+                if (pitch == null && entry.reading.isNotBlank() && entry.reading != entry.expression) {
                     Text(
                         text = entry.reading,
                         style = MaterialTheme.typography.titleSmall.copy(localeList = JapaneseLocale),
@@ -171,7 +170,7 @@ fun CompactEntryCard(
             }
         }
         val pitch = entry.pitch.firstOrNull()
-        if (pitch != null) PitchDots(pitch, entry.reading, Modifier.padding(vertical = Space.sm))
+        if (pitch != null) PitchBeads(pitch, entry.reading, Modifier.padding(top = Space.md, bottom = Space.xs))
         EntryChips(entry, pitch, Modifier.padding(top = Space.sm))
         GrammarChips(entry, Modifier.padding(top = Space.sm))
         if (ladder.isNotEmpty()) InflectionLadder(ladder, Modifier.padding(top = Space.lg))
@@ -343,71 +342,74 @@ internal fun jlptLevel(tag: String): Int? =
 private val JlptTag = Regex("""(?i)^(?:jlpt[\s_-]?)?n([1-5])$""")
 
 /**
- * The pitch as a line through one dot per mora, high or low, in the pattern's color. The
- * line draws itself in when the word changes. Odaka gets one hollow dot for the particle.
+ * The reading as one bead per mora. High beads are lemon and sit a step up, so the pitch reads
+ * as a shape. A small bead at the end is the particle, for the patterns that only differ there.
+ * The beads drop in one after another when the word changes.
  */
 @Composable
-fun PitchDots(accent: PitchAccent, fallbackReading: String, modifier: Modifier = Modifier) {
+fun PitchBeads(
+    accent: PitchAccent,
+    fallbackReading: String,
+    modifier: Modifier = Modifier,
+    size: Dp = 26.dp,
+    low: Color = MaterialTheme.palette.faint,
+) {
+    val palette = MaterialTheme.palette
     val reading = accent.reading.ifBlank { fallbackReading }
-    val count = remember(reading) { morae(reading).size }
+    // Counted in hiragana, shown in the script the reading is written in.
+    val morae = remember(reading) {
+        var at = 0
+        morae(reading).map { mora -> reading.substring(at, at + mora.length).also { at += mora.length } }
+    }
+    val count = morae.size
     if (count == 0) return
     val shape = accent.shape(count)
-    val hue = MaterialTheme.palette.pitchHue(shape)
-    val particle = shape == PitchShape.Odaka ||
-        shape == PitchShape.Heiban
-    val points = count + if (particle) 1 else 0
     val motion = LocalDecorativeMotion.current
-    val draw = remember(accent, reading) { Animatable(if (motion) 0f else 1f) }
-    LaunchedEffect(accent, reading) { draw.animateTo(1f, tween(520)) }
-    val step = 18.dp
-    // The dots and the line are built once per size and accent; each frame of the draw-in
-    // only cuts the line to length.
-    Spacer(
-        modifier
-            .width(step * (points - 1) + 10.dp)
-            .height(18.dp)
-            .semantics { contentDescription = "Pitch accent ${accent.label(count)}" }
-            .drawWithCache {
-                val pad = 5.dp.toPx()
-                val stepPx = step.toPx()
-                val highY = 4.dp.toPx()
-                val lowY = size.height - 4.dp.toPx()
-                val dots = (1..points).map { index ->
-                    val high = if (index > count) shape == PitchShape.Heiban else accent.isHigh(index, count)
-                    Offset(pad + (index - 1) * stepPx, if (high) highY else lowY)
-                }
-                val path = Path().apply {
-                    moveTo(dots.first().x, dots.first().y)
-                    dots.drop(1).forEach { lineTo(it.x, it.y) }
-                }
-                val measure = PathMeasure().apply { setPath(path, false) }
-                val partial = Path()
-                val line = Stroke(1.75.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                val ring = Stroke(1.4.dp.toPx())
-                onDrawBehind {
-                    val progress = draw.value
-                    val shownPath = if (progress >= 1f) {
-                        path
-                    } else {
-                        partial.rewind()
-                        measure.getSegment(0f, measure.length * progress, partial, true)
-                        partial
-                    }
-                    drawPath(shownPath, hue.strong, style = line)
-                    dots.forEachIndexed { index, dot ->
-                        val shown = ((progress * points) - index).coerceIn(0f, 1f)
-                        if (shown <= 0f) return@forEachIndexed
-                        val radius = 2.8.dp.toPx() * shown
-                        if (index == count) {
-                            drawCircle(hue.wash, radius, dot)
-                            drawCircle(hue.strong, radius, dot, style = ring)
-                        } else {
-                            drawCircle(hue.strong, radius, dot)
-                        }
-                    }
-                }
-            },
-    )
+    val drop = remember(accent, reading) { Animatable(if (motion) 0f else 1f) }
+    LaunchedEffect(accent, reading) { drop.animateTo(1f, tween(320 + 60 * count, easing = LinearEasing)) }
+    val step = size / 3
+    // Each bead starts a little after the one before, overshoots, and settles.
+    fun Modifier.bead(index: Int, high: Boolean) = this
+        .padding(top = if (high) 0.dp else step, bottom = if (high) step else 0.dp)
+        .graphicsLayer {
+            val t = ((drop.value * (count + 4) - index) / 4f).coerceIn(0f, 1f)
+            val eased = 1f - (1f - t) * (1f - t) * (1f - 2.2f * t)
+            alpha = (t * 3f).coerceAtMost(1f)
+            scaleX = eased
+            scaleY = eased
+            translationY = (1f - eased) * step.toPx()
+        }
+    FlowRow(
+        modifier.clearAndSetSemantics { contentDescription = "$reading, pitch accent ${accent.label(count)}" },
+        horizontalArrangement = Arrangement.spacedBy(size / 9),
+        verticalArrangement = Arrangement.spacedBy(Space.xs),
+    ) {
+        morae.forEachIndexed { index, mora ->
+            val high = accent.isHigh(index + 1, count)
+            Box(
+                Modifier.bead(index, high).size(size).clip(CircleShape).background(if (high) palette.lemon else low),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = mora,
+                    // Two kana in one bead, such as きゃ, are set smaller.
+                    style = MaterialTheme.typography.titleSmallEmphasized.headword.tight.copy(
+                        fontSize = with(LocalDensity.current) { (size * if (mora.length > 1) 0.38f else 0.54f).toSp() },
+                        letterSpacing = 0.sp,
+                    ),
+                    color = if (high) palette.onCandy else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+        if (shape == PitchShape.Odaka || shape == PitchShape.Heiban) {
+            val high = shape == PitchShape.Heiban
+            Box(Modifier.bead(count, high).height(size), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(size / 3).clip(CircleShape).background(if (high) palette.lemon else low))
+            }
+        }
+    }
 }
 
 /**

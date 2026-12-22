@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.elianiva.jisholens.ui.theme.oklch
 import com.elianiva.jisholens.dictionary.Furigana
 import com.elianiva.jisholens.domain.hasKanji
 import com.elianiva.jisholens.domain.isKnown
@@ -240,7 +241,7 @@ internal fun HighlightLayer(
                         ruby.over.left + (ruby.over.width() - reading.size.width) / 2f,
                         (ruby.over.top - reading.size.height - 2 * unit).coerceAtLeast(0f),
                     )
-                    val ink = if (ruby.lightPage == false) Color.White else Color(0xFF1D1B20)
+                    val ink = if (ruby.lightPage == false) Color.White else oklch(0.227f, 0.00999f, 303.7f)
                     drawText(reading, color = ink, topLeft = at)
                 }
             }

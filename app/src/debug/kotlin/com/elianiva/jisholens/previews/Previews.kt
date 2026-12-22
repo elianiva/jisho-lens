@@ -69,8 +69,8 @@ import com.elianiva.jisholens.ui.theme.JishoLensTheme
 import com.elianiva.jisholens.ui.navigation.AppNavigationRail
 import com.elianiva.jisholens.ui.navigation.TopLevel
 import com.elianiva.jisholens.ui.navigation.AppNavigationBar
-import com.elianiva.jisholens.ui.components.TabGlyph
-import com.elianiva.jisholens.ui.components.TabIcon
+import com.elianiva.jisholens.ui.components.CandyGlyph
+import com.elianiva.jisholens.ui.components.CandyIcon
 import com.elianiva.jisholens.ui.components.ExpandedEntrySheet
 import kotlin.math.roundToInt
 
@@ -830,20 +830,16 @@ fun WideRail() = Frame(false) {
 
 @Composable
 private fun TabIcons(dark: Boolean) = Frame(dark) {
-    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        listOf(false, true).forEach { selected ->
-            Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                TabGlyph.entries.forEach { glyph -> TabIcon(glyph, selected, size = 64.dp) }
-            }
-        }
+    Row(Modifier.padding(20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        CandyGlyph.entries.forEach { glyph -> CandyIcon(glyph, size = 52.dp) }
     }
 }
 
-@Preview(name = "Tab icons", widthDp = W, heightDp = 220)
+@Preview(name = "Tab icons", widthDp = W, heightDp = 92)
 @Composable
 fun TabIconsLight() = TabIcons(false)
 
-@Preview(name = "Tab icons dark", widthDp = W, heightDp = 220)
+@Preview(name = "Tab icons dark", widthDp = W, heightDp = 92)
 @Composable
 fun TabIconsDark() = TabIcons(true)
 

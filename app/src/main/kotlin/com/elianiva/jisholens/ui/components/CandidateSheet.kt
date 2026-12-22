@@ -2,7 +2,7 @@ package com.elianiva.jisholens.ui.components
 
 import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.ui.text.style.TextOverflow
-import com.elianiva.jisholens.ui.theme.JapaneseLocale
+import com.elianiva.jisholens.ui.theme.Radius
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.animateColorAsState
@@ -72,6 +72,7 @@ import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.ScanWord
 import com.elianiva.jisholens.domain.WordContext
 import com.elianiva.jisholens.ui.theme.headword
+import com.elianiva.jisholens.ui.theme.palette
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -227,12 +228,13 @@ private fun PeekingMascot(key: Any, mood: MascotMood, modifier: Modifier = Modif
         rise.snapTo(with(density) { 24.dp.toPx() })
         rise.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 380f))
     }
-    Mascot(mood, modifier.graphicsLayer { translationY = rise.value })
+    // In the card's own color, so the card rises into the cat.
+    Mascot(mood, modifier.graphicsLayer { translationY = rise.value }, color = MaterialTheme.colorScheme.surfaceContainerLow, peek = true)
 }
 
 /**
  * Words to choose between, such as the overlapping words for one tap, as one opaque capsule.
- * An ink thumb springs from the chosen word to the next, so the row reads as one choice.
+ * A pink thumb springs from the chosen word to the next, so the row reads as one choice.
  */
 @Composable
 fun CandidatePills(
@@ -261,7 +263,7 @@ fun CandidatePills(
             width.animateTo(target.second, spring)
         }
     }
-    val thumb = MaterialTheme.colorScheme.onSurface
+    val thumb = MaterialTheme.palette.rose
     val track = MaterialTheme.colorScheme.surfaceContainerLow
     val scroll = rememberScrollState()
     Box(
@@ -304,7 +306,7 @@ fun CandidatePills(
                 val on = index == selected
                 val source = remember { MutableInteractionSource() }
                 val content by animateColorAsState(
-                    if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
+                    if (on) MaterialTheme.palette.onRose else MaterialTheme.colorScheme.onSurface,
                     label = "pill-content",
                 )
                 Text(
@@ -386,28 +388,33 @@ fun ExpandedEntrySheet(
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.screen, vertical = Space.md),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.md),
-            ) {
-                SoftCircleButton(onClick = goBack, contentDescription = "Back") {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, null)
+        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+            FieldHeader {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(start = Space.screen, top = Space.md, end = Space.screen, bottom = Radius.xl + Space.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Space.md),
+                ) {
+                    SoftCircleButton(onClick = goBack, contentDescription = "Back", container = MaterialTheme.colorScheme.surface) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, null)
+                    }
+                    Text(
+                        text = shown.firstOrNull()?.expression.orEmpty(),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.headlineSmallEmphasized.headword,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Text(
-                    text = shown.firstOrNull()?.expression.orEmpty(),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleLargeEmphasized.copy(localeList = JapaneseLocale),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
             // Each sense is its own row, so a word with dozens of them opens without building them all.
             val rows = remember(shown) { shown.map { glossaryRows(it.glossary) } }
             // A new list for each word, so a linked word opens at its top.
             key(shown) {
-                LazyColumn(contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = Space.xxl)) {
+                LazyColumn(Modifier.offset(y = Space.lg - Radius.xl), contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = Space.xxl)) {
                     shown.forEachIndexed { index, entry ->
                         if (index > 0) item { Spacer(Modifier.height(Space.lg)) }
                         entryCardItems(

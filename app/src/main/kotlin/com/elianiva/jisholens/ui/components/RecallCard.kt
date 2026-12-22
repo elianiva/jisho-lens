@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
@@ -32,10 +33,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import com.elianiva.jisholens.domain.WordMemory
-import com.elianiva.jisholens.ui.theme.JapaneseLocale
+import com.elianiva.jisholens.ui.theme.Radius
 import com.elianiva.jisholens.ui.theme.Space
 import com.elianiva.jisholens.ui.theme.headword
 import com.elianiva.jisholens.ui.theme.palette
@@ -60,10 +62,10 @@ fun RecallCard(
         Column(
             Modifier
                 .fillMaxWidth()
-                .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow)
-                .padding(vertical = Space.card),
+                .sheetCard(MaterialTheme.palette.berry.wash, shape = RoundedCornerShape(Radius.lg))
+                .padding(top = Space.lg, bottom = Space.lg),
         ) {
-            SectionHeader("Remember this?", Modifier.padding(horizontal = Space.card), count = queue.size)
+            SectionHeader("Remember this?", Modifier.padding(horizontal = Space.card), count = queue.size, countHue = MaterialTheme.palette.sun)
             AnimatedContent(
                 targetState = word,
                 contentKey = { it.key },
@@ -92,20 +94,24 @@ private fun RecallQuestion(word: WordMemory, onAnswer: (Boolean) -> Unit, onOpen
         haptic.performHapticFeedback(if (remembered) HapticFeedbackType.Confirm else HapticFeedbackType.SegmentTick)
         onAnswer(remembered)
     }
-    Column(Modifier.fillMaxWidth().padding(horizontal = Space.card)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg)) {
         val context = word.contexts.firstOrNull()
+        var layout by remember(word.key) { mutableStateOf<TextLayoutResult?>(null) }
         if (context != null) {
             Text(
-                text = context.marked(SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)),
-                modifier = Modifier.padding(top = Space.md),
-                style = MaterialTheme.typography.headlineSmall.copy(localeList = JapaneseLocale, fontWeight = FontWeight.Medium),
+                text = context.marked(SpanStyle(color = MaterialTheme.palette.onCandy)),
+                modifier = Modifier
+                    .padding(horizontal = Space.sm, vertical = Space.xs)
+                    .highlight(layout, context.start, context.end, MaterialTheme.palette.lemon),
+                style = MaterialTheme.typography.headlineSmallEmphasized.headword.copy(lineHeight = 42.sp),
+                onTextLayout = { layout = it },
                 maxLines = 4,
                 overflow = TextOverflow.Ellipsis,
             )
         } else {
             Text(
                 text = word.expression,
-                modifier = Modifier.padding(top = Space.md),
+                modifier = Modifier.padding(horizontal = Space.sm, vertical = Space.xs),
                 style = MaterialTheme.typography.displaySmallEmphasized.headword,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -113,14 +119,13 @@ private fun RecallQuestion(word: WordMemory, onAnswer: (Boolean) -> Unit, onOpen
         }
         AnimatedVisibility(revealed, enter = fadeIn() + expandVertically()) {
             Row(
-                Modifier.fillMaxWidth().padding(top = Space.md).clickable(onClickLabel = "Look up ${word.expression}", onClick = onOpenWord),
+                Modifier.fillMaxWidth().padding(start = Space.sm, top = Space.md, end = Space.sm).clickable(onClickLabel = "Look up ${word.expression}", onClick = onOpenWord),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = listOf(word.expression, word.reading).filter(String::isNotBlank).distinct().joinToString("  "),
                         style = MaterialTheme.typography.titleMediumEmphasized.headword,
-                        color = MaterialTheme.palette.mint.strong,
                     )
                     Text(word.gloss, style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
@@ -129,10 +134,10 @@ private fun RecallQuestion(word: WordMemory, onAnswer: (Boolean) -> Unit, onOpen
         }
         Row(Modifier.fillMaxWidth().padding(top = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             if (revealed) {
-                PillButton("Forgot", onClick = { answer(false) }, modifier = Modifier.weight(1f))
-                PillButton("Got it", onClick = { answer(true) }, modifier = Modifier.weight(1f), ink = true)
+                PillButton("Forgot", onClick = { answer(false) }, modifier = Modifier.weight(1f), quiet = MaterialTheme.colorScheme.surface)
+                PillButton("Got it", onClick = { answer(true) }, modifier = Modifier.weight(1f), main = true)
             } else {
-                PillButton("Show meaning", onClick = { revealed = true }, modifier = Modifier.weight(1f), ink = true)
+                PillButton("Show meaning", onClick = { revealed = true }, modifier = Modifier.weight(1f), main = true)
             }
         }
     }

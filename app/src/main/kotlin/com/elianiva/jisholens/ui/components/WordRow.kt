@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,7 +18,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.glossLines
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
-import com.elianiva.jisholens.ui.theme.Radius
 import com.elianiva.jisholens.ui.theme.Space
 import com.elianiva.jisholens.ui.theme.headword
 
@@ -32,7 +30,7 @@ fun NewWordRow(entry: Entry, onOpen: (String) -> Unit, onKnown: (String) -> Unit
     }
 }
 
-/** A word in a list: the word and its reading over its first meaning, and an action at the end. */
+/** A word in a list, on the page itself: the word and its reading over its first meaning, and an action at the end. */
 @Composable
 fun WordRow(
     word: String,
@@ -48,9 +46,8 @@ fun WordRow(
         modifier
             .fillMaxWidth()
             .pressScale(source, pressed = 0.98f)
-            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(Radius.lg))
             .clickable(interactionSource = source, indication = null, role = Role.Button, onClickLabel = "Look up $word", onClick = onClick)
-            .padding(start = Space.xxl, top = Space.md, end = Space.md, bottom = Space.md),
+            .padding(horizontal = Space.sm, vertical = Space.md),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.md),
     ) {

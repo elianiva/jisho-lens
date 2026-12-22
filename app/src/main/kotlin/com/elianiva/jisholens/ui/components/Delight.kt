@@ -2,7 +2,6 @@ package com.elianiva.jisholens.ui.components
 
 import com.elianiva.jisholens.ui.theme.Sizes
 import androidx.compose.foundation.layout.requiredSize
-import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -11,13 +10,11 @@ import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.foundation.interaction.PressInteraction
-import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -35,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -48,13 +44,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
 import com.elianiva.jisholens.domain.PitchShape
 import com.elianiva.jisholens.ui.theme.Hue
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
@@ -64,31 +54,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.sin
-
-/** The small mono labels that carry meta: counts, dates, ranks, `LENS // 4 LINES`. */
-val MonoStyle = TextStyle(
-    fontFamily = FontFamily.Monospace,
-    fontWeight = FontWeight.Medium,
-    fontSize = 11.5.sp,
-    letterSpacing = 0.08.em,
-)
-
-@Composable
-fun MonoLabel(
-    text: String,
-    modifier: Modifier = Modifier,
-    color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    maxLines: Int = 1,
-) {
-    Text(
-        text = text.uppercase(),
-        modifier = modifier,
-        style = MonoStyle.copy(localeList = JapaneseLocale),
-        color = color,
-        maxLines = maxLines,
-        overflow = TextOverflow.Ellipsis,
-    )
-}
 
 /** Each pitch pattern keeps one hue across the app. */
 fun JishoPalette.pitchHue(shape: PitchShape): Hue = when (shape) {
@@ -144,7 +109,7 @@ fun Modifier.pressScale(source: InteractionSource, pressed: Float = 0.95f): Modi
 /**
  * The 済 mark for a known word, inked like a hanko. Marking a word brings the seal down tall
  * and thin, squashes it flat on impact with a heavy tick, and springs it back while a ring of
- * ink and a few specks and colored dots spray out. A known word keeps the seal's double ring.
+ * ink and a few specks and candies spray out. An unknown word waits in lemon; a known one is pink.
  * Unmarking it lifts the seal off with a small quiet wobble.
  */
 @Composable
@@ -216,16 +181,14 @@ fun KnownMark(
             }
         }
     }
-    // Known is a solid lime coin, a status rather than one more ring among the actions.
-    val fill by animateColorAsState(if (known) palette.lime.strong else Color.Transparent, label = "known-fill")
+    val fill by animateColorAsState(if (known) palette.rose else palette.sun.wash, label = "known-fill")
     val ink by animateColorAsState(
-        if (known) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.onSurfaceVariant,
+        if (known) palette.onRose else palette.sun.strong,
         label = "known-ink",
     )
-    val ring by animateColorAsState(if (known) palette.lime.strong else palette.faint, label = "known-ring")
     // The same 48 dp as the other circle buttons; the burst draws past it.
-    val dots = listOf(palette.lime, palette.sun, palette.sky, palette.berry, palette.mint, palette.lilac)
-    val speck = palette.lime.strong
+    val dots = listOf(palette.lemon, palette.soda, palette.pink, palette.melon, palette.lemon, palette.soda)
+    val speck = palette.pink
     Box(modifier.size(Sizes.touch), contentAlignment = Alignment.Center) {
         Canvas(Modifier.requiredSize(52.dp)) {
             val progress = burst.value
@@ -246,12 +209,12 @@ fun KnownMark(
                     center = center + Offset(cos(angle) * distance, sin(angle) * distance),
                 )
             }
-            dots.forEachIndexed { index, hue ->
+            dots.forEachIndexed { index, candy ->
                 val angle = index / dots.size.toFloat() * 2 * Math.PI - Math.PI / 3
                 val distance = 20.dp.toPx() + 18.dp.toPx() * progress
                 drawCircle(
-                    color = hue.strong.copy(alpha = 1f - progress),
-                    radius = 2.5.dp.toPx() * (1f - progress * 0.4f),
+                    color = candy.copy(alpha = 1f - progress),
+                    radius = 3.5.dp.toPx() * (1f - progress * 0.4f),
                     center = center + Offset(cos(angle).toFloat() * distance, sin(angle).toFloat() * distance),
                 )
             }
@@ -267,7 +230,6 @@ fun KnownMark(
                 }
                 .clip(CircleShape)
                 .background(fill)
-                .border(Sizes.outline, ring, CircleShape)
                 .toggleable(value = known, role = Role.Checkbox) {
                     marking = !known
                     if (!marking) haptic.performHapticFeedback(HapticFeedbackType.ToggleOff)

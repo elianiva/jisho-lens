@@ -35,7 +35,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -104,14 +108,14 @@ enum class Season {
 }
 
 /**
- * The lens mascot: a line-drawn cat head with blush. It is drawn, not an image, so it
- * follows the theme's ink and card colors and scales to any size. The ears sit at the
- * top of its box, so it can peek over the top edge of a card.
+ * The mascot: a flat cat with no outline, in one [color] with pink ears and cheeks. It is
+ * drawn, not an image, so it follows the theme and scales to any size. With [peek] its body
+ * flares out at the bottom, so on a sheet or a card of the same color it reads as the sheet
+ * itself rising into a cat.
  *
- * It is alive in small ways. Its eyes follow the last touch on the screen and its head
- * tilts after them, an ear flicks now and then, and it dresses for the season, or in the
- * picked unit's costume. A tap pets
- * it: it squints, purrs through the phone, and hearts float up. Pet it five times in a row
+ * It is alive in small ways. Its face follows the last touch on the screen, an ear flicks now
+ * and then, and it dresses in the picked unit's costume, or for the season unless it peeks.
+ * A tap pets it: it squints, purrs through the phone, and hearts float up. Pet it five times in a row
  * and it says にゃ.
  */
 @Composable
@@ -120,11 +124,13 @@ fun Mascot(
     modifier: Modifier = Modifier,
     pettable: Boolean = true,
     season: Season = remember { Season.of(LocalDate.now().monthValue) },
+    color: Color = MaterialTheme.palette.field,
+    peek: Boolean = false,
 ) {
     val ink = MaterialTheme.colorScheme.onSurface
-    val fill = MaterialTheme.colorScheme.surfaceContainerLow
     val palette = MaterialTheme.palette
-    val blush = palette.berry.strong
+    // On a body in the field's color the pink pales, so it shows on a pink field too.
+    val blush = if (color == palette.field && color.luminance() > 0.4f) lerp(palette.pink, Color.White, 0.5f) else palette.pink
     // A unit dresses the cat in its costume; Virtual Singer leaves it to the season.
     val costume = LocalUnitColor.current
     val motion = LocalDecorativeMotion.current
@@ -213,10 +219,10 @@ fun Mascot(
     val talk = remember { Animatable(1f) }
     val streak = remember { intArrayOf(0, 0) }
     val measurer = rememberTextMeasurer()
-    val nya = remember(measurer, ink) {
+    val nya = remember(measurer, palette) {
         measurer.measure(
             "にゃ",
-            TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Bold, color = ink, localeList = JapaneseLocale),
+            TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Bold, color = palette.onCandy, localeList = JapaneseLocale),
         )
     }
 
@@ -268,15 +274,7 @@ fun Mascot(
             .drawWithCache {
                 val unit = size.width / 44f
                 fun p(x: Float, y: Float) = Offset(x * unit, y * unit)
-                val head = Path()
-                val line = Stroke(width = 2f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round)
                 val thin = Stroke(width = 1.3f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                val happyEyes = listOf(arc(p(15f, 23f), p(17f, 20f), p(19f, 23f)), arc(p(25f, 23f), p(27f, 20f), p(29f, 23f)))
-                val mouth = if (mood == MascotMood.Oops) {
-                    arc(p(20f, 29f), p(22f, 27.4f), p(24f, 29f))
-                } else {
-                    arc(p(20f, 27f), p(22f, 28.6f), p(24f, 27f))
-                }
                 val heart = heartPath(unit)
                 val z = Path().apply {
                     moveTo(0f, 0f)
@@ -284,43 +282,55 @@ fun Mascot(
                     lineTo(0f, 3f * unit)
                     lineTo(3f * unit, 3f * unit)
                 }
-                val accessory = Accessory(unit, ink, palette.berry.strong, palette.berry.wash, palette.sky.wash, palette.sun.strong, thin, palette, fill)
+                val accessory = Accessory(unit, ink, thin, palette)
+                val body = if (peek) CatShapes.rising else CatShapes.loaf
+                val mouth = if (mood == MascotMood.Oops) CatShapes.frown else CatShapes.mouth
+                val eyes = Stroke(width = 5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
                 onDrawBehind {
                     val petting = pet.value < 1f
                     val turn = follow.value
-                    // The head tilts toward the touch, pivoting at the bottom of the box.
-                    rotate(turn.x * 7f, pivot = p(22f, 36f)) {
-                        val flick = twitch.value * 1.8f
-                        head.rewind()
-                        buildHead(head, unit, left = if (twitchSide.intValue == 0) flick else 0f, right = if (twitchSide.intValue == 1) flick else 0f)
-                        drawPath(head, fill)
-                        drawPath(head, ink, style = line)
-                        when {
-                            petting || mood == MascotMood.Happy -> happyEyes.forEach { drawPath(it, ink, style = line) }
-                            mood == MascotMood.Sleepy -> {
-                                drawLine(ink, p(15f, 23.5f), p(19f, 23.5f), line.width, StrokeCap.Round)
-                                drawLine(ink, p(25f, 23.5f), p(29f, 23.5f), line.width, StrokeCap.Round)
+                    // The head tilts toward the touch, unless it is joined to a sheet.
+                    rotate(if (peek) 0f else turn.x * 5f, pivot = p(22f, 36f)) {
+                        withTransform({
+                            translate(top = 7.4f * unit)
+                            scale(0.22f * unit, 0.22f * unit, pivot = Offset.Zero)
+                        }) {
+                            for (side in 0..1) {
+                                val flick = if (twitchSide.intValue == side) twitch.value * -9f else 0f
+                                scale(if (side == 0) 1f else -1f, 1f, pivot = Offset(100f, 0f)) {
+                                    rotate(flick, pivot = Offset(48f, 60f)) {
+                                        drawPath(CatShapes.ear, color)
+                                        drawPath(CatShapes.earInside, blush)
+                                    }
+                                }
                             }
-                            else -> {
-                                val open = blink.value
-                                val eyeX = look.value * 1.6f + turn.x * 1.8f
-                                val eyeY = turn.y * 1.3f
-                                val eye = Size(3.4f * unit, 3.4f * unit * open)
-                                drawOval(ink, topLeft = p(15.3f + eyeX, 23f + eyeY - 1.7f * open), size = eye)
-                                drawOval(ink, topLeft = p(25.3f + eyeX, 23f + eyeY - 1.7f * open), size = eye)
+                            drawPath(body, color)
+                            translate(left = turn.x * 5f + look.value * 7f, top = turn.y * 3f) {
+                                when {
+                                    petting || mood == MascotMood.Happy -> drawPath(CatShapes.smiling, ink, style = eyes)
+                                    mood == MascotMood.Sleepy -> drawPath(CatShapes.asleep, ink, style = eyes)
+                                    else -> for (x in listOf(64f, 136f)) {
+                                        val open = 9f * blink.value
+                                        drawOval(ink, topLeft = Offset(x - 7.5f, 82f - open), size = Size(15f, open * 2))
+                                        if (blink.value > 0.6f) drawCircle(color, radius = 2.6f, center = Offset(x + 2.5f, 78.5f))
+                                    }
+                                }
+                                for (x in listOf(43f, 157f)) {
+                                    val puff = if (petting) 1.25f else 1f
+                                    drawOval(blush, topLeft = Offset(x - 10f * puff, 99f - 6f * puff), size = Size(20f * puff, 12f * puff))
+                                }
+                                drawPath(mouth, ink, style = Stroke(width = 4f, cap = StrokeCap.Round, join = StrokeJoin.Round))
                             }
                         }
-                        val cheeks = blush.copy(alpha = if (petting) 0.7f else 0.35f)
-                        drawOval(cheeks, topLeft = p(10.3f, 25.8f), size = Size(4.4f * unit, 2.4f * unit))
-                        drawOval(cheeks, topLeft = p(29.3f, 25.8f), size = Size(4.4f * unit, 2.4f * unit))
-                        drawPath(mouth, ink, style = line)
-                        with(accessory) { if (costume == UnitColor.VIRTUAL_SINGER) drawFor(season) else drawFor(costume) }
+                        with(accessory) {
+                            if (costume != UnitColor.VIRTUAL_SINGER) drawFor(costume) else if (!peek) drawFor(season)
+                        }
                     }
                     if (mood == MascotMood.Sleepy) {
                         for (index in 0..1) {
                             val t = (drift.value + index * 0.5f) % 1f
                             val scale = 0.7f + t * 0.6f
-                            translate(left = (34f + t * 6f) * unit, top = (14f - t * 14f) * unit) {
+                            translate(left = ((if (peek) 39f else 35f) + t * 5f) * unit, top = (14f - t * 14f) * unit) {
                                 rotate(-12f, pivot = Offset.Zero) {
                                     drawPath(
                                         z,
@@ -340,7 +350,7 @@ fun Mascot(
                             val y = 8f - t * 20f
                             val grow = min(1f, t * 5f)
                             translate(left = x * unit, top = y * unit) {
-                                drawPath(heart, blush.copy(alpha = (1f - t) * 0.95f).let { if (grow < 1f) it.copy(alpha = it.alpha * grow) else it })
+                                drawPath(heart, palette.pink.copy(alpha = (1f - t) * 0.95f).let { if (grow < 1f) it.copy(alpha = it.alpha * grow) else it })
                             }
                         }
                     }
@@ -352,7 +362,7 @@ fun Mascot(
                         val height = nya.size.height + 3f * unit
                         val left = 30f * unit
                         val top = -6f * unit - height
-                        drawBubble(left, top, width, height, pop, fade, fill, ink, thin) {
+                        drawBubble(left, top, width, height, pop, fade, palette.lemon) {
                             drawText(nya, topLeft = Offset(left + 4f * unit, top + 1.5f * unit), alpha = fade)
                         }
                     }
@@ -361,20 +371,22 @@ fun Mascot(
     )
 }
 
-/** The cat's head. [left] and [right] flick each ear tip back by that many units. */
-private fun buildHead(path: Path, unit: Float, left: Float, right: Float) = path.apply {
-    moveTo(4f * unit, 36f * unit)
-    cubicTo(4f * unit, 22f * unit, 7f * unit, 11f * unit, (11f - left) * unit, (8f + left) * unit)
-    lineTo(16f * unit, 14f * unit)
-    cubicTo(20f * unit, 12.6f * unit, 24f * unit, 12.6f * unit, 28f * unit, 14f * unit)
-    lineTo((33f + right) * unit, (8f + right) * unit)
-    cubicTo(37f * unit, 11f * unit, 40f * unit, 22f * unit, 40f * unit, 36f * unit)
-    close()
-}
+/** The cat on a 200 by 131 grid, facing the reader. The right ear is the left one mirrored. */
+private object CatShapes {
+    val ear = path("M22 84 29 15c1-8 8-10 14-5l36 29 6 40Z")
+    val earInside = path("M35 45 39 25q1-3 3.5-1L60 38q-14 1-25 7Z")
 
-private fun arc(from: Offset, control: Offset, to: Offset) = Path().apply {
-    moveTo(from.x, from.y)
-    quadraticTo(control.x, control.y, to.x, to.y)
+    /** The body on its own, with a round bottom. */
+    val loaf = path("M100 131C40 131 9 130 9 101 9 57 46 32 100 32s91 25 91 69c0 29-31 30-91 30Z")
+
+    /** The body joined to what is under it. */
+    val rising = path("M-14 131C2 131 9 122 9 106 9 58 46 32 100 32s91 26 91 74c0 16 7 25 23 25Z")
+    val smiling = path("M56 84q8-10 16 0M128 84q8-10 16 0")
+    val asleep = path("M56 81q8 8 16 0M128 81q8 8 16 0")
+    val mouth = path("M90 93q5 7 10 0 5 7 10 0")
+    val frown = path("M92 98q8-7 16 0")
+
+    private fun path(data: String) = PathParser().parsePathString(data).toPath()
 }
 
 /** A small heart centered on the origin. */
@@ -393,8 +405,6 @@ private fun DrawScope.drawBubble(
     pop: Float,
     fade: Float,
     fill: Color,
-    ink: Color,
-    line: Stroke,
     text: DrawScope.() -> Unit,
 ) {
     val grow = 0.4f + 0.6f * pop + kotlin.math.sin(pop * Math.PI.toFloat()) * 0.15f
@@ -409,27 +419,18 @@ private fun DrawScope.drawBubble(
             lineTo(left + height * 0.8f, top + height * 0.85f)
             close()
         }
-        drawPath(tail, ink.copy(alpha = fade), style = line)
         drawPath(tail, fill.copy(alpha = fade))
         drawPath(bubble, fill.copy(alpha = fade))
-        drawPath(bubble, ink.copy(alpha = fade), style = line)
-        // Over the seam, so the tail and the bubble read as one shape.
-        drawPath(tail, fill.copy(alpha = fade))
         text()
     }
 }
 
-/** Draws the season's accessory on the 44 by 36 grid of the cat. */
+/** Draws the season's accessory, or a unit's costume, on the 44 by 36 grid of the cat. */
 private class Accessory(
     val unit: Float,
     val ink: Color,
-    val berry: Color,
-    val berryWash: Color,
-    val skyWash: Color,
-    val sun: Color,
     val line: Stroke,
     val palette: JishoPalette,
-    val card: Color,
 ) {
     fun p(x: Float, y: Float) = Offset(x * unit, y * unit)
 
@@ -473,11 +474,6 @@ private class Accessory(
         close()
     }
 
-    private fun DrawScope.shape(path: Path, color: Color) {
-        drawPath(path, color)
-        drawPath(path, ink, style = line)
-    }
-
     private val pick = Path().apply {
         // A guitar pick clipped to the right ear, point down.
         moveTo(29.4f * unit, 8.6f * unit)
@@ -513,18 +509,17 @@ private class Accessory(
 
     /** The unit's costume, in its accent and its members' colors. */
     fun DrawScope.drawFor(costume: UnitColor) {
-        val accent = palette.mint
         when (costume) {
             UnitColor.VIRTUAL_SINGER -> Unit
             UnitColor.LEO_NEED -> {
-                shape(pick, accent.strong)
-                drawLine(card.copy(alpha = 0.7f), p(31.2f, 9.4f), p(32.6f, 9f), 1f * unit, StrokeCap.Round)
+                drawPath(pick, palette.lemon)
+                drawLine(Color.White, p(31.2f, 9.4f), p(32.6f, 9f), 1f * unit, StrokeCap.Round)
             }
             UnitColor.MORE_MORE_JUMP -> {
-                shape(star, palette.berry.wash)
-                drawCircle(accent.strong, radius = 0.9f * unit, center = p(12f, 10.6f))
-                glint(p(4.4f, 6f), 1.6f * unit, palette.sun.strong)
-                glint(p(18.6f, 4f), 1.2f * unit, accent.strong)
+                drawPath(star, palette.lemon)
+                drawCircle(palette.pink, radius = 1.2f * unit, center = p(12f, 10.6f))
+                glint(p(4.4f, 6f), 1.6f * unit, palette.lemon)
+                glint(p(18.6f, 4f), 1.2f * unit, palette.lemon)
             }
             UnitColor.VIVID_BAD_SQUAD -> {
                 // Shades pushed up on the forehead, with a glare across each lens.
@@ -533,14 +528,14 @@ private class Accessory(
                     val lens = androidx.compose.ui.geometry.RoundRect(x * unit, 13f * unit, (x + 6.4f) * unit, 17.6f * unit, 2f * unit, 2f * unit)
                     val path = Path().apply { addRoundRect(lens) }
                     drawPath(path, ink)
-                    drawLine(accent.strong, p(x + 1.4f, 16.2f), p(x + 3.6f, 14f), 1f * unit, StrokeCap.Round)
+                    drawLine(palette.pink, p(x + 1.4f, 16.2f), p(x + 3.6f, 14f), 1f * unit, StrokeCap.Round)
                 }
             }
             UnitColor.WONDERLANDS_SHOWTIME -> rotate(-14f, pivot = p(14f, 9f)) {
-                shape(crown, ink)
-                drawRect(accent.strong, topLeft = p(8.9f, 5.6f), size = Size(10.2f * unit, 2.6f * unit))
+                drawPath(crown, ink)
+                drawRect(palette.pink, topLeft = p(8.9f, 5.6f), size = Size(10.2f * unit, 2.6f * unit))
                 drawOval(ink, topLeft = p(5.4f, 8.4f), size = Size(17.2f * unit, 3f * unit))
-                drawCircle(palette.berry.strong, radius = 1f * unit, center = p(16.4f, 6.9f))
+                drawCircle(palette.lemon, radius = 1f * unit, center = p(16.4f, 6.9f))
             }
             UnitColor.NIGHTCORD -> {
                 // A headset for the call at 25:00: band, ear cups, and a mic at the mouth.
@@ -549,52 +544,49 @@ private class Accessory(
                     quadraticTo(22f * unit, -3f * unit, 38.8f * unit, 22f * unit)
                 }
                 drawPath(band, ink, style = Stroke(3.2f * unit, cap = StrokeCap.Round))
-                drawPath(band, accent.strong, style = Stroke(1.1f * unit, cap = StrokeCap.Round))
+                drawPath(band, palette.pink, style = Stroke(1.1f * unit, cap = StrokeCap.Round))
                 for (x in listOf(2.2f, 37.4f)) {
                     val cup = Path().apply {
                         addRoundRect(androidx.compose.ui.geometry.RoundRect(x * unit, 18.4f * unit, (x + 4.4f) * unit, 27.4f * unit, 2.2f * unit, 2.2f * unit))
                     }
-                    shape(cup, accent.strong)
+                    drawPath(cup, palette.pink)
                 }
                 val arm = Path().apply {
                     moveTo(4.4f * unit, 26.6f * unit)
                     quadraticTo(6f * unit, 32.6f * unit, 15.4f * unit, 31f * unit)
                 }
                 drawPath(arm, ink, style = line)
-                drawCircle(accent.strong, radius = 1.5f * unit, center = p(16.2f, 30.8f))
-                drawCircle(ink, radius = 1.5f * unit, center = p(16.2f, 30.8f), style = line)
-            }
+                drawCircle(palette.pink, radius = 1.5f * unit, center = p(16.2f, 30.8f))
+                            }
         }
     }
 
     fun DrawScope.drawFor(season: Season) {
         when (season) {
             Season.Winter -> {
-                shape(scarfTail, berry)
-                shape(scarf, berry)
+                drawPath(scarfTail, palette.pink)
+                drawPath(scarf, palette.pink)
                 // Knit stripes.
                 for (x in listOf(13f, 22f, 31f)) {
-                    drawLine(berryWash, p(x, 32.6f), p(x, 35.8f), 1.2f * unit, StrokeCap.Round)
+                    drawLine(palette.lemon, p(x, 32.6f), p(x, 35.8f), 1.2f * unit, StrokeCap.Round)
                 }
             }
             Season.Spring -> {
                 for (i in 0 until 5) {
                     val angle = -Math.PI / 2 + i * 2 * Math.PI / 5
                     val center = p(12f + kotlin.math.cos(angle).toFloat() * 1.9f, 10.6f + kotlin.math.sin(angle).toFloat() * 1.9f)
-                    drawCircle(berryWash, radius = 1.6f * unit, center = center)
-                    drawCircle(ink, radius = 1.6f * unit, center = center, style = line)
+                    drawCircle(palette.pink, radius = 1.7f * unit, center = center)
                 }
-                drawCircle(sun, radius = 1f * unit, center = p(12f, 10.6f))
+                drawCircle(palette.lemon, radius = 1.1f * unit, center = p(12f, 10.6f))
             }
             Season.Summer -> {
-                shape(bowLeft, skyWash)
-                shape(bowRight, skyWash)
-                drawCircle(skyWash, radius = 1.2f * unit, center = p(32f, 11.4f))
-                drawCircle(ink, radius = 1.2f * unit, center = p(32f, 11.4f), style = line)
+                drawPath(bowLeft, palette.lemon)
+                drawPath(bowRight, palette.lemon)
+                drawCircle(palette.pink, radius = 1.3f * unit, center = p(32f, 11.4f))
             }
             Season.Autumn -> {
                 drawLine(ink, p(12f, 12f), p(13.4f, 15f), line.width, StrokeCap.Round)
-                shape(leaf, berry)
+                drawPath(leaf, palette.pink)
             }
         }
     }

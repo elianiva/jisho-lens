@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- give the app a look of its own instead of Material's: a colored field with a pale sheet over it, a flat cat that rises out of the sheet's edge, and four candy colors with a deeper pink under white labels for the main actions. Soda is the default color. Each color has its own field, with a motif on it and the cat in costume
+- define the app's colors in OKLCH and check them with APCA, a contrast measure that follows how the eye sees text. It allows softer colors than the WCAG ratio did
+- replace the tab bar with a pink one that arches up in the middle, with a name under every icon. The selected tab sits on a cat loaf that stretches to the next tab with its ears back. Pages scroll under the arch
+- show known words on the home screen as candies in a jar. One more drops in when a word becomes known, and a tap shakes the jar
+- set the best match of a search large on the field, and show pitch accent as beads, with the high ones yellow and a step up. Where a word has pitch data, the beads replace the furigana over it
+- group Settings into four cards, without headings, icons, and captions. The color picker shows only the colors, and the picked one grows cat ears. Picking a color turns wallpaper colors off
+- draw switches as a cat's face on a slim track, asleep when off and awake when on, and draw the theme and text detection pickers as a pink candy that stretches between the choices
+
 ## [2.0.0-rc.17] - 2026-12-22
 
 ### Added

@@ -1,50 +1,45 @@
 package com.elianiva.jisholens.ui.screens
 
-import com.elianiva.jisholens.ui.theme.Space
-import com.elianiva.jisholens.ui.theme.Sizes
-import androidx.compose.material.icons.rounded.SdStorage
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import com.elianiva.jisholens.ui.components.InfoPill
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Switch
-import androidx.compose.material3.MediumFlexibleTopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.foundation.layout.Box
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,41 +50,40 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.unit.sp
-import com.elianiva.jisholens.ui.components.MonoLabel
-import com.elianiva.jisholens.ui.components.PillButton
-import com.elianiva.jisholens.ui.components.MonoStyle
-import com.elianiva.jisholens.ui.theme.palette
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.elianiva.jisholens.data.AppContainer
-import com.elianiva.jisholens.data.ImportState
 import com.elianiva.jisholens.data.DictionaryCatalog
 import com.elianiva.jisholens.data.DictionaryKind
 import com.elianiva.jisholens.data.DictionarySource
+import com.elianiva.jisholens.data.ImportState
 import com.elianiva.jisholens.dictionary.DictionaryRecord
-import com.elianiva.jisholens.ui.components.DictionaryShapes
+import com.elianiva.jisholens.ui.components.CandySwitch
 import com.elianiva.jisholens.ui.components.DictionarySourceList
 import com.elianiva.jisholens.ui.components.EmptyState
-import com.elianiva.jisholens.ui.components.MascotMood
 import com.elianiva.jisholens.ui.components.ImportProgressCard
+import com.elianiva.jisholens.ui.components.InfoPill
 import com.elianiva.jisholens.ui.components.LargeActionButton
-import com.elianiva.jisholens.ui.components.ShapeBadge
-import com.elianiva.jisholens.ui.components.accentSwitchColors
-import com.elianiva.jisholens.ui.components.accentToggleColors
-import com.elianiva.jisholens.ui.components.roundRowShapes
-import com.elianiva.jisholens.ui.components.segmentedItemColors
+import com.elianiva.jisholens.ui.components.MascotMood
+import com.elianiva.jisholens.ui.components.PageHeader
+import com.elianiva.jisholens.ui.components.PillButton
 import com.elianiva.jisholens.ui.components.formatBytes
+import com.elianiva.jisholens.ui.components.pressScale
 import com.elianiva.jisholens.ui.components.rememberDictionaryDownloader
 import com.elianiva.jisholens.ui.components.rememberDictionaryImporter
-import kotlinx.coroutines.launch
+import com.elianiva.jisholens.ui.components.sheetCard
+import com.elianiva.jisholens.ui.theme.Radius
+import com.elianiva.jisholens.ui.theme.Sizes
+import com.elianiva.jisholens.ui.theme.Space
+import com.elianiva.jisholens.ui.theme.palette
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlinx.coroutines.launch
 
 @Composable
 fun DictionariesScreen(
@@ -206,20 +200,8 @@ fun DictionariesContent(
         importState is ImportState.Downloading ||
         importState is ImportState.Importing
     val showCatalogue = (dictionaries.isEmpty() || catalogue) && !importing
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-        topBar = {
-            MediumFlexibleTopAppBar(
-                scrollBehavior = scroll,
-                title = { Text("Dictionaries") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                },
-            )
-        },
+        topBar = { PageHeader("Dictionaries", onBack) },
         floatingActionButton = {
             if (dictionaries.isNotEmpty() && !importing) {
                 Box {
@@ -227,7 +209,7 @@ fun DictionariesContent(
                         text = "Import dictionary",
                         onClick = { addMenu = true },
                         modifier = Modifier.heightIn(min = Sizes.circleButton),
-                        ink = true,
+                        main = true,
                         icon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(Sizes.icon)) },
                     )
                     DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
@@ -257,7 +239,7 @@ fun DictionariesContent(
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = Space.screen, end = Space.screen, top = Space.sm, bottom = 112.dp),
+            contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(Space.cardGap),
         ) {
             if (importState !is ImportState.Idle) {
@@ -350,74 +332,64 @@ private fun DictionaryRow(
     onDelete: () -> Unit,
     onReindex: () -> Unit,
 ) {
-    val shapes = DictionaryShapes
+    val palette = MaterialTheme.palette
+    val source = remember { MutableInteractionSource() }
     var menu by remember { mutableStateOf(false) }
-    SegmentedListItem(
-        checked = dictionary.enabled,
-        onCheckedChange = onEnabled,
-        shapes = roundRowShapes(),
-        colors = segmentedItemColors(),
-        // The coin, the title, and the switch share a top edge, and the menu's touch target
-        // ends on the padding.
-        verticalAlignment = Alignment.Top,
-        contentPadding = PaddingValues(Space.card),
-        leadingContent = {
-            val palette = MaterialTheme.palette
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(if (dictionary.enabled) palette.sky.wash else palette.faint),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "%02d".format(index + 1),
-                    style = MonoStyle.copy(fontSize = 13.sp),
-                    color = if (dictionary.enabled) palette.sky.strong else MaterialTheme.colorScheme.onSurfaceVariant,
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(Radius.lg))
+            .toggleable(value = dictionary.enabled, interactionSource = source, indication = null, role = Role.Switch, onValueChange = onEnabled)
+            .padding(start = Space.lg, top = Space.lg, end = Space.xs, bottom = Space.lg),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val on = dictionary.enabled
+        Text(
+            text = "${index + 1}",
+            modifier = Modifier.size(40.dp).clip(CircleShape).background(if (on) palette.lemon else palette.faint).wrapContentSize(),
+            style = MaterialTheme.typography.titleSmallEmphasized,
+            color = if (on) palette.onCandy else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Column(Modifier.weight(1f).padding(horizontal = Space.md)) {
+            Text(dictionary.title, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                dictionary.summaryLine(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3,
+            )
+        }
+        CandySwitch(on, Modifier.pressScale(source, pressed = 0.9f))
+        Box {
+            IconButton(onClick = { menu = true }) {
+                Icon(Icons.Rounded.MoreVert, contentDescription = "More for ${dictionary.title}")
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(
+                    text = { Text("Move up") },
+                    enabled = index > 0,
+                    leadingIcon = { Icon(Icons.Rounded.ArrowUpward, contentDescription = null) },
+                    onClick = { menu = false; onMove(-1) },
+                )
+                DropdownMenuItem(
+                    text = { Text("Move down") },
+                    enabled = index < count - 1,
+                    leadingIcon = { Icon(Icons.Rounded.ArrowDownward, contentDescription = null) },
+                    onClick = { menu = false; onMove(1) },
+                )
+                DropdownMenuItem(
+                    text = { Text("Rebuild search index") },
+                    leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
+                    onClick = { menu = false; onReindex() },
+                )
+                DropdownMenuItem(
+                    text = { Text("Remove") },
+                    leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null) },
+                    onClick = { menu = false; onDelete() },
                 )
             }
-        },
-        supportingContent = {
-            Text(text = dictionary.summaryLine(), maxLines = 3)
-        },
-        trailingContent = {
-            Row(verticalAlignment = Alignment.Top) {
-                Switch(checked = dictionary.enabled, onCheckedChange = null, colors = accentSwitchColors())
-                Box {
-                    IconButton(onClick = { menu = true }) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = "More for ${dictionary.title}")
-                    }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Move up") },
-                            enabled = index > 0,
-                            leadingIcon = { Icon(Icons.Rounded.ArrowUpward, contentDescription = null) },
-                            onClick = { menu = false; onMove(-1) },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Move down") },
-                            enabled = index < count - 1,
-                            leadingIcon = { Icon(Icons.Rounded.ArrowDownward, contentDescription = null) },
-                            onClick = { menu = false; onMove(1) },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Rebuild search index") },
-                            leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
-                            onClick = { menu = false; onReindex() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Remove") },
-                            leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null) },
-                            onClick = { menu = false; onDelete() },
-                        )
-                    }
-                }
-            }
-        },
-        content = {
-            Text(dictionary.title, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1)
-        },
-    )
+        }
+    }
 }
 
 /**

@@ -46,7 +46,7 @@ private class Stamp(val id: Long, val at: Offset, val kind: StampKind, val hue: 
 
 /**
  * A tap on an empty part of [content] leaves a small stamp where the finger was: a paw
- * print, a sparkle, a heart, then a flower, each in the next hue. A stamp lands with a
+ * print, a sparkle, a heart, then a flower, each in the next candy. A stamp lands with a
  * jelly squash and fades after a moment. Taps that a button or a tile takes leave nothing,
  * and the stamps are decoration, so screen readers do not see them.
  */
@@ -66,8 +66,9 @@ fun TapStamps(modifier: Modifier = Modifier, content: @Composable BoxScope.() ->
                         stamps += Stamp(
                             id = n,
                             at = at,
-                            kind = StampKind.entries[(n % StampKind.entries.size).toInt()],
-                            hue = (n % 5).toInt(),
+                            // A round of the candies is as long as a round of the shapes, so each round shifts by one.
+                            kind = StampKind.entries[((n + n / 4) % StampKind.entries.size).toInt()],
+                            hue = (n % 4).toInt(),
                             turn = ((n * 37) % 31 - 15).toFloat(),
                         )
                         if (stamps.size > 12) stamps.removeAt(0)
@@ -88,10 +89,8 @@ fun TapStamps(modifier: Modifier = Modifier, content: @Composable BoxScope.() ->
 @Composable
 private fun StampMark(stamp: Stamp, onDone: () -> Unit) {
     val palette = MaterialTheme.palette
-    // Sun is left out: its strong tone is a mustard that reads as brown on a small shape.
-    val hues = listOf(palette.berry, palette.sky, palette.mint, palette.lilac, palette.lime)
-    val color = hues[stamp.hue].strong
-    val wash = hues[stamp.hue].wash
+    val color = listOf(palette.pink, palette.lemon, palette.soda, palette.melon)[stamp.hue]
+    val wash = MaterialTheme.colorScheme.surface
     val scaleX = remember { Animatable(0f) }
     val scaleY = remember { Animatable(0f) }
     val life = remember { Animatable(0f) }

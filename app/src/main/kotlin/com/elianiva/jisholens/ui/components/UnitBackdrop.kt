@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -14,6 +15,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import com.elianiva.jisholens.data.UnitColor
+import com.elianiva.jisholens.ui.theme.Hue
 import com.elianiva.jisholens.ui.theme.JishoPalette
 import com.elianiva.jisholens.ui.theme.LocalUnitColor
 import com.elianiva.jisholens.ui.theme.palette
@@ -24,18 +26,19 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * The unit's motif, drawn on the paper behind the home screen: notes for Virtual Singer,
- * guitar strings for Leo/need, stage lights for MORE MORE JUMP!, street halftone for Vivid
- * BAD SQUAD, circus bunting for Wonderlands×Showtime, and a night sky for 25-ji. It is
- * faint and sits mostly in the header, so the cards above it stay easy to read.
+ * The unit's motif, on the home screen's field behind the cat: guitar strings for Leo/need,
+ * stage lights for MORE MORE JUMP!, street halftone for Vivid BAD SQUAD, circus bunting for
+ * Wonderlands×Showtime, and a night sky for 25-ji. It is one color, the sheet's. Virtual
+ * Singer keeps its field plain.
  */
 @Composable
 fun UnitBackdrop(modifier: Modifier = Modifier) {
     val unit = LocalUnitColor.current
-    val palette = MaterialTheme.palette
-    Canvas(modifier) {
+    val mark = MaterialTheme.colorScheme.surface.let { Hue(it, it) }
+    val palette = MaterialTheme.palette.copy(sky = mark, mint = mark, lime = mark, sun = mark, berry = mark, lilac = mark)
+    Canvas(modifier.clipToBounds()) {
         when (unit) {
-            UnitColor.VIRTUAL_SINGER -> notes(palette)
+            UnitColor.VIRTUAL_SINGER -> Unit
             UnitColor.LEO_NEED -> strings(palette)
             UnitColor.MORE_MORE_JUMP -> stage(palette)
             UnitColor.VIVID_BAD_SQUAD -> street(palette)
@@ -47,33 +50,6 @@ fun UnitBackdrop(modifier: Modifier = Modifier) {
 
 /** One dp, in pixels. */
 private val DrawScope.u: Float get() = density
-
-private fun DrawScope.notes(palette: JishoPalette) {
-    val random = Random(39)
-    val hues = listOf(palette.mint.strong, palette.sky.strong, palette.berry.strong)
-    repeat(9) { i ->
-        val x = size.width * (0.08f + random.nextFloat() * 0.86f)
-        val y = 24 * u + random.nextFloat() * 220 * u
-        rotate(-18f + random.nextFloat() * 36f, Offset(x, y)) {
-            note(Offset(x, y), (10 + random.nextFloat() * 8) * u, hues[i % hues.size].copy(alpha = 0.22f), twin = i % 3 == 0)
-        }
-    }
-}
-
-/** A quaver, or two beamed together when [twin], with its head at [at]. */
-private fun DrawScope.note(at: Offset, s: Float, color: Color, twin: Boolean) {
-    val heads = if (twin) listOf(at, at + Offset(s * 1.3f, -s * 0.3f)) else listOf(at)
-    heads.forEach { head ->
-        rotate(-20f, head) { drawOval(color, head - Offset(s * 0.42f, s * 0.3f), Size(s * 0.84f, s * 0.6f)) }
-        drawLine(color, head + Offset(s * 0.36f, 0f), head + Offset(s * 0.36f, -s * 1.7f), s * 0.14f, StrokeCap.Round)
-    }
-    val top = heads.first() + Offset(s * 0.36f, -s * 1.7f)
-    if (twin) {
-        drawLine(color, top, heads.last() + Offset(s * 0.36f, -s * 1.7f), s * 0.3f, StrokeCap.Round)
-    } else {
-        drawLine(color, top, top + Offset(s * 0.5f, s * 0.6f), s * 0.18f, StrokeCap.Round)
-    }
-}
 
 private fun DrawScope.strings(palette: JishoPalette) {
     val accent = palette.mint.strong

@@ -32,14 +32,14 @@ enum class AppTheme {
         }
 }
 
-/** The Project Sekai unit whose image color tints the accent and the paper. */
+/** The app's color, after a Project Sekai unit. The app shows only the color: [label] names it for screen readers. */
 enum class UnitColor(val label: String) {
-    VIRTUAL_SINGER("Virtual Singer"),
-    LEO_NEED("Leo/need"),
-    MORE_MORE_JUMP("MORE MORE JUMP!"),
-    VIVID_BAD_SQUAD("Vivid BAD SQUAD"),
-    WONDERLANDS_SHOWTIME("Wonderlands×Showtime"),
-    NIGHTCORD("25-ji, Nightcord de."),
+    VIRTUAL_SINGER("Soda"),
+    LEO_NEED("Blueberry"),
+    MORE_MORE_JUMP("Melon"),
+    VIVID_BAD_SQUAD("Strawberry"),
+    WONDERLANDS_SHOWTIME("Orange"),
+    NIGHTCORD("Grape"),
 }
 
 /** How large the page is when the OCR looks for lines of text. Half finds them in about a third of the time. */
@@ -142,8 +142,12 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[DYNAMIC_COLOR] = enabled }
     }
 
+    /** Picks a color, which also ends wallpaper colors: they would hide it. */
     suspend fun setUnitColor(unit: UnitColor) {
-        dataStore.edit { it[UNIT_COLOR] = unit.name }
+        dataStore.edit {
+            it[UNIT_COLOR] = unit.name
+            it[DYNAMIC_COLOR] = false
+        }
     }
 
     suspend fun setFullTextSearch(enabled: Boolean) {

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.WordContext
 import com.elianiva.jisholens.domain.wordKey
+import com.elianiva.jisholens.ui.theme.Radius
 import com.elianiva.jisholens.ui.theme.Sizes
 import com.elianiva.jisholens.ui.theme.palette
 import androidx.compose.animation.AnimatedContent
@@ -59,7 +61,10 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 
-/** The big pill for a screen's one main action: ink, or faint when [tonal]. It gives a little when pressed. */
+/** Every button with a label: round, but not a pill. */
+private val ButtonShape = RoundedCornerShape(Radius.md)
+
+/** The big button for a screen's one main action: pink, or faint when [tonal]. It gives a little when pressed. */
 @Composable
 fun LargeActionButton(
     text: String,
@@ -69,13 +74,13 @@ fun LargeActionButton(
     tonal: Boolean = false,
 ) {
     val source = remember { MutableInteractionSource() }
-    val container = if (tonal) MaterialTheme.palette.faint else MaterialTheme.colorScheme.onSurface
-    val content = if (tonal) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surface
+    val container = if (tonal) MaterialTheme.palette.faint else MaterialTheme.palette.rose
+    val content = if (tonal) MaterialTheme.colorScheme.onSurface else MaterialTheme.palette.onRose
     Row(
         modifier
             .pressScale(source, pressed = 0.96f)
             .heightIn(min = 60.dp)
-            .clip(CircleShape)
+            .clip(ButtonShape)
             .background(container)
             .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
             .padding(horizontal = Space.xxxl, vertical = Space.lg),
@@ -88,7 +93,7 @@ fun LargeActionButton(
 }
 
 /**
- * Adds the word to Anki. Once AnkiDroid has saved it, the button turns into a mint In Anki with
+ * Adds the word to Anki. Once AnkiDroid has saved it, the button turns from soda to melon with In Anki and
  * a check, and a small paper plane takes off from it, loops up and away, and fades. A word that
  * is there already shows In Anki from the start.
  */
@@ -101,7 +106,7 @@ fun AnkiButton(study: WordStudy, entry: Entry, context: WordContext?, modifier: 
     val sent = status == AnkiStatus.Added
     val source = remember { MutableInteractionSource() }
     val flight = remember(word) { Animatable(1f) }
-    val plane = palette.mint.strong
+    val plane = MaterialTheme.colorScheme.onSurface
     val motion = LocalDecorativeMotion.current
     LaunchedEffect(study, word) { study.checkAnki(entry) }
     // The plane flies for a card that was just saved, not for one that was there all along.
@@ -117,13 +122,10 @@ fun AnkiButton(study: WordStudy, entry: Entry, context: WordContext?, modifier: 
         adding = status == AnkiStatus.Adding
     }
     val container by animateColorAsState(
-        if (sent) palette.mint.wash else MaterialTheme.colorScheme.onSurface,
+        if (sent) palette.melon else palette.soda,
         label = "anki-container",
     )
-    val content by animateColorAsState(
-        if (sent) palette.mint.strong else MaterialTheme.colorScheme.surface,
-        label = "anki-content",
-    )
+    val content = palette.onCandy
     Box(
         modifier
             .pressScale(source)
@@ -148,7 +150,7 @@ fun AnkiButton(study: WordStudy, entry: Entry, context: WordContext?, modifier: 
                 }
             }
             .heightIn(min = 48.dp)
-            .clip(CircleShape)
+            .clip(ButtonShape)
             .background(container)
             .clickable(
                 interactionSource = source,
@@ -233,24 +235,25 @@ fun SoftCircleButton(
     }
 }
 
-/** A round-ended text button. The ink one is the main action; the faint one is the rest. */
+/** A text button. The [main] one is pink; the rest are quiet, on [quiet]. */
 @Composable
 fun PillButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    ink: Boolean = false,
+    main: Boolean = false,
+    quiet: Color = MaterialTheme.palette.faint,
     enabled: Boolean = true,
     icon: (@Composable () -> Unit)? = null,
 ) {
     val source = remember { MutableInteractionSource() }
-    val container = if (ink) MaterialTheme.colorScheme.onSurface else MaterialTheme.palette.faint
-    val content = if (ink) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface
+    val container = if (main) MaterialTheme.palette.rose else quiet
+    val content = if (main) MaterialTheme.palette.onRose else MaterialTheme.colorScheme.onSurface
     Row(
         modifier
             .pressScale(source)
-            .heightIn(min = 48.dp)
-            .clip(CircleShape)
+            .heightIn(min = 52.dp)
+            .clip(ButtonShape)
             .background(container)
             .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
             .clickable(interactionSource = source, indication = null, role = Role.Button, enabled = enabled, onClick = onClick)
@@ -268,7 +271,7 @@ fun PillButton(
     }
 }
 
-/** A Japanese word on a small white pill that gives when pressed, for recent words. */
+/** A Japanese word on a small pill that gives when pressed, for recent words. */
 @Composable
 fun WordPill(word: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val source = remember { MutableInteractionSource() }

@@ -2,6 +2,7 @@ package com.elianiva.jisholens.lens
 
 import kotlin.math.ceil
 import androidx.compose.ui.unit.IntOffset
+import com.elianiva.jisholens.ui.theme.oklch
 import com.elianiva.jisholens.ui.theme.Space
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -388,7 +389,7 @@ private fun ScanBeam() {
     }
 }
 
-private val Shade = Color(0xFF140E1C)
+private val Shade = oklch(0.179f, 0.0294f, 303.3f)
 
 /** Translucent plum-black, heaviest at the top and bottom edges and lightest over the middle. */
 private val VeilBrush = Brush.verticalGradient(

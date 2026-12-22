@@ -36,8 +36,8 @@ private fun allo(roundness: Float, opticalSize: Float): FontFamily = FontFamily(
 /** Display, headline, and title styles, and the big numbers: fully round, cut for large sizes. */
 val BrandFamily = allo(roundness = 100f, opticalSize = 32f)
 
-/** Body and label styles: half round, cut for reading at small sizes. */
-val PlainFamily = allo(roundness = 40f, opticalSize = 14f)
+/** Body and label styles: fully round too, cut for reading at small sizes. */
+val PlainFamily = allo(roundness = 100f, opticalSize = 14f)
 
 /**
  * Pins Han unification to Japanese. Without it a phone set to another language picks that
@@ -72,7 +72,7 @@ private fun TextStyle.scaled(by: Float) = copy(fontSize = fontSize * by, lineHei
 private fun TextStyle.brand(weight: FontWeight, tracking: Float = 0f) =
     scaled(TITLE_SCALE).copy(fontFamily = BrandFamily, fontWeight = weight, letterSpacing = tracking.em)
 
-private fun TextStyle.plain(weight: FontWeight) = scaled(BODY_SCALE).copy(fontFamily = PlainFamily, fontWeight = weight)
+private fun TextStyle.plain(weight: FontWeight) = scaled(BODY_SCALE).copy(fontFamily = PlainFamily, fontWeight = weight, letterSpacing = 0.em)
 
 /**
  * Baseline styles plus the emphasized set. Emphasized styles carry heavier weight and are

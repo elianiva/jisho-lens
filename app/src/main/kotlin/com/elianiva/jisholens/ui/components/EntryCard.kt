@@ -37,8 +37,9 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 
 /**
- * One dictionary entry on a single tonal container: the headword leads with its furigana in the
- * accent color, tags and frequency sit beneath it, and the definitions run at body-large size.
+ * One dictionary entry on a card: the headword leads with its reading, tags and frequency sit
+ * beneath it, and the definitions run at body-large size. Without [titled], the page already
+ * shows the word, so the rest of the entry sits on the page itself.
  */
 @Composable
 fun EntryCard(
@@ -51,16 +52,22 @@ fun EntryCard(
     onSaveNote: ((String) -> Unit)? = null,
     onSpeak: (() -> Unit)? = null,
     context: WordContext? = null,
+    titled: Boolean = true,
 ) {
     Column(
         modifier
             .fillMaxWidth()
             .sharedEntryCard(entry)
             .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())
-            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(Space.card),
+            .then(
+                if (titled) {
+                    Modifier.sheetCard(MaterialTheme.colorScheme.surfaceContainerLow).padding(Space.card)
+                } else {
+                    Modifier.padding(Space.sm)
+                },
+            ),
     ) {
-        EntryHeader(entry, onKanji, onSpeak, context, note, onSaveNote)
+        EntryHeader(entry, onKanji, onSpeak, context, note, onSaveNote, titled)
         if (entry.glossary != JsonNull && entry.glossary != JsonArray(emptyList())) {
             GlossaryContent(
                 element = entry.glossary,
@@ -137,6 +144,7 @@ private fun EntryHeader(
     context: WordContext?,
     note: String,
     onSaveNote: ((String) -> Unit)?,
+    titled: Boolean = true,
 ) {
     var editingNote by remember(entry.expression) { mutableStateOf(false) }
     var selectedTag by remember { mutableStateOf<EntryTag?>(null) }
@@ -147,7 +155,8 @@ private fun EntryHeader(
             DictionaryTag(entry.dictionaryTitle)
             entry.deinflection?.let { surface -> ReachedChain(surface, phrase?.steps.orEmpty()) }
         }
-        Box(Modifier.padding(top = Space.lg)) {
+        val pitch = entry.pitch.firstOrNull()
+        if (titled) Box(Modifier.padding(top = Space.lg)) {
             if (entry.ruby.isEmpty()) {
                 Text(
                     text = entry.expression,
@@ -156,7 +165,8 @@ private fun EntryHeader(
                 )
             } else {
                 RubyText(
-                    segments = entry.ruby,
+                    // The beads under the word already spell its reading.
+                    segments = if (pitch != null) entry.ruby.map { it.copy(reading = null) } else entry.ruby,
                     baseStyle = MaterialTheme.typography.displayMediumEmphasized.headword,
                     readingStyle = MaterialTheme.typography.labelLarge,
                     readingColor = muted,
@@ -165,10 +175,9 @@ private fun EntryHeader(
                 )
             }
         }
-        val pitch = entry.pitch.firstOrNull()
-        if (pitch != null) {
-            PitchDots(pitch, entry.reading, Modifier.padding(vertical = Space.sm))
-        } else if (entry.reading.isNotBlank() && entry.reading != entry.expression &&
+        if (titled && pitch != null) {
+            PitchBeads(pitch, entry.reading, Modifier.padding(top = Space.md, bottom = Space.xs))
+        } else if (titled && entry.reading.isNotBlank() && entry.reading != entry.expression &&
             entry.ruby.none { it.reading != null }
         ) {
             Text(

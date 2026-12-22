@@ -42,6 +42,7 @@ fun SectionHeader(
     title: String,
     modifier: Modifier = Modifier,
     count: Int? = null,
+    countHue: Hue = MaterialTheme.palette.mint,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
@@ -62,7 +63,7 @@ fun SectionHeader(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            if (count != null) CountBubble(count)
+            if (count != null) CountBubble(count, countHue)
         }
         trailing?.invoke()
     }

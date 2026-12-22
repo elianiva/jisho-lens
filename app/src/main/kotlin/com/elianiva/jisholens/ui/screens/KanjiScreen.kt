@@ -1,45 +1,29 @@
 package com.elianiva.jisholens.ui.screens
 
-import com.elianiva.jisholens.ui.components.TwoFifthsDown
-import com.elianiva.jisholens.ui.theme.Space
-import com.elianiva.jisholens.ui.theme.Radius
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
-import com.elianiva.jisholens.ui.components.DictionaryTag
-import com.elianiva.jisholens.ui.components.SectionHeader
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.ui.unit.Dp
-import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
-import com.elianiva.jisholens.ui.components.InfoPill
-import com.elianiva.jisholens.ui.components.LargeActionButton
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import com.elianiva.jisholens.ui.components.PawLoader
+import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,8 +32,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,15 +48,24 @@ import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.KanjiDetail
 import com.elianiva.jisholens.domain.KanjiStats
 import com.elianiva.jisholens.ui.components.CompactEntryCard
+import com.elianiva.jisholens.ui.components.DictionaryTag
 import com.elianiva.jisholens.ui.components.EmptyState
 import com.elianiva.jisholens.ui.components.EntryActions
+import com.elianiva.jisholens.ui.components.InfoPill
+import com.elianiva.jisholens.ui.components.LargeActionButton
 import com.elianiva.jisholens.ui.components.MascotMood
 import com.elianiva.jisholens.ui.components.NoteEditorDialog
+import com.elianiva.jisholens.ui.components.PageHeader
+import com.elianiva.jisholens.ui.components.PawLoader
+import com.elianiva.jisholens.ui.components.SectionHeader
 import com.elianiva.jisholens.ui.components.TagChip
+import com.elianiva.jisholens.ui.components.TwoFifthsDown
 import com.elianiva.jisholens.ui.components.rememberTextSpeaker
 import com.elianiva.jisholens.ui.components.sheetCard
 import com.elianiva.jisholens.ui.theme.Hue
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
+import com.elianiva.jisholens.ui.theme.Radius
+import com.elianiva.jisholens.ui.theme.Space
 import com.elianiva.jisholens.ui.theme.headword
 import com.elianiva.jisholens.ui.theme.palette
 
@@ -118,20 +113,9 @@ fun KanjiContent(
     onSpeak: ((String) -> Unit)? = null,
     onOpenDictionaries: (() -> Unit)? = null,
 ) {
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
-        modifier = modifier.nestedScroll(scroll.nestedScrollConnection),
-        topBar = {
-            MediumFlexibleTopAppBar(
-                scrollBehavior = scroll,
-                title = { Text("Kanji") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                },
-            )
-        },
+        modifier = modifier,
+        topBar = { PageHeader("Kanji", onBack) },
     ) { padding ->
         val detail = state.detail
         when {
@@ -175,7 +159,7 @@ private fun KanjiBody(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(contentPadding),
-        contentPadding = PaddingValues(start = Space.screen, end = Space.screen, top = Space.sm, bottom = Space.xxxl),
+        contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = Space.xxxl),
         verticalArrangement = Arrangement.spacedBy(Space.cardGap),
     ) {
         item { KanjiHero(detail) }
@@ -225,7 +209,7 @@ private fun KanjiBody(
     }
 }
 
-/** The character large on a white card, in the headword face, with its source as a mono line. */
+/** The character large on a card, in the headword face, with its source as a mono line. */
 @Composable
 private fun KanjiHero(detail: KanjiDetail) {
     Column(
@@ -297,7 +281,7 @@ private fun MeaningCard(detail: KanjiDetail) {
     }
 }
 
-/** A white card with the flat, round look of every other card. */
+/** A card with the flat, round look of every other card. */
 @Composable
 private fun Card(spacing: Dp = Space.md, content: @Composable ColumnScope.() -> Unit) {
     Column(

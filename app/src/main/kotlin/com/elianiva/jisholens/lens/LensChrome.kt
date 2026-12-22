@@ -54,7 +54,6 @@ import androidx.compose.ui.semantics.Role
 import com.elianiva.jisholens.ui.components.pressScale
 import com.elianiva.jisholens.ui.components.Mascot
 import com.elianiva.jisholens.ui.components.MascotMood
-import com.elianiva.jisholens.ui.components.MonoStyle
 import com.elianiva.jisholens.ui.components.PillButton
 import com.elianiva.jisholens.ui.components.SoftCircleButton
 import com.elianiva.jisholens.ui.components.sheetCard
@@ -294,7 +293,7 @@ internal fun MessageCard(
         },
         modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
     ) {
-        if (message == LensMessage.NoAccess) PillButton("Allow", onClick = onAllowScreen, ink = true)
+        if (message == LensMessage.NoAccess) PillButton("Allow", onClick = onAllowScreen, main = true)
         PillButton("Close", onClick = onClose)
     }
 }

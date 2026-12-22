@@ -39,7 +39,7 @@ class AppScreenshotTest {
         compose.onRoot().captureRoboImage("build/screenshots/app/3-lookup.png")
 
         compose.onNodeWithText("Settings").performClick()
-        waitFor("Manage dictionaries")
+        waitFor("Dictionaries")
         compose.onRoot().captureRoboImage("build/screenshots/app/4-settings.png")
     }
 }

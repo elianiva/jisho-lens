@@ -11,26 +11,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import com.elianiva.jisholens.ui.theme.palette
 import androidx.compose.ui.Modifier
@@ -88,20 +81,18 @@ fun DictionaryStarterCard(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(Radius.lg))
-            .background(palette.sky.wash)
+            .background(palette.berry.wash)
             .padding(Space.card),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Mascot(MascotMood.Happy)
             Spacer(Modifier.width(Space.lg))
             Column {
-                // The pill's wash matches the card, so only its inset shows: pull it out by
-                // that inset so the icon starts on the title's keyline.
                 InfoPill(
                     "Starter set",
-                    Modifier.offset(x = -Space.sm).padding(bottom = Space.xs),
+                    Modifier.padding(bottom = Space.xs),
                     icon = Icons.Rounded.AutoAwesome,
-                    hue = palette.sky,
+                    hue = palette.sun,
                 )
                 Text("Terms, kanji, frequency, and pitch", style = MaterialTheme.typography.titleMediumEmphasized)
             }
@@ -116,7 +107,7 @@ fun DictionaryStarterCard(
             text = "Download the set",
             onClick = onDownload,
             modifier = Modifier.fillMaxWidth().padding(top = Space.lg),
-            ink = true,
+            main = true,
             enabled = enabled,
             icon = { Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp)) },
         )

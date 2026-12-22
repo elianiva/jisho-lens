@@ -1,20 +1,38 @@
 package com.elianiva.jisholens.ui.theme
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import com.elianiva.jisholens.data.UnitColor
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.pow
 
-/** Every unit keeps small text at 4.5:1 or more, on paper, on cards, and on its own wash. */
+/** Every unit keeps labels at Lc 60 or more, and its ink at Lc 75 on what running text sits on. */
 class UnitContrastTest {
-    private fun contrast(a: Color, b: Color): Float {
-        val (hi, lo) = listOf(a.luminance(), b.luminance()).sortedDescending()
-        return (hi + 0.05f) / (lo + 0.05f)
+    /**
+     * The APCA lightness contrast (Lc) of [text] on [ground], from APCA-W3 0.1.9. Unlike the WCAG
+     * ratio it follows how the eye sees text, so it tells light text on a color from dark text on it.
+     */
+    private fun contrast(text: Color, ground: Color): Float {
+        fun y(c: Color): Float {
+            val y = 0.2126729f * c.red.pow(2.4f) + 0.7151522f * c.green.pow(2.4f) + 0.0721750f * c.blue.pow(2.4f)
+            return if (y < 0.022f) y + (0.022f - y).pow(1.414f) else y
+        }
+        val t = y(text)
+        val g = y(ground)
+        val lc = if (g > t) (g.pow(0.56f) - t.pow(0.57f)) * 1.14f else (t.pow(0.62f) - g.pow(0.65f)) * 1.14f
+        return if (lc < 0.1f) 0f else (lc - 0.027f) * 100
     }
 
     @Test
-    fun `text in every unit passes 4_5 to 1`() {
+    fun `contrast matches the APCA reference values`() {
+        val gray = Color(0xFF888888)
+        assertEquals(63.06f, contrast(gray, Color.White), 0.05f)
+        assertEquals(68.54f, contrast(Color.White, gray), 0.05f)
+    }
+
+    @Test
+    fun `text in every unit is readable`() {
         val failures = mutableListOf<String>()
         for (unit in UnitColor.entries) {
             val theme = unit.theme
@@ -22,7 +40,7 @@ class UnitContrastTest {
                 val grounds = mapOf(
                     "paper" to scheme.surface,
                     "card" to scheme.surfaceContainerLow,
-                    "field" to scheme.surfaceContainerHigh,
+                    "dialog" to scheme.surfaceContainerHigh,
                     "faint" to palette.faint,
                 )
                 val pairs = buildMap {
@@ -40,9 +58,12 @@ class UnitContrastTest {
                         "sky" to palette.sky, "mint" to palette.mint, "lime" to palette.lime,
                         "sun" to palette.sun, "berry" to palette.berry, "lilac" to palette.lilac,
                     )
-                    put("ink on feature", scheme.onSurface to palette.feature.wash)
-                    put("muted ink on feature", scheme.onSurfaceVariant to palette.feature.wash)
-                    put("feature on its wash", palette.feature.strong to palette.feature.wash)
+                    put("ink on the field", scheme.onSurface to palette.field)
+                    put("names on the navigation bar", palette.onNav to palette.nav)
+                    val candies = mapOf("lemon" to palette.lemon, "soda" to palette.soda, "melon" to palette.melon)
+                    for ((candy, color) in candies) put("ink on $candy", palette.onCandy to color)
+                    put("labels on rose", palette.onRose to palette.rose)
+                    put("ink on the recall card", scheme.onSurface to palette.berry.wash)
                     for ((hue, colors) in hues) {
                         put("$hue on its wash", colors.strong to colors.wash)
                         put("$hue on paper", colors.strong to scheme.surface)
@@ -50,8 +71,9 @@ class UnitContrastTest {
                     }
                 }
                 for ((pair, colors) in pairs) {
-                    val ratio = contrast(colors.first, colors.second)
-                    if (ratio < 4.5f) failures += "$unit $name: $pair is %.2f".format(ratio)
+                    val lc = contrast(colors.first, colors.second)
+                    val least = if (pair.startsWith("ink on") && pair != "ink on the field") 75f else 60f
+                    if (lc < least) failures += "$unit $name: $pair is Lc %.1f".format(lc)
                 }
             }
         }
