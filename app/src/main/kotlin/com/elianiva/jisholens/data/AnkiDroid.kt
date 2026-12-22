@@ -188,43 +188,44 @@ private object AnkiCardTemplate {
 {{#Note}}<div class="note">{{Note}}</div>{{/Note}}
 <div class="source">{{Source}}</div>"""
 
-    // The app's paper and night colors, so a card looks like the entry it came from.
+    // The default color's sheet, inks, and job hues from Color.kt in hex, because an older
+    // WebView cannot read OKLCH.
     const val CSS = """.card {
   max-width: 34rem;
   margin: 0 auto;
   padding: 2rem 1.25rem;
-  background: #fbf6ee;
-  color: #2a2233;
+  background: #fffdf9;
+  color: #00343e;
   font-family: "Zen Maru Gothic", "Noto Sans JP", "Noto Sans CJK JP", sans-serif;
   font-size: 18px;
   line-height: 1.5;
   text-align: center;
 }
 .word { font-size: 3rem; font-weight: 700; line-height: 1.4; }
-.word rt { font-size: 1rem; font-weight: 500; color: #6a6274; }
+.word rt { font-size: 1rem; font-weight: 500; color: #406b75; }
 .pitch { font-size: 1.25rem; }
 .pitch span span { padding-top: 2px; border-top: 2px solid transparent; }
 .pitch .h { border-top-color: currentColor; }
 .pitch .d { border-right: 2px solid currentColor; }
-.heiban { color: #196ea8; }
-.atamadaka { color: #c31f6b; }
-.nakadaka { color: #946400; }
-.odaka { color: #0b796e; }
+.heiban { color: #0573aa; }
+.atamadaka { color: #a24a69; }
+.nakadaka { color: #8c6306; }
+.odaka { color: #077d73; }
 .sentence { margin-top: 1.25rem; font-size: 1.35rem; line-height: 1.8; }
-.sentence b { color: #0b796e; }
-hr { margin: 1.5rem 0; border: 0; border-top: 1px solid #e7e2db; }
+.sentence b { color: #077d73; }
+hr { margin: 1.5rem 0; border: 0; border-top: 1px solid #d2f2ed; }
 .meaning { font-size: 1.15rem; text-align: left; }
 .meaning ol { margin: 0; padding-left: 1.5rem; }
 .meaning li + li { margin-top: .35rem; }
-.note { margin-top: 1rem; padding: .75rem 1rem; border-radius: 12px; background: #fff1bc; text-align: left; }
-.source { margin-top: 1.5rem; font-size: .8rem; color: #6a6274; }
-.nightMode.card, .nightMode .card { background: #15121a; color: #f2edf7; }
-.nightMode .word rt, .nightMode .source { color: #aea6ba; }
-.nightMode .heiban { color: #7cc4ff; }
-.nightMode .atamadaka { color: #ff8cc6; }
-.nightMode .nakadaka { color: #ffd45c; }
-.nightMode .odaka { color: #5fe0ce; }
-.nightMode .sentence b { color: #5fe0ce; }
-.nightMode hr { border-top-color: #2e2737; }
-.nightMode .note { background: #443714; }"""
+.note { margin-top: 1rem; padding: .75rem 1rem; border-radius: 12px; background: #fdefba; text-align: left; }
+.source { margin-top: 1.5rem; font-size: .8rem; color: #406b75; }
+.nightMode.card, .nightMode .card { background: #10272c; color: #e7f5f8; }
+.nightMode .word rt, .nightMode .source { color: #b5d4dc; }
+.nightMode .heiban { color: #a4d8fe; }
+.nightMode .atamadaka { color: #febccf; }
+.nightMode .nakadaka { color: #edce79; }
+.nightMode .odaka { color: #72e9da; }
+.nightMode .sentence b { color: #72e9da; }
+.nightMode hr { border-top-color: #2f5053; }
+.nightMode .note { background: #453d1d; }"""
 }
