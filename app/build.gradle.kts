@@ -39,7 +39,9 @@ val canSignRelease = listOf(keystoreFile, keystorePassword, keyAliasName, keyPas
 
 android {
     namespace = "com.elianiva.jisholens"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "com.elianiva"
