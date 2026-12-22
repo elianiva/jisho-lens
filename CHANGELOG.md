@@ -43,6 +43,17 @@ Jisho Lens is rebuilt from scratch as a native Android app. It reads Japanese on
 - scanning, text recognition, and lookups run on the phone. The app goes online to download the dictionaries you choose, and once to fetch the font for Japanese headwords
 - the lens keeps its screenshot in memory only. Looking up a word saves the sentence around it on the phone, and Settings can clear that history
 
+## [2.0.0-rc.20] - 2026-12-22
+
+### Changed
+
+- make the lens and the photo scan whiter: white cards with gray chips and quiet buttons in place of pale cyan, and gray cards in the dark theme
+
+### Fixed
+
+- remove the outline around the lens's buttons
+- keep the pink off the edge of the lens's word switch
+
 ## [2.0.0-rc.19] - 2026-12-22
 
 ### Changed
