@@ -96,14 +96,17 @@ class DictionaryLookup(private val database: SqliteDatabase) {
     fun lookup(text: String, limit: Int = 32): List<TermResult> {
         val value = text.trim()
         if (value.isEmpty() || limit <= 0) return emptyList()
+        return lookupWhole(value, limit).takeIf { it.isNotEmpty() }?.let(::results) ?: lookupParts(value, limit)
+    }
+
+    /** The entries that all of [value] spells or is a conjugated form of, exact spellings first. */
+    private fun lookupWhole(value: String, limit: Int): List<Hit> {
         val exact = exactRows(value).take(limit).map(::Hit)
-        if (exact.size >= limit) return results(exact)
+        if (exact.size >= limit) return exact
         val forms = forms(value)
-        if (forms.isEmpty()) return exact.takeIf { it.isNotEmpty() }?.let(::results) ?: lookupParts(value, limit)
-        val candidates = lookupDeinflected(forms, limit)
-        if (exact.isEmpty()) return candidates.takeIf { it.isNotEmpty() }?.let(::results) ?: lookupParts(value, limit)
+        if (forms.isEmpty()) return exact
         val seen = exact.mapTo(HashSet(exact.size)) { it.row.id }
-        return results((exact + candidates.filter { seen.add(it.row.id) }).take(limit))
+        return (exact + lookupDeinflected(forms, limit).filter { seen.add(it.row.id) }).take(limit)
     }
 
     /**
@@ -314,7 +317,7 @@ class DictionaryLookup(private val database: SqliteDatabase) {
         val match = FtsText.buildQuery(value) ?: return emptyList()
         val latin = value.none { FtsText.isJapanese(it.code) }
         val exact = if (latin) {
-            rankByGloss(value, results(ftsRows(match, minOf(limit * 3, 150)).map(::Hit))).take(limit)
+            searchLatin(value, match, limit)
         } else {
             results(ftsRows(match, limit).map(::Hit))
         }
@@ -343,35 +346,48 @@ class DictionaryLookup(private val database: SqliteDatabase) {
     }
 
     /**
+     * Latin letters are an English gloss, or Japanese in romaji. An entry whose first sense is
+     * the query answers it best, so `name` still leads with 名前 and not with 舐め. Then come the
+     * words that the romaji spells, so `aimai` finds 曖昧, and then the other glosses.
+     */
+    private fun searchLatin(value: String, match: String, limit: Int): List<TermResult> {
+        val glosses = rankByGloss(value, results(ftsRows(match, minOf(limit * 3, 150)).map(::Hit)))
+        val spelled = results(Romaji.readings(value).flatMap { lookupWhole(it, limit) })
+        val (named, others) = glosses.partition { (rank) -> rank == 0 }
+        return (named.map { it.second } + spelled + others.map { it.second }).distinctBy { it.termId }.take(limit)
+    }
+
+    /**
      * FTS finds every entry that mentions the words, in dictionary order, so a word whose
      * ninth sense mentions "apple" can precede 林檎. Inside each dictionary an entry whose
      * sense is the query ("apple (fruit)") goes before one that starts with it, and that
      * before one that only contains it. A dictionary's priority still decides the order
      * between dictionaries, and ties keep the score order the query already gave.
      */
-    private fun rankByGloss(query: String, results: List<TermResult>): List<TermResult> {
+    private fun rankByGloss(query: String, results: List<TermResult>): List<Pair<Int, TermResult>> {
         val wanted = query.trim().lowercase()
         val word = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(wanted) + "(?![\\p{L}\\p{N}])")
-        fun rank(result: TermResult): Int {
-            val senses = Glossary.senses(result.glossary)
-            var best = Int.MAX_VALUE
-            for ((index, sense) in senses.withIndex()) {
-                val text = sense.lowercase().trim()
-                val bare = text.substringBefore(" (").trim().removePrefix("to ")
-                val tier = when {
-                    text == wanted || bare == wanted -> 0
-                    text.startsWith(wanted) -> 1
-                    word.containsMatchIn(text) -> 2
-                    else -> continue
-                }
-                best = minOf(best, tier * 1000 + index)
-            }
-            return best
-        }
         return results
             .groupByTo(LinkedHashMap()) { it.dictionaryId }
             .values
-            .flatMap { group -> group.sortedBy(::rank) }
+            .flatMap { group -> group.map { glossRank(wanted, word, it) to it }.sortedBy { it.first } }
+    }
+
+    /** How well [result] answers [wanted], which [word] finds; zero when its first sense is exactly that. */
+    private fun glossRank(wanted: String, word: Regex, result: TermResult): Int {
+        var best = Int.MAX_VALUE
+        for ((index, sense) in Glossary.senses(result.glossary).withIndex()) {
+            val text = sense.lowercase().trim()
+            val bare = text.substringBefore(" (").trim().removePrefix("to ")
+            val tier = when {
+                text == wanted || bare == wanted -> 0
+                text.startsWith(wanted) -> 1
+                word.containsMatchIn(text) -> 2
+                else -> continue
+            }
+            best = minOf(best, tier * 1000 + index)
+        }
+        return best
     }
 
     /** The entries whose expression or reading is [value] in any kana script, best first. */

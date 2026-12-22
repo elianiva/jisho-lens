@@ -230,6 +230,8 @@ class YomitanImportTest {
             assertTrue(lookup.search("eat").any { it.expression == "食べる" })
             assertTrue(lookup.search("Tシャツ").any { it.expression == "Ｔシャツ" })
             assertTrue(lookup.search("drink").any { it.expression == "飲む" })
+            assertEquals("食べる", lookup.search("taberu").first().expression)
+            assertEquals("食べる", lookup.search("tabemashita").first().expression)
         }
     }
 
