@@ -2,6 +2,7 @@ package com.elianiva.jisholens.lens
 
 import kotlin.math.ceil
 import androidx.compose.ui.unit.IntOffset
+import com.elianiva.jisholens.ui.theme.ScanColors
 import com.elianiva.jisholens.ui.theme.oklch
 import com.elianiva.jisholens.ui.theme.Space
 import androidx.activity.compose.BackHandler
@@ -114,7 +115,7 @@ fun LensOverlayContent(
     insets: WindowInsets = WindowInsets.systemBars,
     // The screen as it was when the lens opened. Without it the lens draws over the live page.
     frozen: ImageBitmap? = null,
-) {
+) = ScanColors {
     // Back clears a selection before it closes the lens. The entry sheet and the full entry
     // register their own predictive handlers on top of this one while they show.
     BackHandler(enabled = state.selectedLine >= 0 && !state.expanded, onBack = onClearSelection)

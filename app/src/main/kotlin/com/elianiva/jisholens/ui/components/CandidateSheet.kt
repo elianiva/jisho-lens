@@ -288,9 +288,9 @@ fun CandidatePills(
                 }
                 // Scrolls inside the capsule, so a long row ends at the capsule's round edge, not a hard cut.
                 .horizontalScroll(scroll)
+                // Keeps the thumb off the capsule's edge. Before the drawing, so the thumb and the words share an origin.
+                .padding(Space.xs)
                 .drawBehind {
-                    // The track spans the whole scrolled row, so the thumb never sits past it.
-                    drawRoundRect(track, cornerRadius = CornerRadius(size.height / 2))
                     if (width.value > 0f) {
                         drawRoundRect(
                             color = thumb,
@@ -316,7 +316,7 @@ fun CandidatePills(
                         .pressScale(source)
                         .clip(CircleShape)
                         .selectable(selected = on, interactionSource = source, indication = null, role = Role.Tab) { onSelect(index) }
-                        .padding(horizontal = Space.lg, vertical = Space.md),
+                        .padding(horizontal = Space.lg, vertical = Space.sm),
                     style = MaterialTheme.typography.titleMediumEmphasized.headword,
                     color = content,
                 )

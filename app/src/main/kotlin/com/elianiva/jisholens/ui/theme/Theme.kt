@@ -78,6 +78,21 @@ fun JishoLensTheme(
     }
 }
 
+/** White cards, gray at night, for the lens and the photo scan. Wallpaper colors stay as they are. */
+@Composable
+fun ScanColors(content: @Composable () -> Unit) {
+    val unit = LocalUnitColor.current.theme
+    val current = MaterialTheme.colorScheme
+    val (colors, palette) = when {
+        current === unit.light -> unit.scanLight to unit.scanPaper
+        current === unit.dark -> unit.scanDark to unit.scanNight
+        else -> current to MaterialTheme.palette
+    }
+    CompositionLocalProvider(LocalJishoPalette provides palette) {
+        MaterialTheme(colorScheme = colors, content = content)
+    }
+}
+
 /** The candies, the field, and the job hues of the current theme. */
 @Suppress("UnusedReceiverParameter")
 val MaterialTheme.palette: JishoPalette

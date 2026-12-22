@@ -36,7 +36,13 @@ class UnitContrastTest {
         val failures = mutableListOf<String>()
         for (unit in UnitColor.entries) {
             val theme = unit.theme
-            for ((name, scheme, palette) in listOf(Triple("light", theme.light, theme.paper), Triple("dark", theme.dark, theme.night))) {
+            val schemes = listOf(
+                Triple("light", theme.light, theme.paper),
+                Triple("dark", theme.dark, theme.night),
+                Triple("scan light", theme.scanLight, theme.scanPaper),
+                Triple("scan dark", theme.scanDark, theme.scanNight),
+            )
+            for ((name, scheme, palette) in schemes) {
                 val grounds = mapOf(
                     "paper" to scheme.surface,
                     "card" to scheme.surfaceContainerLow,

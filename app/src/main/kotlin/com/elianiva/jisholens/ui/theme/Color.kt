@@ -86,9 +86,21 @@ internal fun oklch(lightness: Float, chroma: Float, hue: Float): Color {
     }
 }
 
-/** One unit's palettes and color schemes, for day and for night. */
+/**
+ * One unit's palettes and color schemes, for day and for night. The scan ones have white cards by
+ * day and gray ones at night, where the app's are tinted with Soda. [ScanColors] puts them on.
+ */
 @Immutable
-class UnitTheme(val paper: JishoPalette, val night: JishoPalette, val light: ColorScheme, val dark: ColorScheme)
+class UnitTheme(
+    val paper: JishoPalette,
+    val night: JishoPalette,
+    val light: ColorScheme,
+    val dark: ColorScheme,
+    val scanPaper: JishoPalette,
+    val scanNight: JishoPalette,
+    val scanLight: ColorScheme,
+    val scanDark: ColorScheme,
+)
 
 /**
  * A unit's theme. Only the field, the sheet, and the inks take the unit's [hue], in degrees of
@@ -135,28 +147,36 @@ private fun unitTheme(
         lilac = Hue(oklch(0.86f, 0.11f, 300f), oklch(0.36f, 0.05f, 300f)),
         faint = lerp(nightSheet, Soda, 0.24f),
     )
+    fun day(palette: JishoPalette, sheet: Color, card: Color, raised: Color) =
+        lightColorScheme().candy(palette, sheet, ink, muted = oklch(0.5f, 0.05f, hue), onStrong = Color.White, card = card, raised = raised)
+            .copy(error = oklch(0.53f, 0.16f, 18f), errorContainer = oklch(0.94f, 0.04f, 15f), onErrorContainer = oklch(0.4f, 0.12f, 18f))
+    fun dusk(palette: JishoPalette, sheet: Color, card: Color, raised: Color) =
+        darkColorScheme().candy(palette, sheet, nightInk, muted = oklch(0.85f, 0.035f, hue), onStrong = nightSheet, card = card, raised = raised)
+            .copy(error = oklch(0.85f, 0.09f, 15f), errorContainer = oklch(0.36f, 0.08f, 18f), onErrorContainer = oklch(0.93f, 0.04f, 15f))
+    val scanPaper = paper.copy(mint = paper.mint.copy(wash = oklch(0.95f, 0.03f, 185f)), faint = oklch(0.94f, 0.006f, 85f))
+    val scanNight = night.copy(faint = oklch(0.41f, 0.015f, hue))
     return UnitTheme(
         paper = paper,
         night = night,
-        light = lightColorScheme().candy(paper, sheet, ink, muted = oklch(0.5f, 0.05f, hue), onStrong = Color.White, card = 0.28f, raised = 0.38f)
-            .copy(error = oklch(0.53f, 0.16f, 18f), errorContainer = oklch(0.94f, 0.04f, 15f), onErrorContainer = oklch(0.4f, 0.12f, 18f)),
-        dark = darkColorScheme().candy(night, nightSheet, nightInk, muted = oklch(0.85f, 0.035f, hue), onStrong = nightSheet, card = 0.11f, raised = 0.17f)
-            .copy(error = oklch(0.85f, 0.09f, 15f), errorContainer = oklch(0.36f, 0.08f, 18f), onErrorContainer = oklch(0.93f, 0.04f, 15f)),
+        light = day(paper, sheet, card = lerp(sheet, Soda, 0.28f), raised = lerp(sheet, Soda, 0.38f)),
+        dark = dusk(night, nightSheet, card = lerp(nightSheet, Soda, 0.11f), raised = lerp(nightSheet, Soda, 0.17f)),
+        scanPaper = scanPaper,
+        scanNight = scanNight,
+        scanLight = day(scanPaper, oklch(0.972f, 0.004f, 85f), card = Color.White, raised = Color.White),
+        scanDark = dusk(scanNight, oklch(0.255f, 0.013f, hue), card = oklch(0.32f, 0.014f, hue), raised = oklch(0.35f, 0.014f, hue)),
     )
 }
 
-/** Material's roles from the palette: cards are the sheet with [card] of Soda mixed in, and dialogs [raised]. */
+/** Material's roles from the palette: cards sit on [card], and dialogs on [raised]. */
 private fun ColorScheme.candy(
     palette: JishoPalette,
     sheet: Color,
     ink: Color,
     muted: Color,
     onStrong: Color,
-    card: Float,
-    raised: Float,
+    card: Color,
+    raised: Color,
 ): ColorScheme {
-    val cards = lerp(sheet, Soda, card)
-    val high = lerp(sheet, Soda, raised)
     return copy(
         primary = palette.mint.strong,
         onPrimary = onStrong,
@@ -183,12 +203,12 @@ private fun ColorScheme.candy(
         outline = lerp(sheet, muted, 0.55f),
         outlineVariant = palette.faint,
         surfaceBright = sheet,
-        surfaceDim = high,
+        surfaceDim = raised,
         surfaceContainerLowest = sheet,
-        surfaceContainerLow = cards,
-        surfaceContainer = cards,
-        surfaceContainerHigh = high,
-        surfaceContainerHighest = high,
+        surfaceContainerLow = card,
+        surfaceContainer = card,
+        surfaceContainerHigh = raised,
+        surfaceContainerHighest = raised,
     )
 }
 

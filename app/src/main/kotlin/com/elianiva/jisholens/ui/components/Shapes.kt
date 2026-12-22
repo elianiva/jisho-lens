@@ -33,10 +33,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.RoundedPolygon
-import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Shape
 import com.elianiva.jisholens.ui.theme.Radius
-import com.elianiva.jisholens.ui.theme.Sizes
 import com.elianiva.jisholens.domain.label
 import com.elianiva.jisholens.domain.shape
 
@@ -119,14 +117,10 @@ fun WithoutDecorativeMotion(content: @Composable () -> Unit) {
 /** How far cards float off what is under them. Flat in the app; the lens lifts its cards off another app's page. */
 val LocalCardLift = staticCompositionLocalOf { 0.dp }
 
-/**
- * The card every sheet sits on: big round corners, and no shadow unless it is [lift]ed. Over
- * another app's page, where a white card can meet a white page, [outline] adds a hairline.
- */
+/** The card every sheet sits on: big round corners, and no shadow unless it is [lift]ed. */
 fun Modifier.sheetCard(
     color: Color,
     shape: Shape = RoundedCornerShape(Radius.xl),
-    outline: Color = Color.Transparent,
     lift: Dp = 0.dp,
 ): Modifier {
     return then(
@@ -138,5 +132,4 @@ fun Modifier.sheetCard(
     )
         .clip(shape)
         .background(color)
-        .then(if (outline.alpha > 0f) Modifier.border(Sizes.outline, outline, shape) else Modifier)
 }

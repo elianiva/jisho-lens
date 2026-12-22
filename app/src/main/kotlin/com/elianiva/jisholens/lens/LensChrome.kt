@@ -107,7 +107,7 @@ private fun MetaPill(state: LensUiState, container: Color) {
     Row(
         modifier = Modifier
             .height(48.dp)
-            .sheetCard(container, shape = CircleShape, outline = lensOutline(), lift = LocalCardLift.current)
+            .sheetCard(container, shape = CircleShape, lift = LocalCardLift.current)
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
             .padding(start = Space.lg, end = Space.lg),
         verticalAlignment = Alignment.CenterVertically,
@@ -165,7 +165,7 @@ private fun StudyToggle(on: Boolean, onToggle: () -> Unit, card: Color) {
             .pressScale(source, pressed = 0.9f)
             .height(48.dp)
             .widthIn(min = 48.dp)
-            .sheetCard(container, shape = CircleShape, outline = lensOutline(), lift = LocalCardLift.current)
+            .sheetCard(container, shape = CircleShape, lift = LocalCardLift.current)
             .toggleable(value = on, interactionSource = source, indication = null, role = Role.Switch) { onToggle() }
             .semantics { contentDescription = "Study mode, furigana and unknown words" }
             // Inside the card, so its clip never cuts the card's shadow.
@@ -186,7 +186,7 @@ private fun GlassButton(
     container: Color,
     content: @Composable () -> Unit,
 ) {
-    Box(Modifier.size(48.dp).sheetCard(container, shape = CircleShape, outline = lensOutline(), lift = LocalCardLift.current), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(48.dp).sheetCard(container, shape = CircleShape, lift = LocalCardLift.current), contentAlignment = Alignment.Center) {
         SoftCircleButton(
             onClick = onClick,
             contentDescription = description,
@@ -196,17 +196,12 @@ private fun GlassButton(
     }
 }
 
-/** The hairline that, with the shadow, outlines chrome over another app's page. */
-@Composable
-private fun lensOutline(): Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
-
-
 /** A small card with the cat for short states: reading, looking up, and the tap hint. */
 @Composable
 internal fun StatusPill(text: String, mood: MascotMood) {
     Row(
         modifier = Modifier
-            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, shape = CircleShape, outline = lensOutline(), lift = LocalCardLift.current)
+            .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, shape = CircleShape, lift = LocalCardLift.current)
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
             .height(Sizes.circleButton)
             .padding(horizontal = Space.lg),

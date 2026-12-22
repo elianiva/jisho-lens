@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.ui.screens
 
+import com.elianiva.jisholens.ui.theme.ScanColors
 import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -123,7 +124,7 @@ fun ScanContent(
     onSaveNote: ((String, String) -> Unit)? = null,
     onOpenKanji: ((Char) -> Unit)? = null,
     onSpeak: ((String) -> Unit)? = null,
-) {
+) = ScanColors {
     val scaffoldState = rememberBottomSheetScaffoldState()
     val scope = rememberCoroutineScope()
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
