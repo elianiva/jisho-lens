@@ -161,6 +161,18 @@ jisho-dict remove JMdict --db jisho_lens.db
 
 The database mirrors Yomitan's object stores: `dictionaries`, `terms`, `term_meta`, `kanji`, `kanji_meta`, `tags`, and `media`. Glossaries keep their original JSON, structured content included, in 64 KiB zlib-compressed blocks. Each term stores the block, offset, and length. Databases from earlier builds have 4 MiB blocks; the app rewrites them in the background on its next start. FTS4 indexes expressions, readings, glosses, and kanji meanings. Japanese text is indexed one character per token, so partial input matches without an ICU tokenizer.
 
+## Website
+
+The website is an Astro project in `website/`, beside the Gradle build, with its own npm packages. Gradle does not read it.
+
+```sh
+cd website
+npm ci
+npm run dev
+```
+
+`.github/workflows/website.yml` builds it on every change to `website/`.
+
 ## Usage
 
 1. Install the preview or stable build.
