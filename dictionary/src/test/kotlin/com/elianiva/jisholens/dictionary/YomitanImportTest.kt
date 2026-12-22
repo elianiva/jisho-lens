@@ -111,6 +111,7 @@ class YomitanImportTest {
 
             // Rebuild the version 2 layout, which had none of the three columns.
             database.execute("ALTER TABLE terms DROP COLUMN glossaryPartsOfSpeech")
+            database.execute("DROP INDEX index_term_meta_frequency")
             database.execute("ALTER TABLE term_meta DROP COLUMN frequency")
             database.execute("ALTER TABLE term_meta DROP COLUMN reading")
             database.execute("PRAGMA user_version = 2")
@@ -415,6 +416,34 @@ class YomitanImportTest {
             store.setEnabled(b.id, false)
             assertEquals("100", first())
             assertTrue(store.termMeta(listOf("食べる")).none { it.dictionaryId == b.id })
+        }
+    }
+
+    @Test
+    fun `common words come from the first ranking dictionary, without a kanji at its kana's rank`() {
+        Fixtures.database().use { database ->
+            fun import(title: String, mode: String, rows: String) = Fixtures.archive(
+                mapOf(
+                    "index.json" to """{"title":"$title","format":3,"frequencyMode":"$mode"}""".toByteArray(),
+                    "term_meta_bank_1.json" to rows.toByteArray(),
+                ),
+            ).use { YomitanImporter(database).import(it) }
+            // Counts, so its low end is its rarest words.
+            import("Counts", "occurrence-based", """[["稀","freq",1]]""")
+            import(
+                "Ranks",
+                "rank-based",
+                """
+                [["思う","freq",{"reading":"おもう","frequency":{"value":40,"displayValue":"40"}}],
+                 ["為る","freq",{"reading":"する","frequency":{"value":11,"displayValue":"11㋕"}}],
+                 ["する","freq",{"value":11,"displayValue":"11㋕"}],
+                 ["言う","freq",{"reading":"いう","frequency":{"value":22,"displayValue":"22"}}]]
+                """.trimIndent(),
+            )
+            val store = DictionaryStore(database)
+            assertEquals(listOf("する", "言う", "思う"), store.mostCommon(limit = 10, offset = 0))
+            assertEquals(listOf("言う", "思う"), store.mostCommon(limit = 10, offset = 0, from = 12.0))
+            assertEquals(listOf("言う"), store.mostCommon(limit = 1, offset = 1))
         }
     }
 

@@ -163,6 +163,9 @@ object DictionarySchema {
         // Answers both a delete by dictionary and whether a dictionary has a mode, without a scan.
         "CREATE INDEX IF NOT EXISTS index_term_meta_dictionaryId_mode ON term_meta(dictionaryId, mode)",
         "CREATE INDEX IF NOT EXISTS index_term_meta_expression ON term_meta(expression)",
+        // Lists the most common words of a frequency dictionary without sorting all of it.
+        "CREATE INDEX IF NOT EXISTS index_term_meta_frequency ON term_meta(dictionaryId, frequency) " +
+            "WHERE frequency IS NOT NULL",
         "CREATE INDEX IF NOT EXISTS index_kanji_dictionaryId ON kanji(dictionaryId)",
         "CREATE INDEX IF NOT EXISTS index_kanji_character ON kanji(character)",
         "CREATE INDEX IF NOT EXISTS index_kanji_meta_dictionaryId ON kanji_meta(dictionaryId)",

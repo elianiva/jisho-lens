@@ -209,6 +209,29 @@ class DictionaryStore(private val database: SqliteDatabase) {
         return result
     }
 
+    /**
+     * Expressions of rank [from] and up, most common first, [limit] of them after [offset], from the
+     * reader's first frequency dictionary that ranks words. One that counts occurrences puts its
+     * rarest words at the low end, so it is passed over.
+     *
+     * JPDB and Jiten give a kanji spelling the rank of its kana spelling too, marked ㋕, so する
+     * would bring 為る along with it. Those rows do not count for the kanji.
+     */
+    fun mostCommon(limit: Int, offset: Int, from: Double = 0.0): List<String> = database.query(
+        """
+        SELECT expression FROM term_meta
+        WHERE frequency IS NOT NULL AND frequency >= ? AND (reading IS NULL OR data NOT LIKE '%㋕%')
+            AND dictionaryId = (
+            SELECT d.id FROM dictionaries d
+            WHERE d.enabled = 1 AND COALESCE(d.frequencyMode, '') != 'occurrence-based'
+                AND EXISTS (SELECT 1 FROM term_meta m WHERE m.dictionaryId = d.id AND m.frequency IS NOT NULL)
+            ORDER BY d.priority LIMIT 1
+        )
+        ORDER BY frequency LIMIT ? OFFSET ?
+        """,
+        listOf(from, limit, offset),
+    ).map { it[0] as String }
+
     fun media(dictionaryId: Long, path: String): MediaRecord? {
         val rows = database.query(
             "SELECT dictionaryId, path, mediaType, width, height, data FROM media WHERE dictionaryId = ? AND path = ? LIMIT 1",
