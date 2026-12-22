@@ -6,6 +6,59 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.0.0] - Unreleased
+
+Jisho Lens is rebuilt from scratch as a native Android app. It reads Japanese on any screen, works with Yomitan dictionaries, and has a new look.
+
+### Before you update
+
+- 2.0.0 installs as a new app beside 1.x, because its package name changed to `com.elianiva`. Uninstall the old app when you no longer need it. If you have a 2.0.0 release candidate, 2.0.0 updates it and keeps your data
+- the 1.x `jmdict.db` file does not work in 2.0.0. The first screen downloads a starter set of four dictionaries, about 50 MB, in one tap
+- it needs Android 8.0 or later on a 64-bit ARM phone. There are no builds for 32-bit ARM or x86 devices
+
+### Added
+
+- read any screen: set Jisho Lens as the digital assistant, then swipe up from a bottom corner or hold the power button. The lens freezes the page and highlights its Japanese. Tap a word for its entry, or slide a finger along a line
+- turn on study mode in the lens to show furigana, underline the words you do not know, and count the ones you do
+- import Yomitan dictionaries for terms, kanji, frequency, pitch accent, and names, from a built-in catalogue or a `.zip` file. Turn each one on or off, and put them in order
+- look up conjugated words. 食べさせられた finds 食べる, and the entry shows each step and what it means, down to "was made to eat"
+- search in Japanese, romaji, or English
+- see pitch accent, frequency rank, JLPT level, and example sentences on an entry when your dictionaries have them
+- tap a kanji for its readings, meanings, grade, stroke count, and words that use it
+- add a word to AnkiDroid in one tap, with its reading, meanings, pitch accent, and the sentence you met it in
+- mark words as known, and recall looked-up words on the home screen after 1, 3, 7, 16, and 35 days
+- find common words near your level that you have not looked up yet
+- read `.txt`, `.srt`, and `.vtt` files, and tap any word in them
+- save a note on a word, and hear it with the phone's Japanese voice
+- select text in another app and choose "Look up in Jisho Lens"
+
+### Changed
+
+- a flat, candy-colored look with a cat that watches your finger. Pick one of six colors, five of which dress the cat in a costume, or use your wallpaper's colors on Android 12 and later. There is a light and a dark theme
+- recognize text with PaddleOCR on the phone instead of Google ML Kit. It reads vertical text, and it needs no Google Play services
+- a new app icon
+
+### Privacy
+
+- scanning, text recognition, and lookups run on the phone. The app goes online to download the dictionaries you choose, and once to fetch the font for Japanese headwords
+- the lens keeps its screenshot in memory only. Looking up a word saves the sentence around it on the phone, and Settings can clear that history
+
+## [2.0.0-rc.19] - 2026-12-22
+
+### Changed
+
+- drop the helper text on the first screen, the empty Read screen, and the lens's "No Japanese text here" card
+
+### Fixed
+
+- show the new word when you look up a second one from another app, instead of the one before
+- open shared text once, instead of again each time the screen turns
+- stop a crash when you open a publisher's page on a phone without a browser
+- cancel a dictionary download from its progress card
+- delete the photos of old scans, which stayed in the app's cache
+- open a lookup from another app in the dark theme without a light flash
+- remove specks around the app icon, and match the splash screen and new Anki note types to the app's colors
+
 ## [2.0.0-rc.18] - 2026-12-22
 
 ### Changed

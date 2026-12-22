@@ -15,7 +15,7 @@ The native app lives in `app/` and uses Kotlin, Jetpack Compose, and a Yomitan-c
 - Stable package: `com.elianiva`
 - Minimum Android version: 8.0 (API 26)
 
-The native app does not read the 1.x database. Import a Yomitan `.zip` dictionary instead.
+The native app installs beside 1.x, which had the package name `my.id.elianiva.jisho_lens`, and does not read its database. Import a Yomitan `.zip` dictionary instead.
 
 ## Features
 
@@ -60,7 +60,6 @@ A component is a part of the app that lives outside the APK. Each one has a kind
 
 ## Limitations
 
-- The native app is a release candidate. It has no final stable release yet.
 - Segmentation loads the IPADIC model once per process (about 36 MB of heap) and adds about 13 MB to the APK.
 - Stylized fonts and hand-drawn manga text are hard for the OCR. Crop and zoom the image when recognition is poor.
 - The PP-OCRv5 mobile models (about 17 MB) ship in the APK and run with ONNX Runtime, so OCR needs no Play services. The APK carries native code for `arm64-v8a` only, so it does not install on 32-bit ARM or x86 devices.
@@ -78,7 +77,7 @@ The lens uses the Assist API, not screen sharing or an accessibility service, so
 
 ## Tech stack
 
-- Kotlin 2.4 and Jetpack Compose with Material 3 Expressive (`material3` 1.5.0-rc01)
+- Kotlin 2.5 and Jetpack Compose with Material 3 Expressive (`material3` 1.5)
 - ViewModel and StateFlow for screen state
 - Navigation Compose with type-safe routes
 - DataStore for settings and per-word notes
@@ -87,11 +86,11 @@ The lens uses the Assist API, not screen sharing or an accessibility service, so
 - The Assist API for the screen lens, and PP-OCRv5 mobile on ONNX Runtime for text recognition, in the pure JVM `:ocr` module
 - Android `TextToSpeech`, using the installed offline Japanese voice
 - Kuromoji 0.9.0 with the IPADIC model for segmentation (Apache-2.0)
-- Gradle 9.9.1 and AGP 9.5.1
+- Gradle 9.9.4 and AGP 9.5.3
 
 ## Build
 
-You need Android SDK platform 37 and JDK 17 or newer. Gradle provisions a Java 17
+You need Android SDK platform 37.2 and JDK 17 or newer. Gradle provisions a Java 17
 toolchain when your JDK differs, so a newer JDK also works.
 
 ```sh
