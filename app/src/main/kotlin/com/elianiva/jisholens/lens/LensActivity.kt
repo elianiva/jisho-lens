@@ -10,11 +10,11 @@ import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,9 +26,9 @@ import androidx.lifecycle.lifecycleScope
 import com.elianiva.jisholens.JishoLensApp
 import com.elianiva.jisholens.MainActivity
 import com.elianiva.jisholens.data.TextSpeaker
-import com.elianiva.jisholens.data.buildAnkiNote
-import com.elianiva.jisholens.data.mineToAnki
 import com.elianiva.jisholens.lens.LensOverlayContent
+import com.elianiva.jisholens.ui.components.LocalWordStudy
+import com.elianiva.jisholens.ui.components.rememberWordStudy
 import com.elianiva.jisholens.ui.theme.JishoLensTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -61,6 +61,7 @@ class LensActivity : ComponentActivity() {
             repository = container.repository,
             settings = container.settings,
             notes = container.notes,
+            history = container.history,
             reader = LensPageReader(container.ocr),
             onDismiss = ::finish,
         )
@@ -82,34 +83,31 @@ class LensActivity : ComponentActivity() {
                 unitColor = settings?.unitColor ?: UnitColor.VIRTUAL_SINGER,
                 headwordTypeface = headwordTypeface,
             ) {
-                LensOverlayContent(
-                    state = state,
-                    screenSize = IntSize(frozen.width, frozen.height),
-                    frozen = image,
-                    loadMedia = container.repository::media,
-                    lookUp = container.repository::linked,
-                    onTap = lens::onTap,
-                    onScrub = lens::onScrub,
-                    onScrubEnd = lens::onScrubEnd,
-                    onSelectCandidate = lens::selectCandidate,
-                    onToggleKnown = lens::toggleKnown,
-                    onExpand = lens::expand,
-                    onCollapse = lens::collapse,
-                    onClearSelection = lens::clearSelection,
-                    onAllowScreen = {
-                        requestScreenAccess()
-                        finish()
-                    },
-                    onCopy = ::copy,
-                    onMine = { entry ->
-                        runCatching { mineToAnki(buildAnkiNote(entry, state.sentence)) }
-                            .onFailure { Toast.makeText(this, "No app can open the note", Toast.LENGTH_SHORT).show() }
-                    },
-                    onToggleStudy = lens::toggleStudy,
-                    onClose = ::finish,
-                    onSaveNote = lens::saveNote,
-                    onSpeak = if (voiceAvailable) ({ word: String -> voice.speak(word) }) else null,
-                )
+                CompositionLocalProvider(LocalWordStudy provides rememberWordStudy(container)) {
+                    LensOverlayContent(
+                        state = state,
+                        screenSize = IntSize(frozen.width, frozen.height),
+                        frozen = image,
+                        loadMedia = container.repository::media,
+                        lookUp = container.repository::linked,
+                        onTap = lens::onTap,
+                        onScrub = lens::onScrub,
+                        onScrubEnd = lens::onScrubEnd,
+                        onSelectCandidate = lens::selectCandidate,
+                        onExpand = lens::expand,
+                        onCollapse = lens::collapse,
+                        onClearSelection = lens::clearSelection,
+                        onAllowScreen = {
+                            requestScreenAccess()
+                            finish()
+                        },
+                        onCopy = ::copy,
+                        onToggleStudy = lens::toggleStudy,
+                        onClose = ::finish,
+                        onSaveNote = lens::saveNote,
+                        onSpeak = if (voiceAvailable) ({ word: String -> voice.speak(word) }) else null,
+                    )
+                }
             }
         }
         val handoff = takeHandOff()
@@ -130,8 +128,8 @@ class LensActivity : ComponentActivity() {
 
     private suspend fun open(handoff: HandOff) {
         // The app keeps the list current while it runs, so only a cold process asks the database.
-        if (container.dictionaries.value.isEmpty()) container.refreshDictionaries()
-        if (container.dictionaries.value.none { it.enabled }) {
+        if (container.dictionaries.value.isNullOrEmpty()) container.refreshDictionaries()
+        if (container.dictionaries.value.orEmpty().none { it.enabled }) {
             handoff.page?.recycle()
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             finish()

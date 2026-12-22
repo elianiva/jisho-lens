@@ -9,6 +9,8 @@ import com.elianiva.jisholens.data.TextLineBox
 import com.elianiva.jisholens.dictionary.DictionaryRecord
 import com.elianiva.jisholens.dictionary.Furigana
 import com.elianiva.jisholens.domain.Entry
+import com.elianiva.jisholens.domain.WordContext
+import com.elianiva.jisholens.domain.WordMemory
 import com.elianiva.jisholens.domain.EntryTag
 import com.elianiva.jisholens.domain.KanjiDetail
 import com.elianiva.jisholens.domain.KanjiStats
@@ -16,6 +18,8 @@ import com.elianiva.jisholens.domain.PitchAccent
 import com.elianiva.jisholens.domain.ScanWord
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 /** Sample content shared by the previews and the screenshot tests. */
 // The 411 by 891 dp preview screen at the page's 0.411 scale, with the lines where they sat on the old page.
@@ -311,6 +315,47 @@ internal object Samples {
     )
 
     val kanjiWords = listOf(taberu, food)
+
+    val tokyo: ZoneId = ZoneId.of("Asia/Tokyo")
+    val noon: Long = ZonedDateTime.of(2026, 12, 10, 12, 0, 0, 0, tokyo).toInstant().toEpochMilli()
+
+    /** A week of lookups, newest first. The first one is due for recall. */
+    val memories: List<WordMemory> = run {
+        val hour = 3_600_000L
+        fun word(word: String, reading: String, gloss: String, vararg hoursAgo: Int, due: Boolean = false, sentence: String? = null) =
+            WordMemory(
+                expression = word,
+                reading = reading,
+                gloss = gloss,
+                contexts = listOfNotNull(sentence?.let { WordContext(it, it.indexOf(word), it.indexOf(word) + word.length) }),
+                times = hoursAgo.map { noon - it * hour },
+                due = if (due) noon else noon + 24 * hour,
+            )
+        listOf(
+            word("食べる", "たべる", "to eat", 1),
+            word("友達", "ともだち", "friend, companion", 2, 30, 80),
+            word("我慢", "がまん", "patience, endurance, perseverance", 3, 50, 75, 122, due = true, sentence = "もう少しだけ我慢してください。"),
+            word("ラーメン", "", "ramen", 4),
+            word("昨日", "きのう", "yesterday", 5),
+            word("曖昧", "あいまい", "vague, ambiguous, unclear", 26, 74, due = true),
+            word("勉強", "べんきょう", "study", 27),
+            word("辞書", "じしょ", "dictionary", 28),
+            word("雨", "あめ", "rain", 51),
+            word("傘", "かさ", "umbrella", 74),
+            word("猫", "ねこ", "cat", 98),
+        )
+    }
+
+    val common: List<Entry> = listOf(
+        Triple("影響", "えいきょう", "influence, effect"),
+        Triple("状態", "じょうたい", "state, condition, situation"),
+        Triple("普段", "ふだん", "usual, everyday, habitual"),
+        Triple("結局", "けっきょく", "after all, in the end"),
+        Triple("確認", "かくにん", "confirmation, verification"),
+        Triple("諦める", "あきらめる", "to give up, to abandon (hope, plans)"),
+    ).mapIndexed { index, (word, reading, gloss) ->
+        nihongo.copy(termId = 900L + index, expression = word, reading = reading, glossary = glossary("""["$gloss"]"""))
+    }
 
     val readerLines = listOf(
         "昨日、友達とラーメンを食べた。",

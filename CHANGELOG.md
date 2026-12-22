@@ -11,11 +11,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - pick a Project Sekai unit in Settings to color the app: Leo/need, MORE MORE JUMP!, Vivid BAD SQUAD, Wonderlands×Showtime, or 25-ji, Nightcord de. The unit color becomes the accent, every neutral takes its hue, from the paper, cards, chips, and search fields to the ink and hairlines, the home screen's screen lens card turns the unit's color, the other hues take its members' colors, such as Saki's yellow for unknown words in Leo/need, and the hue nearest the unit color takes Miku teal. Virtual Singer keeps the current colors
 - dress the cat for the picked unit: a guitar-pick clip for Leo/need, an idol star for MORE MORE JUMP!, shades for Vivid BAD SQUAD, a ringmaster's hat for Wonderlands×Showtime, and a headset for 25-ji, Nightcord de. The unit picker in Settings shows each cat in costume
 - draw the unit's motif behind the home screen: notes, guitar strings, stage lights, street halftone, circus bunting, or a moon and stars
+- add words to AnkiDroid in one tap from every entry, including search results, photo scans, and kanji pages. The app writes the card itself, with its own note type and deck, and shows "In Anki" only once AnkiDroid has the card. Settings can send cards to another deck
+- ask for one looked-up word at a time on the home screen, in the sentence you met it in, after 1, 3, 7, 16, and 35 days. A word you recall every time becomes a known word
+- show the last sentence you met a word in, and how often you looked it up, on its entry
+- list the words you keep looking up on the home screen, and common words near your level on the search page
+- clear the lookup history from Settings
+- search Japanese in romaji: `aimai` finds 曖昧, `tabemashita` finds 食べる, and `tōkyō` finds 東京. An English meaning that matches exactly still comes first
 
 ### Changed
 
+- rebuild the home screen around what you looked up: the camera and gallery sit under the screen lens, the week's lookups are a bar chart, and the month sticker is gone
+- label Jitendex's star tag "common"
+- print study mode's furigana without an outline
+- keep the splash screen up until the first screen is ready
+- update to Kotlin 2.5, Compose 2026.12, Material 3 1.5, AGP 9.5.3, Gradle 9.9.4, and compileSdk 37.2
 - draw a new logo, a cat's paw tapping 字 through a lens, traced from its artwork as vector paths, for the launcher icon, the themed icon, the splash screen, the home screen, onboarding, the wide-screen rail, and the README. In the app it sits on the selected unit's color
 - darken the muted ink a step, so captions on search fields and faint fills reach 4.5:1
+
+### Fixed
+
+- open selected text from another app in a dictionary that is there: Look up said "Add a dictionary first" unless the app was already running
+- remove the telemetry client that ONNX Runtime started with the app, and the network state permission it asked for
+- send the word to Anki instead of asking which of AnkiDroid's three share targets to use, one of which imports files. A new AnkiDroid opens on its setup
+- name every tab for TalkBack, not only the open one
+- fit 360 dp phones: the Anki button, the theme picker, the unit picker, the known count, and the lens word count were cut off or wrapped
+- keep the last character of a sentence that wraps alone onto the next row in the lens
 
 ## [2.0.0-rc.16] - 2026-12-13
 

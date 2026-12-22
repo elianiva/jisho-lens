@@ -2,6 +2,8 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="database" path="." />
+        <!-- It holds sentences read from other apps, so it stays off other people's servers. -->
+        <exclude domain="file" path="datastore/history.json" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="database" path="." />

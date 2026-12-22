@@ -1,6 +1,7 @@
 package com.elianiva.jisholens.domain
 
 import com.elianiva.jisholens.dictionary.RubySegment
+import com.elianiva.jisholens.dictionary.Glossary
 import kotlinx.serialization.json.JsonArray
 
 data class EntryTag(val name: String, val notes: String?)
@@ -44,3 +45,19 @@ data class ScanWord(
 
     val length: Int get() = end - start
 }
+
+/**
+ * One line per sense. Jitendex marks its gloss lists, which leaves out the part-of-speech
+ * pills; any other glossary is flattened, which joins its senses with `;`.
+ */
+fun glossLines(glossary: JsonArray): List<String> =
+    Glossary.senseLines(glossary).ifEmpty {
+        Glossary.text(glossary).split(';').map(String::trim).filter(String::isNotEmpty)
+    }
+
+/** `Jitendex.org [2026-11-23]` reads as `Jitendex`: the date stamp and the domain are noise. */
+fun dictionaryName(title: String): String =
+    title.replace(Regex("""\s*[\[(][^\])]*[\])]"""), "")
+        .removeSuffix(".org").removeSuffix(".com")
+        .trim()
+        .ifEmpty { title }

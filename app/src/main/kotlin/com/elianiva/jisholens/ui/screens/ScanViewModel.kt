@@ -6,12 +6,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.elianiva.jisholens.data.DictionaryRepository
 import com.elianiva.jisholens.data.ImageLoader
+import com.elianiva.jisholens.data.HistoryRepository
 import com.elianiva.jisholens.data.NotesRepository
-import com.elianiva.jisholens.data.SettingsRepository
 import com.elianiva.jisholens.data.OcrEngine
 import com.elianiva.jisholens.data.TextLineBox
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.ScanWord
+import com.elianiva.jisholens.domain.WordContext
+import com.elianiva.jisholens.domain.sentenceAround
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,13 +35,20 @@ data class ScanUiState(
     val entries: List<Entry> = emptyList(),
     val loading: Boolean = true,
     val error: String? = null,
-)
+) {
+    /** The sentence the selected word is in. Null once a link opened another word. */
+    val context: WordContext?
+        get() {
+            val line = lines.getOrNull(selectedLine) ?: return null
+            return words.getOrNull(selectedWord)?.let { sentenceAround(line.text, it.start, it.end) }
+        }
+}
 
 class ScanViewModel(
     private val context: Context,
     private val repository: DictionaryRepository,
     private val notes: NotesRepository,
-    private val settings: SettingsRepository,
+    private val history: HistoryRepository,
     private val ocr: OcrEngine,
     private val imagePath: String,
 ) : ViewModel() {
@@ -104,7 +113,8 @@ class ScanViewModel(
                     entries = words.getOrNull(selected)?.entries.orEmpty(),
                 )
             }
-            words.getOrNull(selected)?.entries?.firstOrNull()?.let { settings.recordLookup(it.expression) }
+            val word = words.getOrNull(selected) ?: return@launch
+            word.entries.firstOrNull()?.let { history.record(it, sentenceAround(line.text, word.start, word.end)) }
         }
     }
 

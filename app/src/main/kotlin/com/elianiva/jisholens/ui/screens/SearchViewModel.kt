@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.elianiva.jisholens.data.DictionaryRepository
+import com.elianiva.jisholens.data.HistoryRepository
 import com.elianiva.jisholens.data.NotesRepository
 import com.elianiva.jisholens.data.SearchQuery
 import com.elianiva.jisholens.data.SettingsRepository
@@ -32,6 +33,7 @@ class SearchViewModel(
     private val repository: DictionaryRepository,
     private val settings: SettingsRepository,
     private val notes: NotesRepository,
+    private val history: HistoryRepository,
     private val savedStateHandle: SavedStateHandle,
     initialQuery: String? = null,
 ) : ViewModel() {
@@ -118,7 +120,7 @@ class SearchViewModel(
                     repository.lookup(query)
                 }
                 _state.update { it.copy(isLoading = false, results = entries) }
-                if (entries.isNotEmpty()) rememberLater(query, entries.first().expression)
+                if (entries.isNotEmpty()) rememberLater(query, entries.first())
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -130,11 +132,11 @@ class SearchViewModel(
     }
 
     /** Saves a lookup to recents only if the person stays on it, so half-typed words are skipped. */
-    private fun rememberLater(query: String, headword: String) {
+    private fun rememberLater(query: String, entry: Entry) {
         recentJob = viewModelScope.launch {
             delay(RECENT_DELAY_MILLIS)
             settings.addRecentSearch(query)
-            settings.recordLookup(headword)
+            history.record(entry, context = null)
         }
     }
 

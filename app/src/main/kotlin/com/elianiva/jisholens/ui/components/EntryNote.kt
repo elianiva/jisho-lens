@@ -1,23 +1,16 @@
 package com.elianiva.jisholens.ui.components
 
-import com.elianiva.jisholens.ui.theme.tight
 import com.elianiva.jisholens.ui.theme.Radius
-import com.elianiva.jisholens.ui.theme.Sizes
-import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.Box
 import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.automirrored.rounded.StickyNote2
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -37,7 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 /**
- * A saved note on the entry, or the quiet action that adds one. The note is local
+ * A saved note on the entry. The note is local
  * to this device and keyed by the headword, so every dictionary shows the same one.
  */
 @Composable
@@ -48,37 +41,29 @@ fun EntryNote(
     expression: String = "",
 ) {
     var editing by remember { mutableStateOf(false) }
-    if (note.isBlank()) {
-        // Shifted by the button's own inset, so the icon lines up with the text above it.
-        TextButton(onClick = { editing = true }, modifier = modifier.padding(top = Space.xs).offset(x = -Space.md)) {
-            Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text("Add a note", modifier = Modifier.padding(start = Space.sm))
-        }
-    } else {
-        Surface(
-            modifier = modifier.padding(top = Space.md).fillMaxWidth(),
-            shape = RoundedCornerShape(Radius.nested),
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    Surface(
+        modifier = modifier.padding(top = Space.md).fillMaxWidth(),
+        shape = RoundedCornerShape(Radius.nested),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(start = Space.lg, top = Space.md, end = Space.xs, bottom = Space.md),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(Space.md),
         ) {
-            Row(
-                modifier = Modifier.padding(start = Space.lg, top = Space.md, end = Space.xs, bottom = Space.md),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(Space.md),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.StickyNote2,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Column(Modifier.weight(1f)) {
-                    Text("Note", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    Text(note, modifier = Modifier.padding(top = Space.xxs), style = MaterialTheme.typography.bodyMedium)
-                }
-                IconButton(onClick = { editing = true }) {
-                    Icon(Icons.Rounded.Edit, contentDescription = "Edit the note")
-                }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.StickyNote2,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Column(Modifier.weight(1f)) {
+                Text("Note", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text(note, modifier = Modifier.padding(top = Space.xxs), style = MaterialTheme.typography.bodyMedium)
+            }
+            IconButton(onClick = { editing = true }) {
+                Icon(Icons.Rounded.Edit, contentDescription = "Edit the note")
             }
         }
     }

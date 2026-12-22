@@ -48,12 +48,10 @@ class LensOverlayTest {
                     lookUp = { emptyList() },
                     onTap = { x, y -> tapped = x to y },
                     onSelectCandidate = {},
-                    onToggleKnown = {},
                     onExpand = {},
                     onCollapse = {},
                     onClearSelection = {},
                     onCopy = {},
-                    onMine = {},
                     onToggleStudy = {},
                     onClose = {},
                 )
@@ -93,12 +91,10 @@ class LensOverlayTest {
                     lookUp = { emptyList() },
                     onTap = { _, _ -> tapped++ },
                     onSelectCandidate = {},
-                    onToggleKnown = {},
                     onExpand = {},
                     onCollapse = {},
                     onClearSelection = {},
                     onCopy = {},
-                    onMine = {},
                     onClose = {},
                     onScrub = { x, y ->
                         scrubbed.add(x to y)
@@ -158,12 +154,10 @@ class LensOverlayTest {
                     lookUp = { emptyList() },
                     onTap = { x, y -> tapped = x to y },
                     onSelectCandidate = {},
-                    onToggleKnown = {},
                     onExpand = {},
                     onCollapse = {},
                     onClearSelection = {},
                     onCopy = {},
-                    onMine = {},
                     onClose = {},
                 )
             }

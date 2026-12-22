@@ -19,14 +19,17 @@ The native app does not read the 1.x database. Import a Yomitan `.zip` dictionar
 
 ## Features
 
-- Open on a home screen with the screen lens state, your known words, today's lookups with the last five days, the camera and the photo picker, and your recent words.
+- Open on a home screen with the screen lens state, the camera and the photo picker, a looked-up word to recall in the sentence you met it in, your known words, the week's lookups, and the words that keep coming up.
+- Recall looked-up words after 1, 3, 7, 16, and 35 days, at most 10 a day. A word you recall every time becomes a known word, and a word in Anki is left to Anki.
+- See the last sentence you met a word in, and how many times you looked it up, when you look it up again.
+- Find common words near your level that you have not looked up, on the search page. It needs a frequency dictionary that ranks words.
 - Scan from the camera or the photo picker.
 - Read the screen you are looking at: set Jisho Lens as the digital assistant, then call the assistant in any app, for example by swiping up from a bottom corner or holding the power button. The lens freezes the page, finds the Japanese with OCR, and highlights it in place. Tap any character of a word for its entry, or slide a finger along a line to select words as you go, with a loupe that shows the text under the finger. Sentences that wrap across rows read as one line. The home screen opens the assistant setting in one tap.
 - Turn on study mode in the lens to draw furigana over every word, underline the words you do not know, leave known words quiet, and count the words and known words on the page.
 - Tap a recognized line, then a dictionary word, to open its entry.
 - Open a `.txt`, `.srt`, or `.vtt` file from the system file picker and read it as lines you can tap. A tap offers the same candidates and entry sheet as the lens.
 - Segment with Kuromoji and IPADIC, so a conjugated phrase, a compound, a katakana loanword, or a keigo phrase resolves to the entry a reader wants. A tap offers the overlapping words at that character, not only the longest one.
-- Search Japanese words, kanji, kana, and English glosses.
+- Search Japanese words, kanji, kana, romaji, and English glosses.
 - Deinflect conjugated input, so 食べさせられた finds 食べる. The entry names the chain of rules in plain English and the meaning they produce, such as "was made to eat", and the scan card nests the chain in boxes, from the word on the page down to 食べる.
 - Tap a kanji in an entry headword to open its readings, meanings, grade, JLPT level, frequency, stroke count, radical, and a short list of dictionary words that use it.
 - Save a note or mnemonic on a headword. Notes stay on the device.
@@ -35,15 +38,15 @@ The native app does not read the 1.x database. Import a Yomitan `.zip` dictionar
 - Show tags, glosses, cross references, images, frequency data, JLPT tags, and the pitch accent from the dictionary's `pitch` metadata as dots in the pattern's color.
 - Rank scanned words and their entries by the imported frequency data, so the common word comes first.
 - Mark words as known with the 済 mark. The lens fills it for a word you already know.
-- Send a mined word to AnkiDroid with its reading, gloss, the sentence it came from, and its pitch accent.
+- Add a word to AnkiDroid in one tap, from any entry, with its reading, meanings, the sentence it came from, pitch accent, note, and frequency. The app makes its own Jisho Lens note type and deck, skips words that are there already, and shows which words are in Anki. Pick another deck in Settings.
 - Pick from a Yomitan dictionary catalogue grouped into terms, kanji, frequency, pitch, and names or specialised entries, with the size, licence, and terms of each.
 - Download the starter set, or any entry whose publisher allows it, in one tap; the rest link to the publisher page for a manual import.
 - A quiet look of its own: warm paper and white cards, six hues that each mark one thing, the Allo typeface with Zen Maru Gothic for Japanese headwords, buttons that squash like soft rubber with a tick under the finger, and a small line-drawn cat. The logo is the cat's paw tapping 字 through a lens, on the selected unit's color. The cat watches your finger, flicks an ear, dresses for the season, and purrs with hearts when you tap it. Known words land like a hanko seal, a word sent to Anki leaves as a paper plane, the tab bar's blob stretches between tabs, loading shows walking paw prints, and taps on the home screen leave little stamps. Light, dark, and system themes, and wallpaper colors as an option on Android 12 and later. Decorative motion stops when the system animator scale is off.
 - The lens works with TalkBack: each recognized line reads its text and looks up the word at its middle.
 - Share an image to the app, or select text in another app and use the Look up action.
 - No storage permission. The app uses the system file picker and a foreground service for imports.
-- Scanning, OCR, and lookup run on the device. The network is used for a dictionary download that you start, and once, on first start, to fetch the headword font. The Japanese text model ships in the APK.
-- The screen lens keeps Android's assistant screenshot in memory while it is open and recycles it when it closes. Nothing is written to disk or sent. The lens closes when you close it, when you switch apps, or after ten idle minutes.
+- Scanning, OCR, and lookup run on the device. The network is used for a dictionary download that you start, and once, on first start, to fetch the headword font. The Japanese text model ships in the APK, and the app removes ONNX Runtime's telemetry client.
+- The screen lens keeps Android's assistant screenshot in memory while it is open and recycles it when it closes. The image is never written to disk or sent; looking up a word saves the sentence around it in your lookup history. The lens closes when you close it, when you switch apps, or after ten idle minutes.
 
 ## Components
 
@@ -63,8 +66,8 @@ A component is a part of the app that lives outside the APK. Each one has a kind
 - The PP-OCRv5 mobile models (about 17 MB) ship in the APK and run with ONNX Runtime, so OCR needs no Play services. The APK carries native code for `arm64-v8a` only, so it does not install on 32-bit ARM or x86 devices.
 - The screen lens reads every app with OCR, so very small or stylized text can be misread. An app that blocks screenshots, such as a banking app, shows as protected.
 - Jisho Lens takes the assistant gesture from Gemini or Google Assistant while it is the digital assistant. Circle to Search still works. If "Use screenshot" is off in the assistant settings, or the screen is withheld on Android 17, the lens says so and offers Allow.
-- The Anki action uses AnkiDroid's `ACTION_SEND` contract, not its LGPL-3.0 library, so the note is opened in AnkiDroid for you to confirm instead of being written silently. Without AnkiDroid the note goes to the system share sheet.
-- The app keeps the last 500 words you looked up, on the device, for the home screen. Bookmarks are not part of this version.
+- The Anki action talks to AnkiDroid's content provider directly instead of through its LGPL-3.0 library, and asks for AnkiDroid's permission on the first tap. If you deny it, the card opens in AnkiDroid's note editor. Without AnkiDroid the card goes to the system share sheet.
+- The app keeps the last 1,000 words you looked up on the device, each with up to four sentences it appeared in. Cloud backup leaves this history out, and Settings can clear it. Bookmarks are not part of this version.
 - The reader opens plain text and SubRip or WebVTT subtitles. EPUB is a follow-up.
 - Text to speech uses the Japanese voice installed on the device. Without an offline Japanese voice the speak controls are hidden.
 - The app ships no dictionary and mirrors none. Every catalogue entry points at its publisher, records its licence and terms, and only offers a one-tap download where those terms allow the app to fetch the file. JPDB and BCCWJ must be downloaded and imported by hand.

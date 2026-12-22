@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <exclude domain="database" path="." />
+    <!-- It holds sentences read from other apps. -->
+    <exclude domain="file" path="datastore/history.json" />
 </full-backup-content>

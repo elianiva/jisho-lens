@@ -1,6 +1,7 @@
 package com.elianiva.jisholens.lens
 
 import android.graphics.Rect
+import com.elianiva.jisholens.domain.sentenceAround
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -140,8 +141,8 @@ class LensTextTest {
     fun `the sentence around a word stops at the sentence ends and keeps its closing quote`() {
         val line = LensLine("雨だった。彼は「もう帰る」と言った。また明日。", Rect(0, 0, 100, 10))
         val word = line.text.indexOf("帰る")
-        assertEquals("彼は「もう帰る」と言った。", line.sentenceAround(word, word + 2))
-        assertEquals("また明日。", line.sentenceAround(line.text.indexOf("明日"), line.text.indexOf("明日") + 2))
+        assertEquals("彼は「もう帰る」と言った。", sentenceAround(line.text, word, word + 2).text)
+        assertEquals("また明日。", sentenceAround(line.text, line.text.indexOf("明日"), line.text.indexOf("明日") + 2).text)
     }
 
     @Test

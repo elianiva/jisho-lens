@@ -129,23 +129,6 @@ internal fun LensLine.wordRect(start: Int, end: Int): Rect {
     return Rect(left, rect.top, max(left + 1, right), rect.bottom)
 }
 
-/** The sentence around [start] until [end], for the card and for speech. */
-internal fun LensLine.sentenceAround(start: Int, end: Int): String {
-    if (text.isEmpty()) return text
-    val from = start.coerceIn(0, text.length)
-    val to = end.coerceIn(from, text.length)
-    var head = from
-    while (head > 0 && text[head - 1] !in SENTENCE_ENDS) head--
-    var tail = to
-    while (tail < text.length && text[tail - 1] !in SENTENCE_ENDS) tail++
-    // A closing quote or bracket belongs to the sentence it ends.
-    while (tail < text.length && text[tail] in CLOSERS) tail++
-    return text.substring(head, tail).trim()
-}
-
-private const val SENTENCE_ENDS = "。！？!?"
-private const val CLOSERS = "」』）)】"
-
 /**
  * Joins rows that wrap into one another into one [LensLine] each.
  *

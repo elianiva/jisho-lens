@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -97,12 +98,10 @@ fun LensOverlayContent(
     lookUp: suspend (String) -> List<Entry>,
     onTap: (imageX: Float, imageY: Float) -> Unit,
     onSelectCandidate: (Int) -> Unit,
-    onToggleKnown: () -> Unit,
     onExpand: () -> Unit,
     onCollapse: () -> Unit,
     onClearSelection: () -> Unit,
     onCopy: (String) -> Unit,
-    onMine: (Entry) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     onSaveNote: ((String, String) -> Unit)? = null,
@@ -188,24 +187,16 @@ fun LensOverlayContent(
     // entrance, and the entry card grows into the full entry and shrinks back into it.
     SharedTransitionLayout(modifier.fillMaxSize()) {
         // Cards float a little over the page.
-        CompositionLocalProvider(LocalSharedEntryLayout provides this, LocalCardLift provides 10.dp) {
+        CompositionLocalProvider(
+            LocalSharedEntryLayout provides this,
+            LocalCardLift provides 10.dp,
+            // No Surface sits under the lens to set it, and the default is pure black.
+            LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+        ) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .onSizeChanged { stage = it }
-                    // Fills the strip a raised page leaves at the bottom with the page's last row, so it reads as more page.
-                    .drawBehind {
-                        val shift = pageShift.value
-                        if (frozen != null && shift < 0f) {
-                            drawImage(
-                                frozen,
-                                srcOffset = IntOffset(0, frozen.height - 1),
-                                srcSize = IntSize(frozen.width, 1),
-                                dstOffset = IntOffset(0, (size.height + shift).toInt() - 1),
-                                dstSize = IntSize(size.width.toInt(), ceil(-shift).toInt() + 1),
-                            )
-                        }
-                    },
+                    .onSizeChanged { stage = it },
             ) {
                 if (frozen != null) {
                     Image(
@@ -213,6 +204,23 @@ fun LensOverlayContent(
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize().graphicsLayer { translationY = pageShift.value },
                         contentScale = ContentScale.FillBounds,
+                    )
+                    // A raised page leaves a strip at the bottom. The last row above the page's
+                    // navigation bar fills it and covers that bar, so it reads as more page.
+                    Box(
+                        Modifier.fillMaxSize().drawBehind {
+                            val shift = pageShift.value
+                            if (shift >= 0f) return@drawBehind
+                            val end = size.height - insets.getBottom(this)
+                            val row = (end * frozen.height / size.height).toInt() - 1
+                            drawImage(
+                                frozen,
+                                srcOffset = IntOffset(0, row.coerceIn(0, frozen.height - 1)),
+                                srcSize = IntSize(frozen.width, 1),
+                                dstOffset = IntOffset(0, (end + shift).toInt() - 1),
+                                dstSize = IntSize(size.width.toInt(), ceil(size.height - end - shift).toInt() + 1),
+                            )
+                        },
                     )
                 }
                 Box(
@@ -299,18 +307,16 @@ fun LensOverlayContent(
                                     SheetKind.Word -> CandidateSheet(
                                         candidates = state.candidates,
                                         selectedCandidate = state.selectedCandidate,
-                                        knownWords = state.knownWords,
                                         note = state.entries.firstOrNull()?.let { entry -> state.notes[entry.expression] }.orEmpty(),
                                         onSelectCandidate = onSelectCandidate,
-                                        onToggleKnown = onToggleKnown,
                                         onExpand = onExpand,
                                         onClearSelection = onClearSelection,
                                         onCopy = onCopy,
-                                        onMine = onMine,
+                                        context = state.context,
                                         onSpeak = onSpeak,
-                                        onSpeakSentence = state.sentence
+                                        onSpeakSentence = state.context
                                             ?.takeIf { onSpeak != null }
-                                            ?.let { sentence -> { onSpeak?.invoke(sentence) } },
+                                            ?.let { sentence -> { onSpeak?.invoke(sentence.text) } },
                                         onSaveNote = onSaveNote,
                                     )
                                     SheetKind.NoEntry -> NoEntryCard(
@@ -339,6 +345,7 @@ fun LensOverlayContent(
                         noteFor = { entry -> state.notes[entry.expression].orEmpty() },
                         onSaveNote = onSaveNote,
                         onSpeak = onSpeak,
+                        context = state.context,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

@@ -9,10 +9,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.elianiva.jisholens.data.AppContainer
+import com.elianiva.jisholens.ui.components.LocalWordStudy
+import com.elianiva.jisholens.ui.components.rememberWordStudy
 import com.elianiva.jisholens.ui.screens.SearchScreen
 import com.elianiva.jisholens.ui.theme.JishoLensTheme
 
@@ -43,12 +46,14 @@ class LookupActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.surface,
                 ) {
-                    SearchScreen(
-                        container = container,
-                        onOpenDictionaries = null,
-                        initialQuery = text,
-                        onClose = { finish() },
-                    )
+                    CompositionLocalProvider(LocalWordStudy provides rememberWordStudy(container)) {
+                        SearchScreen(
+                            container = container,
+                            onOpenDictionaries = null,
+                            initialQuery = text,
+                            onClose = { finish() },
+                        )
+                    }
                 }
             }
         }

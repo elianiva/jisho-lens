@@ -6,12 +6,13 @@ import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.elianiva.jisholens.data.DictionaryRepository
+import com.elianiva.jisholens.data.HistoryRepository
 import com.elianiva.jisholens.data.NotesRepository
-import com.elianiva.jisholens.data.SettingsRepository
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.ScanWord
+import com.elianiva.jisholens.domain.WordContext
+import com.elianiva.jisholens.domain.sentenceAround
 import com.elianiva.jisholens.domain.decodeReaderText
-import com.elianiva.jisholens.domain.headword
 import com.elianiva.jisholens.domain.readerFormat
 import com.elianiva.jisholens.domain.readerLines
 import kotlinx.coroutines.CancellationException
@@ -39,6 +40,9 @@ data class ReaderUiState(
     val line: String? get() = lines.getOrNull(selectedLine)
     val word: ScanWord? get() = candidates.getOrNull(selectedCandidate)
     val entries: List<Entry> get() = word?.entries.orEmpty()
+
+    /** The sentence the selected word is in, for the card, the note, and speech. */
+    val context: WordContext? get() = line?.let { line -> word?.let { sentenceAround(line, it.start, it.end) } }
 }
 
 /**
@@ -51,14 +55,12 @@ data class ReaderUiState(
 class ReaderViewModel(
     context: Context,
     private val repository: DictionaryRepository,
-    private val settings: SettingsRepository,
     private val notes: NotesRepository,
+    private val history: HistoryRepository,
 ) : ViewModel() {
     private val context = context.applicationContext
     private val _state = MutableStateFlow(ReaderUiState())
     val state: StateFlow<ReaderUiState> = _state.asStateFlow()
-    val knownWords: StateFlow<Set<String>> = settings.knownWords
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
     val savedNotes: StateFlow<Map<String, String>> = notes.notes
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     private var selectionJob: Job? = null
@@ -111,7 +113,8 @@ class ReaderViewModel(
             _state.update {
                 if (it.selectedLine == lineIndex) it.copy(candidates = words) else it
             }
-            words.firstOrNull()?.entries?.firstOrNull()?.let { settings.recordLookup(it.expression) }
+            val word = words.firstOrNull() ?: return@launch
+            word.entries.firstOrNull()?.let { history.record(it, sentenceAround(line, word.start, word.end)) }
         }
     }
 
@@ -134,12 +137,6 @@ class ReaderViewModel(
 
     fun collapse() {
         _state.update { it.copy(expanded = false) }
-    }
-
-    fun toggleKnown() {
-        val expression = _state.value.word?.headword() ?: return
-        val known = expression in knownWords.value
-        viewModelScope.launch { settings.setKnown(expression, !known) }
     }
 
     fun saveNote(expression: String, note: String) {

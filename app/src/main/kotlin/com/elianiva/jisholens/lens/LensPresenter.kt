@@ -4,12 +4,14 @@ import android.graphics.Bitmap
 import android.graphics.Rect
 import com.elianiva.jisholens.data.DictionaryRepository
 import com.elianiva.jisholens.data.OcrBoxes
+import com.elianiva.jisholens.data.HistoryRepository
 import com.elianiva.jisholens.data.NotesRepository
 import com.elianiva.jisholens.data.SettingsRepository
 import com.elianiva.jisholens.domain.Coverage
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.ScanWord
-import com.elianiva.jisholens.domain.headword
+import com.elianiva.jisholens.domain.WordContext
+import com.elianiva.jisholens.domain.sentenceAround
 import com.elianiva.jisholens.domain.pageCoverage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -65,8 +67,8 @@ data class LensUiState(
     val word: ScanWord? get() = candidates.getOrNull(selectedCandidate)
     val entries: List<Entry> get() = word?.entries.orEmpty()
 
-    /** The sentence around the selected word, for the card and for speech. */
-    val sentence: String? get() = line?.let { line -> word?.let { line.sentenceAround(it.start, it.end) } ?: line.text }
+    /** The sentence the selected word is in, for the card, the note, and speech. */
+    val context: WordContext? get() = line?.let { line -> word?.let { sentenceAround(line.text, it.start, it.end) } }
 
     /** How much of the page the reader already knows, counted once per headword. */
     val coverage: Coverage get() = pageCoverage(lineWords.values.flatten(), knownWords)
@@ -88,6 +90,7 @@ class LensPresenter(
     private val repository: DictionaryRepository,
     private val settings: SettingsRepository,
     private val notes: NotesRepository,
+    private val history: HistoryRepository,
     private val reader: LensPageReader,
     private val onDismiss: () -> Unit,
 ) {
@@ -244,7 +247,9 @@ class LensPresenter(
 
     private fun record(word: ScanWord) {
         recordPending = false
-        word.entries.firstOrNull()?.let { entry -> scope.launch { settings.recordLookup(entry.expression) } }
+        val entry = word.entries.firstOrNull() ?: return
+        val context = _state.value.context
+        scope.launch { history.record(entry, context) }
     }
 
     fun selectCandidate(index: Int) {
@@ -270,13 +275,6 @@ class LensPresenter(
             )
         }
         waitingLines?.let(::showLines)
-    }
-
-    fun toggleKnown() {
-        val expression = _state.value.word?.headword() ?: return
-        touch()
-        val known = expression in _state.value.knownWords
-        scope.launch { settings.setKnown(expression, !known) }
     }
 
     fun saveNote(expression: String, note: String) {

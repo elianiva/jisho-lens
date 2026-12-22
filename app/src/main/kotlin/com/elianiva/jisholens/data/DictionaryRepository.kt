@@ -95,6 +95,32 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
             .take(limit)
     }
 
+    /**
+     * The [limit] most common words of rank [from] and up that are not in [skip], for a reader
+     * to learn or to tick off. Empty without a frequency dictionary.
+     */
+    suspend fun commonWords(skip: Set<String>, from: Double, limit: Int): List<Entry> {
+        val found = LinkedHashMap<String, Entry>()
+        var offset = 0
+        while (found.size < limit && offset < COMMON_DEPTH) {
+            // One page per turn, so a tap elsewhere never waits behind the whole walk.
+            val page = onDb { store.mostCommon(COMMON_PAGE, offset, from) }
+            if (page.isEmpty()) break
+            offset += page.size
+            for (word in page) {
+                if (found.size >= limit) break
+                if (word in skip || word in found || word.length == 1 && word[0] in '぀'..'ヿ') continue
+                val entry = onDb {
+                    val term = lookup.lookup(word, limit = 4).firstOrNull { it.expression == word }
+                    term?.takeUnless(::isGrammar)?.let { entries(listOf(it)).single() }
+                }
+                // Jitendex scores a rarely used spelling, such as 為る, below zero.
+                if (entry != null && entry.score >= 0) found[word] = entry
+            }
+        }
+        return found.values.toList()
+    }
+
     suspend fun scan(text: String): List<ScanWord> = onDb {
         val matches = lookup.scan(text)
         val entriesById = entries(matches.flatMap { it.results })
@@ -269,6 +295,17 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
         priority = priority,
     )
 }
+
+/** True for a particle or set phrase in kana, such as にも, which a reader learns as grammar. */
+private fun isGrammar(term: TermResult): Boolean =
+    term.expression.all { it in 'ぁ'..'ゖ' } && term.partsOfSpeech.any { it in GRAMMAR }
+
+private val GRAMMAR = setOf("prt", "conj", "exp", "pn", "adj-pn", "cop", "aux", "aux-v", "aux-adj")
+
+private const val COMMON_PAGE = 200
+
+/** Far enough for any learner's known words, and a stop for a dictionary that matches no term. */
+private const val COMMON_DEPTH = 20_000
 
 /** About a dozen taps of entries. */
 private const val ENTRY_CACHE = 1024

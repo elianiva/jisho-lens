@@ -9,7 +9,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,15 +27,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.StickyNote2
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -75,8 +70,8 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.ScanWord
+import com.elianiva.jisholens.domain.WordContext
 import com.elianiva.jisholens.ui.theme.headword
-import com.elianiva.jisholens.ui.theme.palette
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -93,21 +88,19 @@ import kotlinx.coroutines.launch
 fun CandidateSheet(
     candidates: List<ScanWord>,
     selectedCandidate: Int,
-    knownWords: Set<String>,
     note: String,
     onSelectCandidate: (Int) -> Unit,
-    onToggleKnown: () -> Unit,
     onExpand: () -> Unit,
     onClearSelection: () -> Unit,
     onCopy: (String) -> Unit,
-    onMine: (Entry) -> Unit,
     modifier: Modifier = Modifier,
+    context: WordContext? = null,
     onSpeak: ((String) -> Unit)? = null,
     onSpeakSentence: (() -> Unit)? = null,
     onSaveNote: ((String, String) -> Unit)? = null,
 ) {
     val entry = candidates.getOrNull(selectedCandidate)?.entries?.firstOrNull() ?: return
-    val known = entry.expression in knownWords
+    val known = LocalWordStudy.current?.isKnown(entry.expression) == true
     var editingNote by remember(entry.expression) { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -196,40 +189,15 @@ fun CandidateSheet(
                 page = if (candidates.size > 1) selectedCandidate to candidates.size else null,
                 onLongPress = { onCopy(entry.expression) },
                 longPressLabel = "Copy ${entry.expression}",
+                context = context,
                 actions = {
-                    if (onSpeak != null) {
-                        SoftCircleButton(
-                            onClick = { onSpeak(entry.expression) },
-                            contentDescription = "Pronounce ${entry.expression}",
-                            onLongClick = onSpeakSentence,
-                            longClickLabel = if (onSpeakSentence != null) "Read the sentence aloud" else null,
-                        ) {
-                            Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(20.dp))
-                        }
-                    }
-                    AnkiButton(
-                        sentKey = entry.expression,
-                        onMine = { onMine(entry) },
-                        contentDescription = "Make an Anki note for ${entry.expression}",
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (onSaveNote != null) {
-                        SoftCircleButton(
-                            onClick = { editingNote = true },
-                            contentDescription = if (note.isBlank()) {
-                                "Add a note for ${entry.expression}"
-                            } else {
-                                "Edit the note for ${entry.expression}"
-                            },
-                            tint = if (note.isBlank()) MaterialTheme.colorScheme.onSurface else MaterialTheme.palette.sun.strong,
-                        ) {
-                            Icon(Icons.AutoMirrored.Rounded.StickyNote2, null, Modifier.size(19.dp))
-                        }
-                    }
-                    KnownMark(
-                        known = known,
-                        onToggle = onToggleKnown,
-                        contentDescription = "Known word ${entry.expression}",
+                    EntryActions(
+                        entry = entry,
+                        context = context,
+                        note = note,
+                        onEditNote = if (onSaveNote != null) ({ editingNote = true }) else null,
+                        onSpeak = onSpeak?.let { speak -> { speak(entry.expression) } },
+                        onSpeakSentence = onSpeakSentence,
                     )
                 },
             )
@@ -370,6 +338,7 @@ fun ExpandedEntrySheet(
     noteFor: (Entry) -> String = { "" },
     onSaveNote: ((String, String) -> Unit)? = null,
     onSpeak: ((String) -> Unit)? = null,
+    context: WordContext? = null,
 ) {
     // The linked words opened from this page, newest last.
     var trail by remember(entries) { mutableStateOf(emptyList<List<Entry>>()) }
@@ -450,6 +419,8 @@ fun ExpandedEntrySheet(
                             note = noteFor(entry),
                             onSaveNote = onSaveNote?.let { save -> { value -> save(entry.expression, value) } },
                             onSpeak = onSpeak?.let { speak -> { speak(entry.expression) } },
+                            // A word reached through a link was not in the sentence.
+                            context = context.takeIf { trail.isEmpty() },
                         )
                     }
                 }

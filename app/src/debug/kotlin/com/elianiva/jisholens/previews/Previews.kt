@@ -46,7 +46,16 @@ import com.elianiva.jisholens.ui.screens.ReaderContent
 import com.elianiva.jisholens.ui.screens.ReaderUiState
 import com.elianiva.jisholens.ui.screens.ScanContent
 import com.elianiva.jisholens.ui.screens.ScanHomeContent
-import com.elianiva.jisholens.domain.Lookup
+import com.elianiva.jisholens.data.AnkiAccess
+import com.elianiva.jisholens.data.AnkiDeck
+import com.elianiva.jisholens.domain.EarlierMeeting
+import com.elianiva.jisholens.domain.WordContext
+import com.elianiva.jisholens.domain.WordMemory
+import com.elianiva.jisholens.ui.components.AnkiStatus
+import com.elianiva.jisholens.ui.components.EntryActions
+import com.elianiva.jisholens.ui.components.LocalWordStudy
+import com.elianiva.jisholens.ui.components.WordStudy
+import androidx.compose.runtime.CompositionLocalProvider
 import com.elianiva.jisholens.ui.screens.ScanUiState
 import com.elianiva.jisholens.ui.screens.SearchContent
 import com.elianiva.jisholens.ui.screens.SearchUiState
@@ -75,9 +84,22 @@ private val noMedia: suspend (Long, String) -> ByteArray? = { _, _ -> null }
 private fun Frame(dark: Boolean, unit: UnitColor = UnitColor.VIRTUAL_SINGER, content: @Composable () -> Unit) {
     JishoLensTheme(darkTheme = dark, dynamicColor = false, unitColor = unit) {
         WithoutDecorativeMotion {
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) { content() }
+            CompositionLocalProvider(LocalWordStudy provides SampleStudy) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) { content() }
+            }
         }
     }
+}
+
+/** 見る is in Anki, and 食べる was looked up before in another sentence. */
+private object SampleStudy : WordStudy {
+    override fun anki(entry: Entry) = if (entry.expression == "見る") AnkiStatus.Added else AnkiStatus.Absent
+    override suspend fun checkAnki(entry: Entry) = Unit
+    override fun addToAnki(entry: Entry, context: WordContext?) = Unit
+    override fun isKnown(expression: String) = expression == "見る"
+    override fun setKnown(expression: String, known: Boolean) = Unit
+    override fun earlier(entry: Entry, context: WordContext?): EarlierMeeting? =
+        if (entry.expression == "食べる") EarlierMeeting(3, WordContext("朝ごはんを食べる時間がない。", 5, 8), 0) else null
 }
 
 @Composable
@@ -88,6 +110,7 @@ private fun Search(
     notes: Map<String, String> = emptyMap(),
     onSaveNote: ((String, String) -> Unit)? = null,
     onSpeak: ((String) -> Unit)? = null,
+    common: List<Entry> = emptyList(),
 ) {
     SearchContent(
         state = state,
@@ -104,6 +127,7 @@ private fun Search(
         onSaveNote = onSaveNote,
         onSpeak = onSpeak,
         onSearchDefinitions = {},
+        common = common,
     )
 }
 
@@ -138,8 +162,18 @@ fun Catalogue() = Dictionaries(false, ImportState.Idle, emptyList())
 @Preview(name = "Search recents", widthDp = W, heightDp = H)
 @Composable
 fun SearchRecents() = Frame(false) {
-    Search(SearchUiState(), recents = listOf("食べる", "日本語", "見る", "ありがとう", "お疲れ様"))
+    Search(SearchUiState(), recents = listOf("食べる", "日本語", "見る", "ありがとう", "お疲れ様"), common = Samples.common)
 }
+
+@Preview(name = "Search recents dark", widthDp = W, heightDp = H)
+@Composable
+fun SearchRecentsDark() = Frame(true) {
+    Search(SearchUiState(), recents = listOf("食べる", "日本語", "見る", "ありがとう", "お疲れ様"), common = Samples.common)
+}
+
+@Preview(name = "Search first time", widthDp = W, heightDp = H)
+@Composable
+fun SearchFirstTime() = Frame(false) { Search(SearchUiState(), common = Samples.common) }
 
 @Preview(name = "Search results", widthDp = W, heightDp = H)
 @Composable
@@ -194,22 +228,22 @@ fun EntryCardDark() = Frame(true) {
     Box(Modifier.padding(16.dp)) { EntryCard(Samples.taberu, noMedia, onQuery = {}, onSaveNote = {}) }
 }
 
-@Preview(name = "Compact entry deinflected", widthDp = W, heightDp = 760)
+@Preview(name = "Compact entry deinflected", widthDp = W, heightDp = 860)
 @Composable
 fun CompactEntryDeinflected() = Frame(false) {
-    Box(Modifier.padding(16.dp)) { CompactEntryCard(Samples.taberareta, onExpand = {}, onSpeak = {}) }
+    Box(Modifier.padding(16.dp)) { CompactEntryCard(Samples.taberareta, onExpand = {}, actions = { EntryActions(Samples.taberareta, onEditNote = {}, onSpeak = {}) }) }
 }
 
-@Preview(name = "Compact entry deinflected dark", widthDp = W, heightDp = 760)
+@Preview(name = "Compact entry deinflected dark", widthDp = W, heightDp = 860)
 @Composable
 fun CompactEntryDeinflectedDark() = Frame(true) {
-    Box(Modifier.padding(16.dp)) { CompactEntryCard(Samples.taberareta, onExpand = {}, onSpeak = {}) }
+    Box(Modifier.padding(16.dp)) { CompactEntryCard(Samples.taberareta, onExpand = {}, actions = { EntryActions(Samples.taberareta, onEditNote = {}, onSpeak = {}) }) }
 }
 
 @Preview(name = "Compact entry suru noun", widthDp = W, heightDp = 520)
 @Composable
 fun CompactEntrySuruNoun() = Frame(false) {
-    Box(Modifier.padding(16.dp)) { CompactEntryCard(Samples.gousei, onExpand = {}, onSpeak = {}) }
+    Box(Modifier.padding(16.dp)) { CompactEntryCard(Samples.gousei, onExpand = {}, actions = { EntryActions(Samples.gousei, onEditNote = {}, onSpeak = {}) }) }
 }
 
 @Preview(name = "Full entry Jitendex", widthDp = W, heightDp = 2100)
@@ -226,27 +260,31 @@ fun ScanHomeReady() = Frame(false) { Home(dark = false) }
 @Composable
 fun ScanHomeDark() = Frame(true) { Home(dark = true) }
 
-/** Noon on 10 December 2026 in Tokyo, with lookups on three of the last five days. */
+/** The whole page, tall enough not to scroll. */
+@Preview(name = "Scan home whole", widthDp = W, heightDp = 1500)
 @Composable
-private fun Home(dark: Boolean) {
-    val zone = java.time.ZoneId.of("Asia/Tokyo")
-    val now = java.time.ZonedDateTime.of(2026, 12, 10, 12, 0, 0, 0, zone).toInstant().toEpochMilli()
-    val hour = 3_600_000L
-    val words = listOf("食べる", "友達", "美味しい", "ラーメン", "昨日", "行く", "読む", "猫", "勉強", "辞書")
-    val lookups = words.mapIndexed { index, word -> Lookup(word, now - index * hour) } +
-        listOf(Lookup("雨", now - 26 * hour), Lookup("傘", now - 74 * hour))
+fun ScanHomeWhole() = Frame(false) { Home(dark = false) }
+
+/** Noon on 10 December 2026 in Tokyo, after a week of reading. */
+@Composable
+private fun Home(dark: Boolean, words: List<WordMemory> = Samples.memories, known: Int = 1284) {
     ScanHomeContent(
         hasDictionary = true,
         onOpenDictionaries = {},
         onCamera = {},
         onGallery = {},
         assistant = true,
-        knownCount = 1284,
-        lookups = lookups,
-        now = now,
-        zone = zone,
+        known = remember { List(known) { "known$it" }.toSet() },
+        words = words,
+        common = Samples.common,
+        now = Samples.noon,
+        zone = Samples.tokyo,
     )
 }
+
+@Preview(name = "Scan home first day", widthDp = W, heightDp = H)
+@Composable
+fun ScanHomeFirstDay() = Frame(false) { Home(dark = false, words = emptyList(), known = 0) }
 
 @Preview(name = "Scan home no dictionary", widthDp = W, heightDp = H)
 @Composable
@@ -355,12 +393,18 @@ private fun SettingsPreview(dark: Boolean, unit: UnitColor = UnitColor.VIRTUAL_S
         onFullText = {},
         onOpenDictionaries = {},
         onOpenLink = {},
+        anki = AnkiAccess.Granted,
+        decks = listOf(AnkiDeck(1, "Default"), AnkiDeck(2, "Jisho Lens")),
     )
 }
 
 @Preview(name = "Settings", widthDp = W, heightDp = H)
 @Composable
 fun SettingsLight() = SettingsPreview(false)
+
+@Preview(name = "Settings all", widthDp = W, heightDp = 1700)
+@Composable
+fun SettingsAll() = SettingsPreview(false)
 
 @Preview(name = "Settings dark", widthDp = W, heightDp = H)
 @Composable
@@ -490,12 +534,10 @@ private fun Lens(state: LensUiState, dark: Boolean = false, showPage: Boolean = 
             lookUp = { emptyList() },
             onTap = { _, _ -> },
             onSelectCandidate = {},
-            onToggleKnown = {},
             onExpand = {},
             onCollapse = {},
             onClearSelection = {},
             onCopy = {},
-            onMine = {},
             onToggleStudy = {},
             onClose = {},
             onSaveNote = { _, _ -> },
@@ -627,6 +669,19 @@ fun LensAlternatives() = Lens(
     ),
 )
 
+@Preview(name = "Lens alternatives short screen", widthDp = 360, heightDp = 592)
+@Composable
+fun LensAlternativesShortScreen() = Lens(
+    lensState(
+        candidates = listOf(
+            ScanWord("食べ", 5, 7, listOf(Samples.taberu)),
+            selectedTabeta,
+            ScanWord("食べさせられた", 5, 8, listOf(Samples.taberareta)),
+        ),
+        selectedLine = 1,
+    ),
+)
+
 @Preview(name = "Lens no entry", widthDp = W, heightDp = H)
 @Composable
 fun LensNoEntry() = Lens(lensState(selectedLine = 2))
@@ -711,19 +766,16 @@ fun KanjiMissing() = Kanji(KanjiUiState(character = "食", loading = false))
 private fun Reader(state: ReaderUiState) = Frame(false) {
     ReaderContent(
         state = state,
-        knownWords = setOf("ラーメン"),
         notes = emptyMap(),
         loadMedia = noMedia,
         lookUp = { emptyList() },
         onOpenFile = {},
         onTap = { _, _ -> },
         onSelectCandidate = {},
-        onToggleKnown = {},
         onExpand = {},
         onCollapse = {},
         onClearSelection = {},
         onCopy = {},
-        onMine = {},
         onSaveNote = { _, _ -> },
         onSpeak = {},
     )
@@ -761,19 +813,16 @@ fun WideRail() = Frame(false) {
         AppNavigationRail(current = TopLevel.Read, onOpen = {})
         ReaderContent(
             state = ReaderUiState(fileName = "chapter-01.txt", lines = Samples.readerLines, selectedLine = 1),
-            knownWords = emptySet(),
             notes = emptyMap(),
             loadMedia = noMedia,
             lookUp = { emptyList() },
             onOpenFile = {},
             onTap = { _, _ -> },
             onSelectCandidate = {},
-            onToggleKnown = {},
             onExpand = {},
             onCollapse = {},
             onClearSelection = {},
             onCopy = {},
-            onMine = {},
             modifier = Modifier.weight(1f),
         )
     }

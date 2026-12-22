@@ -2,7 +2,6 @@ package com.elianiva.jisholens.lens
 
 import com.elianiva.jisholens.ui.theme.Space
 import androidx.compose.material.icons.automirrored.rounded.Notes
-import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
@@ -97,7 +96,7 @@ internal fun LensTopBar(
 
 /**
  * What the lens sees: a pulsing dot while it reads, then the line count, or in study
- * mode the words on the page with the known ones in a lime bubble.
+ * mode how many words on the page the reader knows.
  */
 @Composable
 private fun MetaPill(state: LensUiState, container: Color) {
@@ -111,7 +110,7 @@ private fun MetaPill(state: LensUiState, container: Color) {
             .height(48.dp)
             .sheetCard(container, shape = CircleShape, outline = lensOutline(), lift = LocalCardLift.current)
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
-            .padding(start = Space.lg, end = if (study) Space.sm else Space.lg),
+            .padding(start = Space.lg, end = Space.lg),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.sm),
     ) {
@@ -133,16 +132,13 @@ private fun MetaPill(state: LensUiState, container: Color) {
                 Text("Reading", style = MaterialTheme.typography.labelLargeEmphasized)
             }
             study -> {
-                Icon(Icons.Rounded.Translate, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("${coverage.total} words", style = MaterialTheme.typography.labelLargeEmphasized)
                 Text(
-                    "${coverage.known} known",
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(palette.lime.wash)
-                        .padding(horizontal = Space.md, vertical = Space.xs),
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(color = palette.lime.strong)) { append(coverage.known.toString()) }
+                        append(" of ${coverage.total} known")
+                    },
                     style = MaterialTheme.typography.labelLargeEmphasized,
-                    color = palette.lime.strong,
+                    maxLines = 1,
                 )
             }
             else -> {
@@ -251,7 +247,7 @@ internal fun NoEntryCard(
             onClick = { onCopy(surface) },
             icon = { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(16.dp)) },
         )
-        PillButton("Dismiss", onClick = onClearSelection)
+        PillButton("Close", onClick = onClearSelection)
     }
 }
 

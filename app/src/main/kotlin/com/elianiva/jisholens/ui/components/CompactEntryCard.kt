@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -29,7 +28,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.StickyNote2
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,7 +47,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
@@ -63,12 +63,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.elianiva.jisholens.dictionary.Glossary
-import kotlinx.serialization.json.JsonArray
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.PitchAccent
 import com.elianiva.jisholens.domain.PitchShape
+import com.elianiva.jisholens.domain.WordContext
 import com.elianiva.jisholens.domain.LadderStep
 import com.elianiva.jisholens.domain.deinflectionLadder
+import com.elianiva.jisholens.domain.glossLines
 import com.elianiva.jisholens.domain.grammarOf
 import com.elianiva.jisholens.domain.deinflectionPhrase
 import com.elianiva.jisholens.domain.isHigh
@@ -84,7 +85,7 @@ import com.elianiva.jisholens.ui.theme.palette
  * The card that sits over a frozen screen and under a selection.
  *
  * A mono line on top tells how the word was reached. The headword follows with its reading,
- * the pitch drawn in its pattern's color, small chips, and the first two senses. Tapping the
+ * the pitch drawn in its pattern's color, small chips, and the first senses. Tapping the
  * card opens the full entry, and a long press runs [onLongPress], such as copying the word.
  */
 @Composable
@@ -93,21 +94,25 @@ fun CompactEntryCard(
     onExpand: () -> Unit,
     modifier: Modifier = Modifier,
     onKanji: ((Char) -> Unit)? = null,
-    onSpeak: (() -> Unit)? = null,
     note: String = "",
     onEditNote: (() -> Unit)? = null,
     expandDescription: String = "Open the full entry",
     page: Pair<Int, Int>? = null,
     onLongPress: (() -> Unit)? = null,
     longPressLabel: String? = null,
-    actions: (@Composable RowScope.() -> Unit)? = null,
+    context: WordContext? = null,
+    actions: (@Composable () -> Unit)? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     val palette = MaterialTheme.palette
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val senses = remember(entry) { senses(entry.glossary) }
+    val senses = remember(entry) { glossLines(entry.glossary) }
     val phrase = remember(entry) { deinflectionPhrase(entry.deinflectionReasons, senses.firstOrNull()) }
-    val ladder = remember(entry) { deinflectionLadder(entry.deinflectionReasons, entry.deinflectionForms, senses.firstOrNull()) }
+    // The card must leave the tapped line in sight, so a short screen gets less of the entry.
+    val short = LocalWindowInfo.current.containerSize.height < with(LocalDensity.current) { SHORT_SCREEN.toPx() }
+    val ladder = remember(entry, short) {
+        if (short) emptyList() else deinflectionLadder(entry.deinflectionReasons, entry.deinflectionForms, senses.firstOrNull())
+    }
     Column(
         modifier
             .fillMaxWidth()
@@ -170,7 +175,7 @@ fun CompactEntryCard(
         EntryChips(entry, pitch, Modifier.padding(top = Space.sm))
         GrammarChips(entry, Modifier.padding(top = Space.sm))
         if (ladder.isNotEmpty()) InflectionLadder(ladder, Modifier.padding(top = Space.lg))
-        if (senses.isNotEmpty()) TwoSenses(senses, Modifier.padding(top = if (ladder.isEmpty()) Space.md else Space.lg))
+        if (senses.isNotEmpty()) FirstSenses(senses, if (short) 1 else 2, Modifier.padding(top = if (ladder.isEmpty()) Space.md else Space.lg))
         if (ladder.isEmpty()) phrase?.meaning?.let { meaning ->
             Text(
                 text = "“$meaning”",
@@ -199,20 +204,11 @@ fun CompactEntryCard(
                 )
             }
         }
-        if (actions != null || onSpeak != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = Space.lg),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.sm),
-            ) {
-                if (onSpeak != null) {
-                    SoftCircleButton(onClick = onSpeak, contentDescription = "Pronounce ${entry.expression}") {
-                        Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(20.dp))
-                    }
-                }
-                actions?.invoke(this)
-            }
+        // Without a sentence the reminder has nothing to recall, so only the full entry counts it.
+        LocalWordStudy.current?.earlier(entry, context)?.takeIf { !short && it.context != null }?.let { meeting ->
+            EarlierMeetingCard(meeting, Modifier.padding(top = Space.md))
         }
+        if (actions != null) Box(Modifier.padding(top = Space.lg)) { actions() }
     }
 }
 
@@ -503,12 +499,12 @@ private fun NestedStep(
     }
 }
 
-/** The first two senses, one line each with the lead gloss bold, then a count of the rest. */
+/** The first [count] senses, one line each with the lead gloss bold, then a count of the rest. */
 @Composable
-private fun TwoSenses(senses: List<String>, modifier: Modifier = Modifier) {
+private fun FirstSenses(senses: List<String>, count: Int, modifier: Modifier = Modifier) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-        senses.take(2).forEachIndexed { index, sense ->
+        senses.take(count).forEachIndexed { index, sense ->
             val split = leadGlossEnd(sense)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(28.dp)) {
@@ -530,7 +526,7 @@ private fun TwoSenses(senses: List<String>, modifier: Modifier = Modifier) {
                 )
             }
         }
-        val rest = senses.size - 2
+        val rest = senses.size - count
         if (rest > 0) {
             Text(
                 text = if (rest == 1) "+1 more sense" else "+$rest more senses",
@@ -541,14 +537,8 @@ private fun TwoSenses(senses: List<String>, modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * One line per sense. Jitendex marks its gloss lists, which leaves out the part-of-speech
- * pills; any other glossary is flattened, which joins its senses with `;`.
- */
-internal fun senses(glossary: JsonArray): List<String> =
-    Glossary.senseLines(glossary).ifEmpty {
-        Glossary.text(glossary).split(';').map(String::trim).filter(String::isNotEmpty)
-    }
+/** Below this window height the card would cover the line it explains. */
+private val SHORT_SCREEN = 700.dp
 
 /** Where the lead gloss of a sense ends: at its first comma outside parentheses. */
 private fun leadGlossEnd(sense: String): Int {

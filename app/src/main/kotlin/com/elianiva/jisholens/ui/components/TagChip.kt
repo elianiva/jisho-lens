@@ -18,7 +18,10 @@ import com.elianiva.jisholens.domain.EntryTag
 import com.elianiva.jisholens.ui.theme.palette
 
 /** Tags that mean "you will meet this word often". */
-private val priorityTags = setOf("common", "P", "ichi1", "news1", "spec1", "gai1")
+private val priorityTags = setOf("common", "P", "ichi1", "news1", "spec1", "gai1", JITENDEX_COMMON)
+
+/** Jitendex marks a common word with a star, which says little on its own. */
+private const val JITENDEX_COMMON = "★"
 
 /**
  * A tag from the dictionary as a soft pill. Tags for frequent words are lime, like JLPT
@@ -29,11 +32,11 @@ fun TagChip(tag: EntryTag, onClick: (EntryTag) -> Unit, modifier: Modifier = Mod
     val priority = tag.name in priorityTags
     val palette = MaterialTheme.palette
     Text(
-        text = tag.name,
+        text = if (tag.name == JITENDEX_COMMON) "common" else tag.name,
         modifier = modifier
             .clip(CircleShape)
             .background(if (priority) palette.lime.wash else palette.faint)
-            .then(if (tag.notes != null) Modifier.clickable(onClickLabel = "What ${tag.name} means") { onClick(tag) } else Modifier)
+            .then(if (tag.notes != null) Modifier.clickable(onClickLabel = "What this tag means") { onClick(tag) } else Modifier)
             .heightIn(min = Sizes.chip)
             .wrapContentHeight()
             .padding(horizontal = Space.md),

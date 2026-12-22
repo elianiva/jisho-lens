@@ -11,7 +11,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,6 +31,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.elianiva.jisholens.domain.dictionaryName
 import com.elianiva.jisholens.ui.theme.Hue
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
 import com.elianiva.jisholens.ui.theme.palette
@@ -49,18 +49,22 @@ fun SectionHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.sm),
     ) {
-        Text(
-            title,
-            style = MaterialTheme.typography.titleMediumEmphasized.copy(localeList = JapaneseLocale),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        if (count != null) CountBubble(count)
-        if (trailing != null) {
-            Spacer(Modifier.weight(1f))
-            trailing()
+        // One group takes the free width, so the action ends on the right edge.
+        Row(
+            Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.sm),
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMediumEmphasized.copy(localeList = JapaneseLocale),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (count != null) CountBubble(count)
         }
+        trailing?.invoke()
     }
 }
 
@@ -145,13 +149,6 @@ fun dictionaryHue(title: String): Hue {
     val hues = listOf(palette.sky, palette.berry, palette.lilac, palette.mint, palette.sun, palette.lime)
     return hues[Math.floorMod(dictionaryName(title).hashCode(), hues.size)]
 }
-
-/** `Jitendex.org [2026-11-23]` reads as `Jitendex`: the date stamp and the domain are noise. */
-fun dictionaryName(title: String): String =
-    title.replace(Regex("""\s*[\[(][^\])]*[\])]"""), "")
-        .removeSuffix(".org").removeSuffix(".com")
-        .trim()
-        .ifEmpty { title }
 
 /**
  * How a scanned word reached its dictionary form: the word as written, then each rule

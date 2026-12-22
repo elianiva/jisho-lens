@@ -24,23 +24,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.BottomSheetScaffold
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.ContainedLoadingIndicator
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.SheetValue
@@ -75,7 +66,6 @@ import com.elianiva.jisholens.ui.components.CandidatePills
 import com.elianiva.jisholens.ui.components.EntryCard
 import com.elianiva.jisholens.ui.components.Mascot
 import com.elianiva.jisholens.ui.components.MascotMood
-import com.elianiva.jisholens.ui.components.MonoLabel
 import com.elianiva.jisholens.ui.components.SoftCircleButton
 import com.elianiva.jisholens.ui.components.sheetCard
 import com.elianiva.jisholens.ui.theme.palette
@@ -97,7 +87,7 @@ fun ScanScreen(
         key = imagePath,
         factory = viewModelFactory {
             initializer {
-                ScanViewModel(context.applicationContext, container.repository, container.notes, container.settings, container.ocr, imagePath)
+                ScanViewModel(context.applicationContext, container.repository, container.notes, container.history, container.ocr, imagePath)
             }
         },
     )
@@ -311,6 +301,7 @@ private fun ScanSheet(
                         note = notes[entry.expression].orEmpty(),
                         onSaveNote = onSaveNote?.let { save -> { value -> save(entry.expression, value) } },
                         onSpeak = onSpeak?.let { speak -> { speak(entry.expression) } },
+                        context = state.context,
                     )
                 }
             }

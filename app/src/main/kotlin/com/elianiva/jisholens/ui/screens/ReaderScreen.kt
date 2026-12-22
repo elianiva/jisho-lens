@@ -42,16 +42,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FileOpen
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material3.Icon
 import com.elianiva.jisholens.ui.components.PawLoader
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.MediumFlexibleTopAppBar
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.text.SpanStyle
@@ -60,7 +56,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import com.elianiva.jisholens.ui.components.MonoLabel
 import com.elianiva.jisholens.ui.components.PillButton
 import com.elianiva.jisholens.ui.components.SoftCircleButton
 import com.elianiva.jisholens.ui.theme.palette
@@ -82,10 +77,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.elianiva.jisholens.data.AppContainer
-import com.elianiva.jisholens.data.buildAnkiNote
-import com.elianiva.jisholens.data.mineToAnki
 import com.elianiva.jisholens.domain.Entry
-import com.elianiva.jisholens.domain.ScanWord
 import com.elianiva.jisholens.ui.components.CandidateSheet
 import com.elianiva.jisholens.ui.components.sheetCard
 import com.elianiva.jisholens.ui.components.EmptyState
@@ -104,12 +96,11 @@ fun ReaderScreen(
     val viewModel: ReaderViewModel = viewModel(
         factory = viewModelFactory {
             initializer {
-                ReaderViewModel(context.applicationContext, container.repository, container.settings, container.notes)
+                ReaderViewModel(context.applicationContext, container.repository, container.notes, container.history)
             }
         },
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val knownWords by viewModel.knownWords.collectAsStateWithLifecycle()
     val notes by viewModel.savedNotes.collectAsStateWithLifecycle()
     val speaker = rememberTextSpeaker()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -118,23 +109,18 @@ fun ReaderScreen(
 
     ReaderContent(
         state = state,
-        knownWords = knownWords,
         notes = notes,
         loadMedia = container.repository::media,
         lookUp = container.repository::linked,
         onOpenFile = { picker.launch(arrayOf("*/*")) },
         onTap = viewModel::tap,
         onSelectCandidate = viewModel::selectCandidate,
-        onToggleKnown = viewModel::toggleKnown,
         onExpand = viewModel::expand,
         onCollapse = viewModel::collapse,
         onClearSelection = viewModel::clearSelection,
         onCopy = { word ->
             val clipboard = context.getSystemService(ClipboardManager::class.java)
             clipboard?.setPrimaryClip(ClipData.newPlainText("Jisho Lens", word))
-        },
-        onMine = { entry ->
-            runCatching { context.mineToAnki(buildAnkiNote(entry, state.line)) }
         },
         onSaveNote = viewModel::saveNote,
         onSpeak = speaker?.let { voice -> { word: String -> voice.speak(word) } },
@@ -146,19 +132,16 @@ fun ReaderScreen(
 @Composable
 fun ReaderContent(
     state: ReaderUiState,
-    knownWords: Set<String>,
     notes: Map<String, String>,
     loadMedia: suspend (Long, String) -> ByteArray?,
     lookUp: suspend (String) -> List<Entry>,
     onOpenFile: () -> Unit,
     onTap: (line: Int, offset: Int) -> Unit,
     onSelectCandidate: (Int) -> Unit,
-    onToggleKnown: () -> Unit,
     onExpand: () -> Unit,
     onCollapse: () -> Unit,
     onClearSelection: () -> Unit,
     onCopy: (String) -> Unit,
-    onMine: (Entry) -> Unit,
     modifier: Modifier = Modifier,
     onSaveNote: ((String, String) -> Unit)? = null,
     onSpeak: ((String) -> Unit)? = null,
@@ -174,16 +157,13 @@ fun ReaderContent(
         CompositionLocalProvider(LocalSharedEntryLayout provides this) {
             ReaderPage(
                 state = state,
-                knownWords = knownWords,
                 notes = notes,
                 onOpenFile = onOpenFile,
                 onTap = onTap,
                 onSelectCandidate = onSelectCandidate,
-                onToggleKnown = onToggleKnown,
                 onExpand = onExpand,
                 onClearSelection = onClearSelection,
                 onCopy = onCopy,
-                onMine = onMine,
                 onSaveNote = onSaveNote,
                 onSpeak = onSpeak,
             )
@@ -202,6 +182,7 @@ fun ReaderContent(
                         noteFor = { entry -> notes[entry.expression].orEmpty() },
                         onSaveNote = onSaveNote,
                         onSpeak = onSpeak,
+                        context = state.context,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -213,16 +194,13 @@ fun ReaderContent(
 @Composable
 private fun ReaderPage(
     state: ReaderUiState,
-    knownWords: Set<String>,
     notes: Map<String, String>,
     onOpenFile: () -> Unit,
     onTap: (line: Int, offset: Int) -> Unit,
     onSelectCandidate: (Int) -> Unit,
-    onToggleKnown: () -> Unit,
     onExpand: () -> Unit,
     onClearSelection: () -> Unit,
     onCopy: (String) -> Unit,
-    onMine: (Entry) -> Unit,
     onSaveNote: ((String, String) -> Unit)?,
     onSpeak: ((String) -> Unit)?,
 ) {
@@ -321,18 +299,15 @@ private fun ReaderPage(
                                     CandidateSheet(
                                         candidates = state.candidates,
                                         selectedCandidate = state.selectedCandidate,
-                                        knownWords = knownWords,
                                         note = state.entries.firstOrNull()?.let { entry -> notes[entry.expression] }.orEmpty(),
                                         onSelectCandidate = onSelectCandidate,
-                                        onToggleKnown = onToggleKnown,
-                                        onExpand = onExpand,
+                                                                onExpand = onExpand,
                                         onClearSelection = onClearSelection,
                                         onCopy = onCopy,
-                                        onMine = onMine,
-                                        onSpeak = onSpeak,
-                                        onSpeakSentence = state.line
+                                                                onSpeak = onSpeak,
+                                        onSpeakSentence = state.context
                                             ?.takeIf { onSpeak != null }
-                                            ?.let { sentence -> { onSpeak?.invoke(sentence) } },
+                                            ?.let { sentence -> { onSpeak?.invoke(sentence.text) } },
                                         onSaveNote = onSaveNote,
                                         modifier = Modifier.padding(top = Space.xxxl),
                                     )

@@ -13,6 +13,7 @@ import androidx.lifecycle.lifecycleScope
 import com.elianiva.jisholens.data.AppContainer
 import com.elianiva.jisholens.ui.navigation.AppRoot
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -23,10 +24,18 @@ class MainActivity : ComponentActivity() {
         get() = (application as JishoLensApp).container
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        var ready = false
+        installSplashScreen().setKeepOnScreenCondition { !ready }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         handleIntent(intent)
+        // Not from the composition: a splash that waits for a frame, and a frame that waits
+        // for the splash, would hold each other up.
+        lifecycleScope.launch {
+            container.settings.settings.first()
+            container.dictionaries.first { it != null }
+            ready = true
+        }
         setContent {
             AppRoot(
                 container = container,

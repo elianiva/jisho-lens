@@ -14,6 +14,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,6 +22,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.elianiva.jisholens.domain.Entry
+import com.elianiva.jisholens.domain.WordContext
+import com.elianiva.jisholens.domain.wordKey
+import com.elianiva.jisholens.ui.theme.Sizes
 import com.elianiva.jisholens.ui.theme.palette
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -40,17 +45,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import com.elianiva.jisholens.ui.theme.headword
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
@@ -58,7 +58,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
-import kotlinx.coroutines.launch
 
 /** The big pill for a screen's one main action: ink, or faint when [tonal]. It gives a little when pressed. */
 @Composable
@@ -89,34 +88,33 @@ fun LargeActionButton(
 }
 
 /**
- * Makes an Anki note. It turns into a mint In Anki with a check once it is sent, and a
- * small paper plane takes off from it, loops up and away, and fades.
+ * Adds the word to Anki. Once AnkiDroid has saved it, the button turns into a mint In Anki with
+ * a check, and a small paper plane takes off from it, loops up and away, and fades. A word that
+ * is there already shows In Anki from the start.
  */
 @Composable
-fun AnkiButton(
-    sentKey: Any,
-    onMine: () -> Unit,
-    contentDescription: String,
-    modifier: Modifier = Modifier,
-) {
+fun AnkiButton(study: WordStudy, entry: Entry, context: WordContext?, modifier: Modifier = Modifier) {
     val palette = MaterialTheme.palette
     val haptic = LocalHapticFeedback.current
-    var sent by remember(sentKey) { mutableStateOf(false) }
+    val word = wordKey(entry.expression, entry.reading)
+    val status = study.anki(entry)
+    val sent = status == AnkiStatus.Added
     val source = remember { MutableInteractionSource() }
-    val scope = rememberCoroutineScope()
-    val flight = remember(sentKey) { Animatable(1f) }
+    val flight = remember(word) { Animatable(1f) }
     val plane = palette.mint.strong
     val motion = LocalDecorativeMotion.current
-    fun send() {
-        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-        onMine()
-        if (!sent && motion) {
-            scope.launch {
+    LaunchedEffect(study, word) { study.checkAnki(entry) }
+    // The plane flies for a card that was just saved, not for one that was there all along.
+    var adding by remember(word) { mutableStateOf(false) }
+    LaunchedEffect(word, status) {
+        if (adding && sent) {
+            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+            if (motion) {
                 flight.snapTo(0f)
                 flight.animateTo(1f, tween(900, easing = LinearEasing))
             }
         }
-        sent = true
+        adding = status == AnkiStatus.Adding
     }
     val container by animateColorAsState(
         if (sent) palette.mint.wash else MaterialTheme.colorScheme.onSurface,
@@ -152,25 +150,37 @@ fun AnkiButton(
             .heightIn(min = 48.dp)
             .clip(CircleShape)
             .background(container)
-            .clickable(interactionSource = source, indication = null, role = Role.Button) { send() }
-            .clearAndSetSemantics {
-                this.contentDescription = contentDescription
-                if (sent) stateDescription = "In Anki"
-                role = Role.Button
-                onClick { send(); true }
+            .clickable(
+                interactionSource = source,
+                indication = null,
+                enabled = status == AnkiStatus.Absent,
+                role = Role.Button,
+            ) { study.addToAnki(entry, context) }
+            .semantics {
+                contentDescription = when (status) {
+                    AnkiStatus.Absent -> "Add ${entry.expression} to Anki"
+                    AnkiStatus.Adding -> "Adding ${entry.expression} to Anki"
+                    AnkiStatus.Added -> "${entry.expression} is in Anki"
+                }
             }
-            .padding(horizontal = Space.xxl, vertical = Space.md),
+            // Tight sides: beside three round buttons on a small phone, the label needs the room.
+            .padding(horizontal = Space.sm, vertical = Space.md),
         contentAlignment = Alignment.Center,
     ) {
         AnimatedContent(
-            targetState = sent,
+            targetState = status,
             transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.8f)) togetherWith fadeOut() },
             label = "anki-label",
-        ) { done ->
+        ) { shown ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                if (done) Icon(Icons.Rounded.Check, contentDescription = null, tint = content, modifier = Modifier.size(16.dp))
+                if (shown == AnkiStatus.Added) Icon(Icons.Rounded.Check, contentDescription = null, tint = content, modifier = Modifier.size(Sizes.iconSm))
                 Text(
-                    text = if (done) "In Anki" else "Add to Anki",
+                    text = when (shown) {
+                        AnkiStatus.Absent -> "Add to Anki"
+                        AnkiStatus.Adding -> "Adding"
+                        AnkiStatus.Added -> "In Anki"
+                    },
+                    maxLines = 1,
                     style = MaterialTheme.typography.labelLargeEmphasized,
                     color = content,
                 )

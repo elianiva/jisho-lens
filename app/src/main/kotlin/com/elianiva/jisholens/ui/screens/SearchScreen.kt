@@ -22,12 +22,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -36,17 +34,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.automirrored.rounded.ManageSearch
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -69,8 +62,9 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.elianiva.jisholens.data.AppContainer
 import com.elianiva.jisholens.ui.components.EmptyState
 import com.elianiva.jisholens.ui.components.Mascot
-import com.elianiva.jisholens.ui.components.MonoLabel
+import com.elianiva.jisholens.ui.components.NewWordRow
 import com.elianiva.jisholens.ui.components.WordPill
+import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.ui.components.jellyIn
 import com.elianiva.jisholens.ui.components.MascotMood
 import com.elianiva.jisholens.ui.components.EntryCard
@@ -97,6 +91,7 @@ fun SearchScreen(
                     repository = container.repository,
                     settings = container.settings,
                     notes = container.notes,
+                    history = container.history,
                     savedStateHandle = createSavedStateHandle(),
                     initialQuery = initialQuery,
                 )
@@ -107,10 +102,13 @@ fun SearchScreen(
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
     val scope = rememberCoroutineScope()
     val recents by viewModel.recents.collectAsStateWithLifecycle()
+    val common by container.commonWords.collectAsStateWithLifecycle()
     val notes by viewModel.savedNotes.collectAsStateWithLifecycle()
-    val dictionaries by container.dictionaries.collectAsStateWithLifecycle()
+    val dictionaries = container.dictionaries.collectAsStateWithLifecycle().value
     val speaker = rememberTextSpeaker()
     val status = when {
+        // Not read yet: the search is on its way, and says so itself if it is slow.
+        dictionaries == null -> DictionaryStatus.Ready
         dictionaries.isEmpty() -> DictionaryStatus.None
         dictionaries.none { it.enabled } -> DictionaryStatus.AllOff
         else -> DictionaryStatus.Ready
@@ -119,6 +117,8 @@ fun SearchScreen(
     SearchContent(
         state = state,
         recents = recents,
+        common = common,
+        onKnown = { word -> scope.launch { container.settings.setKnown(word, true) } },
         status = status,
         loadMedia = container.repository::media,
         onQueryChange = viewModel::onQueryChange,
@@ -166,6 +166,8 @@ fun SearchContent(
     onOpenKanji: ((Char) -> Unit)? = null,
     onSpeak: ((String) -> Unit)? = null,
     onSearchDefinitions: (() -> Unit)? = null,
+    common: List<Entry> = emptyList(),
+    onKnown: (String) -> Unit = {},
 ) {
     val body: @Composable (Modifier) -> Unit = { bodyModifier ->
         Column(
@@ -193,6 +195,8 @@ fun SearchContent(
                     onSpeak = onSpeak,
                     onClear = onClear,
                     onSearchDefinitions = onSearchDefinitions,
+                    common = common,
+                    onKnown = onKnown,
                 )
             }
         }
@@ -281,6 +285,8 @@ private fun SearchBody(
     onSpeak: ((String) -> Unit)?,
     onClear: () -> Unit,
     onSearchDefinitions: (() -> Unit)?,
+    common: List<Entry>,
+    onKnown: (String) -> Unit,
 ) {
     when {
         status == DictionaryStatus.None -> TwoFifthsDown {
@@ -355,30 +361,54 @@ private fun SearchBody(
                 },
             )
         }
-        recents.isNotEmpty() -> Column(Modifier.fillMaxWidth().padding(horizontal = Space.screen)) {
-            Row(
-                Modifier.fillMaxWidth().padding(top = Space.md, bottom = Space.sm),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // The header takes the free width itself, so Clear ends on the right margin.
-                SectionHeader("Recent", Modifier.weight(1f), count = recents.size)
-                // Shifted by the text button's own inset, so the word ends on the margin.
-                TextButton(onClick = onClearRecents, modifier = Modifier.offset(x = Space.md)) { Text("Clear") }
-            }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(Space.sm),
-                verticalArrangement = Arrangement.spacedBy(Space.sm),
-            ) {
-                recents.forEachIndexed { index, word ->
-                    WordPill(word, onClick = { onPickQuery(word) }, Modifier.jellyIn(word, appear = true, delayMillis = index * 45))
-                }
-            }
-        }
+        recents.isNotEmpty() || common.isNotEmpty() -> SearchStart(recents, common, onPickQuery, onClearRecents, onKnown)
         else -> TwoFifthsDown {
             EmptyState(
                 mood = MascotMood.Idle,
                 title = "Look up a word",
             )
+        }
+    }
+}
+
+/** The page before a search: what was searched lately, then common words the reader may not know yet. */
+@Composable
+private fun SearchStart(
+    recents: List<String>,
+    common: List<Entry>,
+    onPickQuery: (String) -> Unit,
+    onClearRecents: () -> Unit,
+    onKnown: (String) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = Space.screen, end = Space.screen, top = Space.sm, bottom = Space.xxl),
+        verticalArrangement = Arrangement.spacedBy(Space.sm),
+    ) {
+        if (recents.isNotEmpty()) {
+            item(key = "recents") {
+                Column(Modifier.padding(bottom = Space.lg)) {
+                    SectionHeader("Recent") {
+                        // Shifted by the text button's own inset, so the word ends on the margin.
+                        TextButton(onClick = onClearRecents, modifier = Modifier.offset(x = Space.md)) { Text("Clear") }
+                    }
+                    FlowRow(
+                        modifier = Modifier.padding(top = Space.xs),
+                        horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                        verticalArrangement = Arrangement.spacedBy(Space.sm),
+                    ) {
+                        recents.forEachIndexed { index, word ->
+                            WordPill(word, onClick = { onPickQuery(word) }, Modifier.jellyIn(word, appear = true, delayMillis = index * 45))
+                        }
+                    }
+                }
+            }
+        }
+        if (common.isNotEmpty()) {
+            item(key = "common") { SectionHeader("Common words", Modifier.animateItem()) }
+            items(common, key = { "word:${it.expression}" }) { entry ->
+                NewWordRow(entry, onOpen = onPickQuery, onKnown = onKnown, Modifier.animateItem())
+            }
         }
     }
 }

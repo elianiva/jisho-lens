@@ -36,12 +36,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import com.elianiva.jisholens.ui.components.LogoMark
 import com.elianiva.jisholens.ui.components.TabGlyph
 import com.elianiva.jisholens.ui.components.TabIcon
 import com.elianiva.jisholens.ui.components.pressScale
 import com.elianiva.jisholens.ui.components.Gaze
 import com.elianiva.jisholens.ui.components.LocalGaze
+import com.elianiva.jisholens.ui.components.LocalWordStudy
+import com.elianiva.jisholens.ui.components.rememberWordStudy
 import com.elianiva.jisholens.ui.components.gazeSource
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.animation.core.Animatable
@@ -74,7 +78,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -135,21 +138,13 @@ fun AppRoot(
     onScanConsumed: () -> Unit = {},
 ) {
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
-    val dictionaries by container.dictionaries.collectAsStateWithLifecycle()
+    val stored by container.dictionaries.collectAsStateWithLifecycle()
     val components by container.components.statuses.collectAsStateWithLifecycle()
     val headwordTypeface by container.headwordFont.typeface.collectAsStateWithLifecycle()
 
-    LaunchedEffect(Unit) {
-        container.refreshDictionaries()
-    }
-
-    val loaded = settings
-    if (loaded == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            LoadingIndicator()
-        }
-        return
-    }
+    // MainActivity keeps the splash screen up until both are read.
+    val loaded = settings ?: return
+    val dictionaries = stored ?: return
 
     JishoLensTheme(
         darkTheme = loaded.theme.isDark(isSystemInDarkTheme()),
@@ -194,7 +189,7 @@ fun AppRoot(
 
         val barVisible = current != null
         val gaze = remember { Gaze() }
-        CompositionLocalProvider(LocalGaze provides gaze) {
+        CompositionLocalProvider(LocalGaze provides gaze, LocalWordStudy provides rememberWordStudy(container)) {
         Scaffold(
             modifier = Modifier.gazeSource(gaze),
             bottomBar = {
@@ -442,7 +437,11 @@ internal fun AppNavigationBar(current: TopLevel?, onOpen: (TopLevel) -> Unit) {
 @Composable
 private fun DockTab(item: TopLevel, selected: Boolean, onOpen: (TopLevel) -> Unit, open: State<Float>) {
     Row(
-        modifier = Modifier.tabSelectable(item, selected, onOpen).clipToBounds(),
+        modifier = Modifier
+            .tabSelectable(item, selected, onOpen)
+            // A closed tab's name has no width, so a screen reader cannot find it there.
+            .semantics { contentDescription = item.label }
+            .clipToBounds(),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {

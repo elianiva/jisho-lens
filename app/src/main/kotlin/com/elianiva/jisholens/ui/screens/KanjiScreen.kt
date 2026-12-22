@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -64,8 +63,8 @@ import com.elianiva.jisholens.domain.KanjiDetail
 import com.elianiva.jisholens.domain.KanjiStats
 import com.elianiva.jisholens.ui.components.CompactEntryCard
 import com.elianiva.jisholens.ui.components.EmptyState
+import com.elianiva.jisholens.ui.components.EntryActions
 import com.elianiva.jisholens.ui.components.MascotMood
-import com.elianiva.jisholens.ui.components.MonoLabel
 import com.elianiva.jisholens.ui.components.NoteEditorDialog
 import com.elianiva.jisholens.ui.components.TagChip
 import com.elianiva.jisholens.ui.components.rememberTextSpeaker
@@ -198,10 +197,17 @@ private fun KanjiBody(
                     entry = entry,
                     onExpand = { onOpenWord(entry.expression) },
                     onKanji = onOpenKanji,
-                    onSpeak = onSpeak?.let { speak -> { speak(entry.expression) } },
                     note = note,
                     onEditNote = if (onSaveNote != null) ({ editingNote = true }) else null,
                     expandDescription = "Look up ${entry.expression}",
+                    actions = {
+                        EntryActions(
+                            entry = entry,
+                            note = note,
+                            onEditNote = if (onSaveNote != null) ({ editingNote = true }) else null,
+                            onSpeak = onSpeak?.let { speak -> { speak(entry.expression) } },
+                        )
+                    },
                 )
                 if (editingNote) {
                     NoteEditorDialog(

@@ -61,7 +61,7 @@ fun OnboardingScreen(
     onDone: () -> Unit,
 ) {
     val context = LocalContext.current
-    val dictionaries by container.dictionaries.collectAsStateWithLifecycle()
+    val dictionaries = container.dictionaries.collectAsStateWithLifecycle().value.orEmpty()
     val importState by container.importController.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val importFile = rememberDictionaryImporter()

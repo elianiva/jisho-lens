@@ -97,7 +97,7 @@ fun DictionariesScreen(
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val dictionaries by container.dictionaries.collectAsStateWithLifecycle()
+    val dictionaries = container.dictionaries.collectAsStateWithLifecycle().value.orEmpty()
     val importState by container.importController.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var pendingDelete by remember { mutableStateOf<DictionaryRecord?>(null) }
@@ -421,16 +421,15 @@ private fun DictionaryRow(
 }
 
 /**
- * The kind and revision on one line, and the entry count a dictionary actually contributes
- * on its own line, so a wrap never splits them at a separator.
+ * The revision, then what the dictionary contributes. The unit of the count names its kind,
+ * so both lines fit beside the switch on a 360 dp phone.
  */
 private fun DictionaryRecord.summaryLine(): String {
     val kind = DictionaryCatalog.kindOf(this)
-    val head = listOfNotNull(kind?.label, revisionLabel(revision)).joinToString(" · ")
     val count = when (kind) {
         DictionaryKind.KANJI -> listOfNotNull(counts.positive("kanji")?.let { "%,d kanji".format(it) })
         DictionaryKind.FREQUENCY -> listOfNotNull(
-            (counts.positive("termMeta") ?: counts.positive("kanjiMeta"))?.let { "%,d entries".format(it) },
+            (counts.positive("termMeta") ?: counts.positive("kanjiMeta"))?.let { "%,d frequencies".format(it) },
         )
         DictionaryKind.PITCH -> listOfNotNull(counts.positive("termMeta")?.let { "%,d pitches".format(it) })
         else -> listOfNotNull(
@@ -438,7 +437,7 @@ private fun DictionaryRecord.summaryLine(): String {
             counts.positive("kanji")?.let { "%,d kanji".format(it) },
         )
     }
-    return if (count.isEmpty()) head else head + "\n" + count.joinToString(" · ")
+    return listOfNotNull(revisionLabel(revision), count.joinToString(" · ").ifEmpty { kind?.label }).joinToString("\n")
 }
 
 /**

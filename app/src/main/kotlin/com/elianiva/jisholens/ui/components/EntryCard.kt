@@ -1,9 +1,6 @@
 package com.elianiva.jisholens.ui.components
 
 import com.elianiva.jisholens.ui.theme.tight
-import com.elianiva.jisholens.ui.theme.Sizes
-import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
 import com.elianiva.jisholens.ui.theme.Radius
 import com.elianiva.jisholens.ui.theme.Space
@@ -16,20 +13,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.SubdirectoryArrowRight
-import androidx.compose.material.icons.automirrored.rounded.TrendingUp
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,15 +25,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.EntryTag
+import com.elianiva.jisholens.domain.WordContext
 import com.elianiva.jisholens.domain.deinflectionPhrase
+import com.elianiva.jisholens.domain.glossLines
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
 import com.elianiva.jisholens.ui.theme.headword
 import kotlinx.serialization.json.JsonArray
@@ -65,6 +50,7 @@ fun EntryCard(
     note: String = "",
     onSaveNote: ((String) -> Unit)? = null,
     onSpeak: (() -> Unit)? = null,
+    context: WordContext? = null,
 ) {
     Column(
         modifier
@@ -74,7 +60,7 @@ fun EntryCard(
             .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow)
             .padding(Space.card),
     ) {
-        EntryHeader(entry, onKanji, onSpeak)
+        EntryHeader(entry, onKanji, onSpeak, context, note, onSaveNote)
         if (entry.glossary != JsonNull && entry.glossary != JsonArray(emptyList())) {
             GlossaryContent(
                 element = entry.glossary,
@@ -102,6 +88,7 @@ fun LazyListScope.entryCardItems(
     note: String = "",
     onSaveNote: ((String) -> Unit)? = null,
     onSpeak: (() -> Unit)? = null,
+    context: WordContext? = null,
 ) {
     val key = "${entry.termId}:${entry.dictionaryId}"
     item(key = "$key:head") {
@@ -113,7 +100,7 @@ fun LazyListScope.entryCardItems(
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .padding(start = Space.card, top = Space.card, end = Space.card, bottom = Space.lg),
         ) {
-            EntryHeader(entry, onKanji, onSpeak)
+            EntryHeader(entry, onKanji, onSpeak, context, note, onSaveNote)
         }
     }
     itemsIndexed(rows, key = { index, _ -> "$key:$index" }) { _, row ->
@@ -134,8 +121,7 @@ fun LazyListScope.entryCardItems(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(bottomStart = Radius.xl, bottomEnd = Radius.xl))
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                // The note button carries its own touch inset, so the card adds less below it.
-                .padding(start = Space.card, top = Space.sm, end = Space.card, bottom = Space.sm),
+                .padding(start = Space.card, top = Space.sm, end = Space.card, bottom = Space.lg),
         ) {
             EntryFooter(entry, note, onSaveNote)
         }
@@ -144,18 +130,31 @@ fun LazyListScope.entryCardItems(
 
 /** The headword with its furigana or pitch, its chips and tags, and how the word was reached. */
 @Composable
-private fun EntryHeader(entry: Entry, onKanji: ((Char) -> Unit)?, onSpeak: (() -> Unit)?) {
+private fun EntryHeader(
+    entry: Entry,
+    onKanji: ((Char) -> Unit)?,
+    onSpeak: (() -> Unit)?,
+    context: WordContext?,
+    note: String,
+    onSaveNote: ((String) -> Unit)?,
+) {
+    var editingNote by remember(entry.expression) { mutableStateOf(false) }
     var selectedTag by remember { mutableStateOf<EntryTag?>(null) }
-    val phrase = remember(entry) { deinflectionPhrase(entry.deinflectionReasons, senses(entry.glossary).firstOrNull()) }
+    val phrase = remember(entry) { deinflectionPhrase(entry.deinflectionReasons, glossLines(entry.glossary).firstOrNull()) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column {
         Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
             DictionaryTag(entry.dictionaryTitle)
             entry.deinflection?.let { surface -> ReachedChain(surface, phrase?.steps.orEmpty()) }
         }
-        // The speak button sits beside the word it speaks, so the header keeps one height on every card.
-        Row(Modifier.fillMaxWidth().padding(top = Space.lg), verticalAlignment = Alignment.Bottom) {
-            Box(Modifier.weight(1f)) {
+        Box(Modifier.padding(top = Space.lg)) {
+            if (entry.ruby.isEmpty()) {
+                Text(
+                    text = entry.expression,
+                    modifier = Modifier.sharedEntryWord(entry),
+                    style = MaterialTheme.typography.displayMediumEmphasized.headword.tight,
+                )
+            } else {
                 RubyText(
                     segments = entry.ruby,
                     baseStyle = MaterialTheme.typography.displayMediumEmphasized.headword,
@@ -164,18 +163,6 @@ private fun EntryHeader(entry: Entry, onKanji: ((Char) -> Unit)?, onSpeak: (() -
                     onKanji = onKanji,
                     modifier = Modifier.sharedEntryWord(entry),
                 )
-                if (entry.ruby.isEmpty()) {
-                    Text(
-                        text = entry.expression,
-                        modifier = Modifier.sharedEntryWord(entry),
-                        style = MaterialTheme.typography.displayMediumEmphasized.headword.tight,
-                    )
-                }
-            }
-            if (onSpeak != null) {
-                SoftCircleButton(onClick = onSpeak, contentDescription = "Pronounce ${entry.expression}") {
-                    Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(Sizes.icon))
-                }
             }
         }
         val pitch = entry.pitch.firstOrNull()
@@ -211,6 +198,27 @@ private fun EntryHeader(entry: Entry, onKanji: ((Char) -> Unit)?, onSpeak: (() -
                 }
             }
         }
+        LocalWordStudy.current?.earlier(entry, context)?.let { EarlierMeetingCard(it, Modifier.padding(top = Space.lg)) }
+        // Above the meanings, so a long entry does not push its buttons off the screen.
+        EntryActions(
+            entry = entry,
+            modifier = Modifier.padding(top = Space.lg),
+            context = context,
+            note = note,
+            onEditNote = if (onSaveNote != null) ({ editingNote = true }) else null,
+            onSpeak = onSpeak,
+        )
+    }
+    if (editingNote && onSaveNote != null) {
+        NoteEditorDialog(
+            note = note,
+            expression = entry.expression,
+            onDismiss = { editingNote = false },
+            onSave = { value ->
+                onSaveNote(value)
+                editingNote = false
+            },
+        )
     }
     selectedTag?.let { tag ->
         AlertDialog(
@@ -227,7 +235,7 @@ private fun EntryHeader(entry: Entry, onKanji: ((Char) -> Unit)?, onSpeak: (() -
 /** The note the reader keeps on this word. */
 @Composable
 private fun EntryFooter(entry: Entry, note: String, onSaveNote: ((String) -> Unit)?) {
-    if (onSaveNote != null) {
+    if (onSaveNote != null && note.isNotBlank()) {
         EntryNote(note = note, onSave = onSaveNote, expression = entry.expression)
     }
 }

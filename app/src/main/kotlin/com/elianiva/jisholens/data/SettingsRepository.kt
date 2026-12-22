@@ -4,15 +4,13 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.elianiva.jisholens.domain.Lookup
-import com.elianiva.jisholens.domain.MAX_LOOKUPS
-import com.elianiva.jisholens.domain.adding
-import com.elianiva.jisholens.domain.decodeLookups
-import com.elianiva.jisholens.domain.encodeLookups
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 enum class AppTheme {
@@ -57,6 +55,8 @@ data class Settings(
     val unitColor: UnitColor = UnitColor.VIRTUAL_SINGER,
     val onboardingComplete: Boolean = false,
     val textDetection: TextDetection = TextDetection.HALF,
+    /** The AnkiDroid deck new cards go to, or null for the app's own. */
+    val ankiDeck: Long? = null,
 )
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings")
@@ -80,8 +80,11 @@ class SettingsRepository(context: Context) {
                 textDetection = runCatching {
                     TextDetection.valueOf(preferences[TEXT_DETECTION].orEmpty())
                 }.getOrDefault(TextDetection.HALF),
+                ankiDeck = preferences[ANKI_DECK],
             )
         }
+        // Recent searches and known words share this file, and neither is a setting.
+        .distinctUntilChanged()
 
     suspend fun setTheme(theme: AppTheme) {
         dataStore.edit { it[THEME] = theme.name }
@@ -99,6 +102,7 @@ class SettingsRepository(context: Context) {
                 .filter { it.isNotBlank() }
                 .toSet()
         }
+        .distinctUntilChanged()
 
     suspend fun setKnown(word: String, known: Boolean) {
         val clean = word.trim().replace('\n', ' ')
@@ -117,6 +121,7 @@ class SettingsRepository(context: Context) {
     val recentSearches: Flow<List<String>> = dataStore.data
         .catch { emit(emptyPreferences()) }
         .map { preferences -> preferences[RECENTS].orEmpty().split('\n').filter { it.isNotBlank() } }
+        .distinctUntilChanged()
 
     suspend fun addRecentSearch(query: String) {
         val clean = query.trim().replace('\n', ' ')
@@ -126,18 +131,6 @@ class SettingsRepository(context: Context) {
             preferences[RECENTS] = (listOf(clean) + current.filter { it != clean })
                 .take(MAX_RECENTS)
                 .joinToString("\n")
-        }
-    }
-
-    /** The last [MAX_LOOKUPS] words looked up anywhere in the app, newest first. */
-    val lookups: Flow<List<Lookup>> = dataStore.data
-        .catch { emit(emptyPreferences()) }
-        .map { preferences -> decodeLookups(preferences[LOOKUPS].orEmpty()) }
-
-    suspend fun recordLookup(expression: String, now: Long = System.currentTimeMillis()) {
-        dataStore.edit { preferences ->
-            val history = decodeLookups(preferences[LOOKUPS].orEmpty()).adding(expression, now)
-            preferences[LOOKUPS] = encodeLookups(history)
         }
     }
 
@@ -161,6 +154,10 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[TEXT_DETECTION] = detection.name }
     }
 
+    suspend fun setAnkiDeck(id: Long?) {
+        dataStore.edit { if (id == null) it.remove(ANKI_DECK) else it[ANKI_DECK] = id }
+    }
+
     suspend fun setOnboardingComplete(complete: Boolean) {
         dataStore.edit { it[ONBOARDING] = complete }
     }
@@ -174,7 +171,22 @@ class SettingsRepository(context: Context) {
         const val MAX_RECENTS = 12
         val ONBOARDING = booleanPreferencesKey("onboarding_complete")
         val KNOWN_WORDS = stringPreferencesKey("known_words")
-        val LOOKUPS = stringPreferencesKey("lookups")
+        val ANKI_DECK = longPreferencesKey("anki_deck")
         val TEXT_DETECTION = stringPreferencesKey("text_detection")
     }
+}
+
+private val LEGACY_LOOKUPS = stringPreferencesKey("lookups")
+
+internal suspend fun Context.hasLegacyLookups(): Boolean = LEGACY_LOOKUPS in settingsDataStore.data.first()
+
+/** Each word and when it was looked up, newest first, from one `millis<TAB>word` per line. */
+internal suspend fun Context.legacyLookups(): List<Pair<String, Long>> =
+    settingsDataStore.data.first()[LEGACY_LOOKUPS].orEmpty().lineSequence().mapNotNull { line ->
+        val at = line.substringBefore('\t', "").toLongOrNull() ?: return@mapNotNull null
+        line.substringAfter('\t').takeIf { it.isNotBlank() }?.let { it to at }
+    }.toList()
+
+internal suspend fun Context.removeLegacyLookups() {
+    settingsDataStore.edit { it.remove(LEGACY_LOOKUPS) }
 }
