@@ -1,0 +1,95 @@
+---
+/** The ending: a line of Japanese to read with a small working lens, then the download. */
+import Beads from "./Beads.astro";
+import CatArt from "./CatArt.astro";
+
+const releases = "https://github.com/elianiva/jisho-lens/releases";
+const words = [
+  { text: "駅", head: "駅", reading: ["え", "き"], high: [0], meaning: "station" },
+  { text: "で", head: "で", reading: [], high: [], meaning: "at, in" },
+  { text: "猫", head: "猫", reading: ["ね", "こ"], high: [0], meaning: "cat" },
+  { text: "が", head: "が", reading: [], high: [], meaning: "marks the subject" },
+  { text: "眠っていた", head: "眠る", reading: ["ね", "む", "る"], high: [1, 2], meaning: "to sleep", from: "was sleeping" },
+];
+const first = 2;
+---
+
+<section class="try" id="try">
+  <h2 class="text-display">Try it yourself</h2>
+  <div class="line" lang="ja" data-line>
+    {words.map((word, index) => (
+      <button type="button" data-word={index} aria-pressed={index === first ? "true" : "false"}>{word.text}</button>
+    ))}
+  </div>
+  <div class="end">
+  <div class="cards" aria-live="polite">
+    <div class="cards-cat"><CatArt rising /></div>
+    {words.map((word, index) => (
+      <div class="card" data-card={index} hidden={index !== first}>
+        <span class="head" lang="ja">{word.head}</span>
+        {word.reading.length > 0 && <Beads reading={word.reading} high={word.high} />}
+        <span class="meaning">{word.meaning}</span>
+        {word.from && <span class="from">{word.from}</span>}
+      </div>
+    ))}
+  </div>
+  <div class="get">
+  <a href={releases} class="button button-rose big">Download for Android</a>
+  <ul>
+    <li>Android 8.0 or later</li>
+    <li>64-bit ARM</li>
+  </ul>
+  <p>It installs beside Jisho Lens 1.x as a new app, and does not read the old <code>jmdict.db</code> file.</p>
+  </div>
+  </div>
+</section>
+
+<style>
+  .try { display: flex; flex-direction: column; align-items: center; padding: clamp(56px, 6vw, 84px) 20px 48px; text-align: center; }
+  .line { display: flex; margin: clamp(26px, 3.1vw, 44px) 0 76px; touch-action: pan-y; user-select: none; font-size: clamp(24px, 8.2vw, 104px); white-space: nowrap; line-height: 1.25; }
+  .line button { padding: 0 0.04em; border: 0; border-radius: 0.2em; background: none; font: inherit; line-height: inherit; cursor: pointer; transition: background-color 0.2s ease, scale 0.3s var(--ease-pop); }
+  .line button:hover { background: color-mix(in oklab, var(--color-sheet) 45%, transparent); }
+  .line button[aria-pressed="true"] { background: var(--color-lemon); color: var(--color-on-candy); scale: 1.06; }
+  .cards { position: relative; border-radius: 32px; background: var(--color-sheet); }
+  .end { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 32px 44px; width: 100%; max-width: 1000px; }
+  .get { display: flex; flex-direction: column; align-items: center; }
+  .cards-cat { position: absolute; right: 34px; bottom: calc(100% - 1px); width: 104px; }
+  .card { display: grid; grid-template-columns: auto 1fr; grid-template-rows: 1fr auto; align-items: center; gap: 6px 20px; min-height: 212px; padding: 18px 30px 26px; text-align: left; }
+  .card :global(.beads) { justify-self: end; font-size: 21px; }
+  .card[hidden] { display: none; }
+  .head { font-size: clamp(64px, 8vw, 104px); line-height: 1.1; white-space: nowrap; }
+  .meaning { font-size: 26px; font-weight: 800; line-height: 1.2; letter-spacing: -0.018em; white-space: nowrap; }
+  .from { justify-self: end; white-space: nowrap; font-size: var(--text-label); padding: 5px 14px; border-radius: 99px; background: var(--color-lilac-wash); }
+  .big { justify-content: center; width: 100%; height: 80px; font-size: 24px; }
+  ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 18px; font-weight: 700; }
+  li { padding: 7px 16px; border-radius: 99px; background: var(--color-sheet); }
+  p { max-width: 25em; margin-top: 16px; text-wrap: balance; }
+  @media (max-width: 760px) {
+    .end { grid-template-columns: minmax(0, 420px); justify-content: center; }
+    .card { gap: 6px 12px; padding-inline: 24px; }
+    .head { font-size: min(16.5vw, 84px); }
+    .meaning { font-size: var(--text-h3); }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .card { animation: jelly 0.38s ease; }
+  }
+  @keyframes jelly { 0% { scale: 0.94 0.9; } 35% { scale: 1.04 0.96; } 65% { scale: 0.98 1.03; } }
+</style>
+
+<script>
+  const line = document.querySelector<HTMLElement>("[data-line]")!;
+  const words = [...line.querySelectorAll<HTMLButtonElement>("[data-word]")];
+  const cards = document.querySelectorAll<HTMLElement>("[data-card]");
+  const pick = (word: HTMLButtonElement) => {
+    if (word.getAttribute("aria-pressed") === "true") return;
+    words.forEach((other) => other.setAttribute("aria-pressed", String(other === word)));
+    cards.forEach((card) => (card.hidden = card.dataset.card !== word.dataset.word));
+  };
+  words.forEach((word) => word.addEventListener("click", () => pick(word)));
+  // Sliding along the line reads each word it passes, as in the lens.
+  line.addEventListener("pointermove", (event) => {
+    if (!event.buttons) return;
+    const word = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLButtonElement>("[data-word]");
+    if (word) pick(word);
+  });
+</script>

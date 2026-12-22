@@ -1,0 +1,77 @@
+---
+import "../styles/global.css";
+
+interface Props {
+  title?: string;
+  /** Keeps a page such as the 404 out of search results. */
+  hidden?: boolean;
+}
+const { title = "Jisho Lens · Read Japanese on any screen", hidden = false } = Astro.props;
+const description =
+  "Jisho Lens is an Android app that reads Japanese on any screen and looks words up in Yomitan dictionaries. Scanning, text recognition, and lookups run on the phone.";
+const url = new URL("/", Astro.site).href;
+const image = new URL("/og.png", Astro.site).href;
+const imageAlt = "Read Japanese on any screen. A cat's paw taps a Japanese word on a phone, and Jisho Lens shows its entry.";
+const source = "https://github.com/elianiva/jisho-lens";
+const app = {
+  "@context": "https://schema.org",
+  "@type": "MobileApplication",
+  name: "Jisho Lens",
+  description,
+  url,
+  image,
+  applicationCategory: "EducationalApplication",
+  operatingSystem: "Android 8.0 or later",
+  downloadUrl: `${source}/releases`,
+  license: `${source}/blob/master/LICENSE`,
+  sameAs: source,
+  author: { "@type": "Person", name: "elianiva", url: "https://elianiva.com" },
+};
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="oklch(0.84 0.1 186)" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="oklch(0.47 0.075 188)" media="(prefers-color-scheme: dark)" />
+    {
+      hidden ? (
+        <meta name="robots" content="noindex" />
+      ) : (
+        <>
+          <meta name="robots" content="index, follow, max-image-preview:large" />
+          <link rel="canonical" href={url} />
+          <meta property="og:type" content="website" />
+          <meta property="og:site_name" content="Jisho Lens" />
+          <meta property="og:url" content={url} />
+          <meta property="og:title" content={title} />
+          <meta property="og:description" content={description} />
+          <meta property="og:image" content={image} />
+          <meta property="og:image:type" content="image/png" />
+          <meta property="og:image:width" content="1200" />
+          <meta property="og:image:height" content="630" />
+          <meta property="og:image:alt" content={imageAlt} />
+          <meta property="og:locale" content="en_US" />
+          <meta name="twitter:card" content="summary_large_image" />
+          <script is:inline type="application/ld+json" set:html={JSON.stringify(app)} />
+        </>
+      )
+    }
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="preload" href="/fonts/allo.woff2" as="font" type="font/woff2" crossorigin />
+    <script is:inline>
+      document.documentElement.classList.add("js");
+    </script>
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>

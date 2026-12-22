@@ -1,0 +1,227 @@
+/* Tailwind without preflight: the page keeps its own small reset below. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+/* Allo with its roundness pinned to the app's 100. The optical size follows the
+   font size on its own. */
+@font-face {
+  font-family: "Allo";
+  src: url("/fonts/allo.woff2") format("woff2");
+  font-weight: 300 800;
+  font-display: swap;
+}
+/* Zen Maru Gothic Bold, the app's headword face, cut to kana and the kanji on the
+   page. Add a kanji to --text and cut it again from the file the app downloads:
+   pyftsubset ZenMaruGothic-Bold.ttf --unicodes="U+3000-303F,U+3040-30FF,U+FF1F" --text="今日昨友達美味読駅雨星猫海電車花眠夜食音済字本魚空雪語画面" --flavor=woff2 */
+@font-face {
+  font-family: "Zen Maru Gothic";
+  src: url("/fonts/zen-maru-gothic.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+/* The page takes the app's colors, from Color.kt. A color pick sets --hue and the
+   field's hue; every tinted color below is built from them. Soda is the default. */
+@property --hue { syntax: "<number>"; inherits: true; initial-value: 215; }
+@property --field-h { syntax: "<number>"; inherits: true; initial-value: 186; }
+
+@theme {
+  --breakpoint-*: initial;
+  --breakpoint-sm: 561px;
+  --breakpoint-md: 761px;
+  --breakpoint-lg: 1001px;
+
+  --font-sans: "Allo", "Zen Maru Gothic", ui-sans-serif, system-ui, sans-serif;
+  --font-jp: "Zen Maru Gothic", "Allo", ui-sans-serif, system-ui, sans-serif;
+
+  /* The whole scale. Allo is wide and round, so big sizes are tracked in, and the
+     word spaces are opened again in the base layer. */
+  --text-display: clamp(45px, 8.6vw, 124px);
+  --text-display--line-height: 0.96;
+  --text-display--letter-spacing: -0.032em;
+  --text-h2: clamp(38px, 5.5vw, 78px);
+  --text-h2--line-height: 1;
+  --text-h2--letter-spacing: -0.028em;
+  --text-h3: 24px;
+  --text-h3--line-height: 1.12;
+  --text-h3--letter-spacing: -0.018em;
+  --text-lead: clamp(18px, 1.55vw, 22px);
+  --text-lead--line-height: 1.42;
+  --text-lead--letter-spacing: -0.012em;
+  --text-body: 17px;
+  --text-body--line-height: 1.45;
+  --text-label: 15px;
+  /* From a heading's baseline to the text under it, clear of its descenders. */
+  --spacing-under: clamp(24px, 2.5vw, 36px);
+
+  --radius-sheet: clamp(28px, 3.6vw, 48px);
+  --radius-card: 28px;
+  --ease-pop: cubic-bezier(0.34, 1.4, 0.5, 1);
+  --ease-glide: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@theme static {
+  --color-field: oklch(0.84 0.1 var(--field-h));
+  --color-sheet: oklch(0.994 0.006 85);
+  --color-card: color-mix(in oklab, var(--color-sheet) 72%, var(--color-soda));
+  --color-raised: color-mix(in oklab, var(--color-sheet) 62%, var(--color-soda));
+  --color-ink: oklch(0.3 0.055 var(--hue));
+  --color-muted: oklch(0.5 0.05 var(--hue));
+  --color-cat: var(--color-sheet);
+  /* The main action. Its labels are white. */
+  --color-rose: oklch(0.69 0.18 3);
+  --color-on-rose: oklch(1 0 0);
+  --color-soda: oklch(0.88 0.07 188);
+  --color-lemon: oklch(0.9 0.13 95);
+  --color-melon: oklch(0.91 0.11 125);
+  --color-pink: oklch(0.82 0.11 0);
+  --color-on-candy: oklch(0.3 0.055 var(--hue));
+  --color-mint: oklch(0.53 0.12 185);
+  --color-lilac: oklch(0.53 0.12 300);
+  --color-sky: oklch(0.53 0.12 240);
+  --color-lilac-wash: oklch(0.94 0.04 300);
+  --color-lilac-candy: oklch(0.84 0.09 300);
+  --color-berry-wash: oklch(0.94 0.04 0);
+
+  /* The backgrounds of the scenes: each candy, let down so ink reads on it. */
+  --stage-lemon: oklch(0.93 0.09 95);
+  --stage-soda: oklch(0.91 0.06 188);
+  --stage-pink: oklch(0.9 0.06 0);
+  --stage-melon: oklch(0.93 0.08 125);
+  --stage-lilac: oklch(0.9 0.055 300);
+  /* The same candies at full strength, for the big words on those backgrounds. */
+  --deep-lemon: oklch(0.83 0.15 90);
+  --deep-soda: oklch(0.77 0.11 188);
+  --deep-pink: oklch(0.77 0.14 0);
+  --deep-melon: oklch(0.79 0.15 128);
+}
+
+@layer base {
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --color-field: oklch(0.47 0.075 var(--field-h));
+      --color-sheet: oklch(0.255 0.03 var(--hue));
+      --color-card: color-mix(in oklab, var(--color-sheet) 89%, var(--color-soda));
+      --color-raised: color-mix(in oklab, var(--color-sheet) 83%, var(--color-soda));
+      --color-ink: oklch(0.96 0.015 var(--hue));
+      --color-muted: oklch(0.85 0.035 var(--hue));
+      --color-mint: oklch(0.86 0.11 185);
+      --color-lilac: oklch(0.86 0.11 300);
+      --color-sky: oklch(0.86 0.11 240);
+      --color-lilac-wash: oklch(0.36 0.05 300);
+      --color-lilac-candy: oklch(0.5 0.09 300);
+      --color-berry-wash: oklch(0.36 0.05 0);
+      --stage-lemon: oklch(0.38 0.055 95);
+      --stage-soda: oklch(0.37 0.05 188);
+      --stage-pink: oklch(0.38 0.06 0);
+      --stage-melon: oklch(0.37 0.055 130);
+      --stage-lilac: oklch(0.37 0.06 300);
+      --deep-lemon: oklch(0.56 0.1 92);
+      --deep-soda: oklch(0.55 0.085 188);
+      --deep-pink: oklch(0.56 0.12 0);
+      --deep-melon: oklch(0.55 0.1 130);
+    }
+  }
+
+  :root {
+    --head: 68px;
+    --page: 1200px;
+    --edge: max(24px, calc((100vw - var(--page)) / 2));
+    transition: --hue 0.6s ease, --field-h 0.6s ease;
+  }
+  @media (max-width: 760px) {
+    :root { --text-display: 13.2vw; }
+  }
+  /* The six colors, with the hues the app gives them. */
+  :root[data-color="blueberry"] { --hue: 271.7; --field-h: 271.7; }
+  :root[data-color="melon"] { --hue: 134.1; --field-h: 134.1; }
+  :root[data-color="strawberry"] { --hue: 2; --field-h: 2; }
+  :root[data-color="orange"] { --hue: 64.6; --field-h: 64.6; }
+  :root[data-color="grape"] { --hue: 319.3; --field-h: 319.3; }
+  /* The strawberry field is already pink, so the main action turns soda, as the app's bar does. */
+  :root[data-color="strawberry"] {
+    --color-rose: var(--color-soda);
+    --color-on-rose: var(--color-on-candy);
+  }
+
+  * { box-sizing: border-box; }
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: calc(var(--head) + 16px);
+    background: var(--color-field);
+    color-scheme: light dark;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+  }
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    font-optical-sizing: auto;
+    color: var(--color-ink);
+    background: var(--color-field);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  h1, h2, h3, p, ul { margin: 0; }
+  /* Headings are cut to their capitals and baseline, so a gap in the layout is the gap you see. */
+  h1, h2, h3 { font-weight: 800; text-wrap: balance; word-spacing: 0.09em; text-box: trim-both cap alphabetic; }
+  h3 { font-size: var(--text-h3); line-height: var(--text-h3--line-height); letter-spacing: var(--text-h3--letter-spacing); }
+  code { font: inherit; font-weight: 700; }
+  p { text-wrap: pretty; }
+  ul { padding: 0; list-style: none; }
+  img, svg { display: block; max-width: 100%; }
+  a { color: inherit; }
+  button { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--color-ink); outline-offset: 3px; }
+  [lang="ja"] { font-family: var(--font-jp); font-weight: 700; }
+  ::selection { background: var(--color-lemon); color: oklch(0.3 0.055 215); }
+}
+
+@layer components {
+  .button {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    height: 56px;
+    padding: 0 28px;
+    border: 0;
+    border-radius: 999px;
+    font-weight: 700;
+    font-size: 18px;
+    letter-spacing: -0.005em;
+    text-decoration: none;
+    cursor: pointer;
+    transition: scale 0.25s var(--ease-pop), background-color 0.2s ease;
+  }
+  .button:hover { scale: 1.04; }
+  .button:active { scale: 0.97; }
+  .button-rose { background: var(--color-rose); color: var(--color-on-rose); }
+  .button-sheet { background: var(--color-sheet); color: var(--color-ink); }
+
+  /* A full-width scene that slides over the end of the one before it. */
+  .slab {
+    position: relative;
+    margin-top: calc(var(--radius-sheet) * -1);
+    padding: clamp(48px, 5.4vw, 76px) var(--edge);
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+    background: var(--slab);
+  }
+
+  /* Things rise into place the first time they scroll into view. */
+  .js .rise { opacity: 0; translate: 0 28px; }
+  .js .rise.in {
+    opacity: 1;
+    translate: 0 0;
+    transition: opacity 0.6s ease, translate 0.8s var(--ease-glide);
+    transition-delay: var(--delay, 0s);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .js .rise { opacity: 1; translate: 0 0; }
+  }
+}

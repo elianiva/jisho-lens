@@ -1,0 +1,215 @@
+---
+/**
+ * The field with Japanese scattered over it, and a lens that shows what each word means.
+ * Over the title it shows the title in Japanese. The lens follows the pointer, and wanders from word to word when nobody moves it.
+ */
+import Cat from "./Cat.astro";
+
+// Places are percentages of the field: first on a wide screen, then on a phone, where some words stay out.
+const words = [
+  { ja: "駅", en: "station", x: 9, y: 22, mx: 14, my: 15 },
+  { ja: "雨", en: "rain", x: 20, y: 47, mx: 10, my: 88, size: 0.8 },
+  { ja: "読む", en: "to read", x: 10, y: 73, mx: 17, my: 67 },
+  { ja: "星", en: "star", x: 19.5, y: 7, mx: 45, my: 9, size: 0.7 },
+  { ja: "猫", en: "cat", x: 29, y: 80, size: 1.1 },
+  { ja: "海", en: "sea", x: 77, y: 7, mx: 91, my: 88, size: 0.75 },
+  { ja: "電車", en: "train", x: 89, y: 25, mx: 80, my: 15 },
+  { ja: "花", en: "flower", x: 81, y: 49, mx: 50, my: 65, size: 0.85 },
+  { ja: "眠い", en: "sleepy", x: 91, y: 71, mx: 83, my: 67 },
+  { ja: "夜", en: "night", x: 69, y: 84, size: 0.9 },
+  { ja: "本", en: "book", x: 4, y: 50, size: 0.6 },
+  { ja: "魚", en: "fish", x: 19, y: 91, size: 0.65 },
+  { ja: "空", en: "sky", x: 96, y: 48, size: 0.65 },
+  { ja: "雪", en: "snow", x: 80, y: 90, size: 0.7 },
+];
+const place = (word: (typeof words)[number]) =>
+  `--x:${word.x}%;--y:${word.y}%;--mx:${word.mx ?? 0}%;--my:${word.my ?? 0}%;--size:${word.size ?? 1}`;
+---
+
+<section class="hero" data-hero>
+  <div class="words" aria-hidden="true" lang="ja">
+    {words.map((word) => <span class:list={["word", !word.mx && "wide"]} style={place(word)}>{word.ja}</span>)}
+  </div>
+  <div class="lens" aria-hidden="true">
+    <div class="glass">
+      <div class="words meanings">
+        {words.map((word) => <span class:list={["word", !word.mx && "wide"]} style={place(word)}>{word.en}</span>)}
+        <span class="title-ja" lang="ja">どんな画面でも<br />日本語が読める</span>
+      </div>
+    </div>
+  </div>
+  <div class="title">
+    <h1 class="text-display">Read Japanese on any screen</h1>
+    <a href="#try" class="button button-rose">Download for Android</a>
+  </div>
+  <Cat rising class="hero-cat" />
+</section>
+
+<style>
+  .hero {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: clamp(480px, calc(100svh - var(--head) - var(--radius-sheet)), 920px);
+    /* Cut at the sides and the bottom, but open at the top, so the lens can pass behind the header. */
+    overflow-x: clip;
+    clip-path: inset(calc(var(--head) * -1) 0 0);
+    text-align: center;
+  }
+  .title {
+    position: relative;
+    margin-block: auto;
+    padding: 28px 20px 24px;
+    pointer-events: none;
+  }
+  .title h1 { max-width: 14ch; margin: 0 auto clamp(34px, 4.2vw, 60px); }
+  .title a { position: relative; z-index: 2; pointer-events: auto; }
+  .hero :global(.hero-cat) { z-index: 2; width: min(62vw, 290px); margin-bottom: -1px; }
+
+  .words { position: absolute; inset: 0; }
+  .word {
+    position: absolute;
+    left: var(--x);
+    top: var(--y);
+    translate: -50% -50%;
+    font-size: calc(clamp(44px, 5.4vw, 76px) * var(--size));
+    line-height: 1;
+    white-space: nowrap;
+    color: color-mix(in oklab, var(--color-field) 62%, var(--color-ink));
+  }
+  .meanings .word { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; color: var(--color-ink); }
+  /* Seven characters to a line, as wide as the title they stand for. */
+  .title-ja {
+    position: absolute;
+    left: var(--tx, 50%);
+    top: var(--ty, 40%);
+    translate: -50% -50%;
+    font-size: calc(var(--text-display) * 0.9);
+    line-height: calc(var(--text-display) * 0.96);
+    white-space: nowrap;
+  }
+
+  /* The logo's magnifier. --lx and --ly are its middle, in pixels of the field. */
+  .lens {
+    --r: clamp(56px, 7vw, 100px);
+    position: absolute;
+    z-index: 1;
+    left: 0;
+    top: 0;
+    width: calc(var(--r) * 2);
+    height: calc(var(--r) * 2);
+    transform: translate(calc(var(--lx, 9vw) - var(--r)), calc(var(--ly, 150px) - var(--r)));
+    pointer-events: none;
+  }
+  .lens::before {
+    content: "";
+    position: absolute;
+    left: 82%;
+    top: 78%;
+    width: 62%;
+    height: 21%;
+    border-radius: 999px;
+    background: var(--lens-ring);
+    transform-origin: 0 50%;
+    rotate: 45deg;
+  }
+  .lens { --lens-ring: #342239; }
+  .glass {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: var(--color-sheet);
+    overflow: hidden;
+  }
+  .lens::after {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    border: 11px solid var(--lens-ring);
+    border-radius: 50%;
+  }
+  .meanings {
+    inset: auto;
+    left: 0;
+    top: 0;
+    width: var(--w, 100vw);
+    height: var(--h, 700px);
+    transform: translate(calc(var(--r) - var(--lx, 9vw)), calc(var(--r) - var(--ly, 150px)));
+  }
+
+  @media (max-width: 760px) {
+    .wide { display: none; }
+    .word { left: var(--mx); top: var(--my); }
+    .meanings .word { font-size: 19px; }
+    .title { padding-top: 72px; }
+  }
+</style>
+
+<script>
+  const hero = document.querySelector<HTMLElement>("[data-hero]")!;
+  const lens = hero.querySelector<HTMLElement>(".lens")!;
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const at = { x: 0, y: 0 };
+  const goal = { x: 0, y: 0 };
+  let visible = false;
+  let steered = 0;
+  let next = 0;
+  let frame = 0;
+
+  const draw = () => {
+    lens.style.setProperty("--lx", `${at.x.toFixed(1)}px`);
+    lens.style.setProperty("--ly", `${at.y.toFixed(1)}px`);
+  };
+  const toWord = () => {
+    const places = [...hero.querySelectorAll<HTMLElement>(".words:not(.meanings) .word")].filter((word) => word.offsetParent);
+    const word = places[(next = (next + 3) % places.length)];
+    goal.x = word.offsetLeft;
+    goal.y = word.offsetTop;
+  };
+  const measure = () => {
+    lens.style.setProperty("--w", `${hero.clientWidth}px`);
+    lens.style.setProperty("--h", `${hero.clientHeight}px`);
+    const field = hero.getBoundingClientRect();
+    const title = hero.querySelector("h1")!.getBoundingClientRect();
+    lens.style.setProperty("--tx", `${title.left + title.width / 2 - field.left}px`);
+    lens.style.setProperty("--ty", `${title.top + title.height / 2 - field.top}px`);
+    toWord();
+    Object.assign(at, goal);
+    draw();
+  };
+  const tick = () => {
+    at.x += (goal.x - at.x) * 0.09;
+    at.y += (goal.y - at.y) * 0.09;
+    draw();
+    frame = visible ? requestAnimationFrame(tick) : 0;
+  };
+
+  measure();
+  document.fonts.ready.then(measure);
+  let width = window.innerWidth;
+  window.addEventListener("resize", () => {
+    // A phone's address bar changes the height alone, which must not move the lens.
+    if (window.innerWidth !== width) measure();
+    width = window.innerWidth;
+  });
+  hero.addEventListener("pointermove", (event) => {
+    const box = hero.getBoundingClientRect();
+    goal.x = event.clientX - box.left;
+    goal.y = event.clientY - box.top;
+    steered = performance.now();
+    if (still) {
+      Object.assign(at, goal);
+      draw();
+    }
+  });
+  if (!still) {
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      if (visible && !frame) frame = requestAnimationFrame(tick);
+    }).observe(hero);
+    setInterval(() => {
+      if (visible && performance.now() - steered > 2500) toWord();
+    }, 2600);
+  }
+</script>

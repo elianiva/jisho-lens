@@ -1,0 +1,63 @@
+---
+/** A cat to pet, dressed for the page's color. cat.ts turns its face, flicks its ears, and floats the hearts. */
+import CatArt from "./CatArt.astro";
+
+interface Props {
+  rising?: boolean;
+  class?: string;
+}
+const { rising = false, class: className } = Astro.props;
+---
+
+<button type="button" class:list={["cat", className]} aria-label="Pet the cat" data-cat data-page-cat>
+  <span class="cat-squish"><CatArt rising={rising} dress="page" /></span>
+  <span class="cat-hearts" aria-hidden="true"></span>
+  <span class="cat-nya" lang="ja" aria-hidden="true">にゃ</span>
+</button>
+
+<style is:global>
+  .cat {
+    position: relative;
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .cat-squish { display: block; transform-origin: 50% 100%; }
+  .cat-hearts { position: absolute; inset: 0; pointer-events: none; }
+  .cat-heart {
+    position: absolute;
+    width: 9%;
+    color: var(--color-pink);
+    animation: cat-heart 1s ease-out both;
+  }
+  .cat-nya {
+    position: absolute;
+    top: -6%;
+    left: 74%;
+    padding: 2px 14px;
+    border-radius: 999px;
+    background: var(--color-lemon);
+    color: var(--color-on-candy);
+    font-size: 18px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .is-petted .cat-squish { animation: cat-squish 0.5s var(--ease-pop); }
+    .cat-nya.say { animation: cat-nya 1.5s ease; }
+  }
+  @keyframes cat-squish { from { scale: 1.08 0.88; } }
+  @keyframes cat-heart {
+    0% { opacity: 0; scale: 0.3; }
+    15% { opacity: 1; scale: 1; }
+    100% { opacity: 0; translate: var(--sway, 0) -420%; }
+  }
+  @keyframes cat-nya {
+    0% { opacity: 0; scale: 0.4; }
+    12%, 80% { opacity: 1; scale: 1; }
+    100% { opacity: 0; }
+  }
+</style>

@@ -1,11 +1,47 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Jisho Lens</title>
-  </head>
-  <body>
-    <h1>Jisho Lens</h1>
-  </body>
-</html>
+---
+import Layout from "../layouts/Layout.astro";
+import Hero from "../components/Hero.astro";
+import Story from "../components/Story.astro";
+import Apart from "../components/Apart.astro";
+import Tiles from "../components/Tiles.astro";
+import Colors from "../components/Colors.astro";
+import Privacy from "../components/Privacy.astro";
+import Try from "../components/Try.astro";
+
+const source = "https://github.com/elianiva/jisho-lens";
+---
+
+<Layout>
+  <header class="relative z-1 flex h-(--head) items-center justify-between gap-4 px-5 sm:px-8">
+    <a href="/" class="flex items-center gap-3 text-[22px] font-extrabold tracking-[-0.03em] no-underline">
+      <img src="/icon.svg" alt="" width="40" height="40" class="rounded-[11px]" />
+      Jisho Lens
+    </a>
+    <a href={source} class="button button-sheet h-11! px-5! text-base!">GitHub</a>
+  </header>
+
+  <main>
+    <Hero />
+    <div class="h-(--radius-sheet) rounded-t-(--radius-sheet) bg-sheet"></div>
+    <Story />
+    <Apart />
+    <Tiles />
+    <Colors />
+    <Privacy />
+    <Try />
+  </main>
+
+  <footer class="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 px-5 pb-10 text-(length:--text-label) font-bold">
+    <a href={source} class="no-underline underline-offset-4 hover:underline">Source code</a>
+    <a href={`${source}/blob/master/LICENSE`} class="no-underline underline-offset-4 hover:underline">MIT License</a>
+    <a href={`${source}/blob/master/CHANGELOG.md`} class="no-underline underline-offset-4 hover:underline">Changelog</a>
+  </footer>
+</Layout>
+
+<script>
+  import { arrive } from "../scripts/arrive";
+  import { wakeCats } from "../scripts/cat";
+
+  wakeCats();
+  arrive(".rise");
+</script>

@@ -1,0 +1,258 @@
+---
+/** The rest of the app, one drawing to a tile, then a row of its real screens. */
+import CatArt from "./CatArt.astro";
+
+const books = [
+  { name: "Jitendex", color: "pink", w: 88, x: 3 },
+  { name: "KANJIDIC", color: "lemon", w: 78, x: -4 },
+  { name: "Jiten", color: "melon", w: 84, x: 5 },
+  { name: "Wadoku Pitch Accent", color: "soda", w: 96, x: -1 },
+];
+const mix = "012310302132001231021301".split("");
+const screens = [
+  { name: "home", dark: true, alt: "The home screen with the lens ready, a word to recall, and the known words" },
+  { name: "lens-word", dark: true, alt: "The lens with the entry for 食べる open" },
+  { name: "deinflected", alt: "The entry for 食べる found from 食べさせられた" },
+  { name: "kanji", dark: true, alt: "The kanji 食 with its readings, meaning, grade, and strokes" },
+  { name: "lens-study", dark: true, alt: "Study mode with furigana and a count of known words" },
+  { name: "reader", alt: "A text file open as lines, with an entry below" },
+  { name: "catalogue", alt: "The starter set of four dictionaries" },
+];
+---
+
+<section class="slab tiles">
+  <div class="grid">
+    <article class="tile rise books-tile" data-tint="soda">
+      <div class="art shelf" aria-hidden="true">
+        <div class="sleeper"><CatArt sleepy /></div>
+        {books.map((book, i) => (
+          <span class="book" style={`--w:${book.w}%;--x:${book.x}%;--i:${3 - i};background:var(--color-${book.color})`}>{book.name}</span>
+        ))}
+      </div>
+      <h3>Bring your own dictionaries</h3>
+      <p>
+        Import Yomitan dictionaries from the built-in catalogue or a .zip file. The first screen downloads a starter set
+        of four, about 50&nbsp;MB, in one tap.
+      </p>
+    </article>
+
+    <article class="tile rise kanji-tile" data-tint="lemon">
+      <div class="art kanji" aria-hidden="true">
+        <span class="big" lang="ja">食</span>
+        <span class="chip" style="left:2%;top:16%" lang="ja">ショク</span>
+        <span class="chip" style="right:2%;top:9%" lang="ja">た.べる</span>
+        <span class="chip" style="left:4%;bottom:15%">9 strokes</span>
+        <span class="chip" style="right:0;bottom:24%">Grade 2</span>
+      </div>
+      <h3>Tap into a kanji</h3>
+      <p>See its readings, meanings, grade, stroke count, and the words that use it.</p>
+    </article>
+
+    <article class="tile rise jar-tile" data-tint="pink">
+      <div class="art jar-art">
+        <div class="jar" data-jar aria-hidden="true">
+          {mix.map((candy, i) => <i data-candy={candy} hidden={i > 13} />)}
+        </div>
+        <button type="button" class="stamp" lang="ja" aria-label="Mark a word as known">済</button>
+      </div>
+      <h3>Fill the jar</h3>
+      <p>Every word you mark as known drops in as a candy.</p>
+    </article>
+
+    <article class="tile rise" data-tint="melon">
+      <div class="art files" aria-hidden="true">
+        {[".txt", ".srt", ".vtt"].map((file, i) => (
+          <span class="file" style={`--i:${i - 1}`}><b>{file}</b><i /><i class="hit" /><i /><i /></span>
+        ))}
+      </div>
+      <h3>Open a file</h3>
+      <p>Read text and subtitle files, and tap any word in them.</p>
+    </article>
+
+    <article class="tile rise" data-tint="lilac">
+      <div class="art select" aria-hidden="true">
+        <span class="menu">Look up in Jisho Lens</span>
+        <span class="text" lang="ja">今日は<mark>雨</mark>だ</span>
+      </div>
+      <h3>Select text anywhere</h3>
+      <p>Choose “Look up in Jisho Lens” from the menu in another app.</p>
+    </article>
+
+    <article class="tile rise" data-tint="soda">
+      <div class="art ways" aria-hidden="true">
+        <span lang="ja">食べる</span><span>taberu</span><span>eat</span>
+      </div>
+      <h3>Search your way</h3>
+      <p>Type Japanese, romaji, or English.</p>
+    </article>
+
+    <article class="tile rise" data-tint="lemon">
+      <div class="art voice" aria-hidden="true">
+        <span class="wave">{[0.4, 0.75, 1, 0.6, 0.9, 0.5, 0.3].map((h, i) => <i style={`--h:${h};--i:${i}`} />)}</span>
+        <span class="note" lang="ja">音</span>
+      </div>
+      <h3>Hear it, note it</h3>
+      <p>Play a word in the phone’s Japanese voice, and save a note on it.</p>
+    </article>
+
+    <article class="tile rise" data-tint="pink">
+      <div class="art next" aria-hidden="true" lang="ja">
+        {["駅", "雨", "空", "星", "本", "魚", "花", "海"].map((word, i) => <span class:list={i === 3 && "new"}>{word}</span>)}
+      </div>
+      <h3>Find your next word</h3>
+      <p>See common words near your level that you have not looked up yet.</p>
+    </article>
+  </div>
+
+  <div class="reel" tabindex="0" role="region" aria-label="Screens from the app">
+    {screens.map((screen) => (
+      <picture>
+        {screen.dark && <source srcset={`/screens/${screen.name}-dark.webp`} media="(prefers-color-scheme: dark)" />}
+        <img src={`/screens/${screen.name}.webp`} width="600" height="1301" alt={screen.alt} loading="lazy" decoding="async" />
+      </picture>
+    ))}
+  </div>
+</section>
+
+<style>
+  .tiles { --slab: var(--color-sheet); border-radius: var(--radius-sheet); padding-bottom: 0; overflow: hidden; }
+  .grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; max-width: var(--page); margin: 0 auto; }
+  .tile { grid-column: span 2; display: flex; flex-direction: column; padding: 0 26px 22px; border-radius: var(--radius-card); background: var(--stage); overflow: hidden; }
+  .books-tile, .kanji-tile { grid-column: span 3; }
+  .jar-tile { --stage: var(--stage-pink); }
+  [data-tint="soda"] { --stage: var(--stage-soda); }
+  [data-tint="lemon"] { --stage: var(--stage-lemon); }
+  [data-tint="pink"] { --stage: var(--stage-pink); }
+  [data-tint="melon"] { --stage: var(--stage-melon); }
+  [data-tint="lilac"] { --stage: var(--stage-lilac); }
+  .tile:last-child { grid-column: span 2; }
+  .art { position: relative; height: 178px; margin-bottom: 24px; }
+  .books-tile .art, .kanji-tile .art { height: 252px; }
+  .tile p { margin-top: 12px; text-wrap: balance; }
+
+  .shelf { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+  .sleeper { width: 136px; margin-bottom: -3px; }
+  .book {
+    display: grid;
+    place-items: center;
+    width: var(--w);
+    height: 36px;
+    margin-left: var(--x);
+    border-radius: 12px;
+    border-left: 14px solid var(--color-sheet);
+    outline: 3px solid var(--stage);
+    color: var(--color-on-candy);
+    font-weight: 800;
+  }
+  .kanji { display: grid; place-items: center; }
+  .big { font-size: 205px; line-height: 1; }
+  .chip { position: absolute; padding: 8px 16px; border-radius: 99px; background: var(--color-sheet); font-weight: 700; }
+
+  .jar-art { display: grid; place-items: end center; }
+  .jar { position: relative; display: flex; flex-wrap: wrap-reverse; align-content: flex-start; justify-content: center; gap: 2px; width: 172px; height: 142px; padding: 7px; border-radius: 30px; background: var(--color-sheet); }
+  .jar::before { content: ""; position: absolute; left: 18%; right: 18%; bottom: 100%; height: 15px; border-radius: 10px 10px 4px 4px; background: var(--color-rose); }
+  .jar i { width: 25px; height: 25px; border-radius: 50%; }
+  .jar i[hidden] { display: none; }
+  .jar :global([data-candy="0"]) { background: var(--color-pink); }
+  .jar :global([data-candy="1"]) { background: var(--color-lemon); }
+  .jar :global([data-candy="2"]) { background: var(--color-soda); }
+  .jar :global([data-candy="3"]) { background: var(--color-melon); }
+  .stamp { position: absolute; right: 0; bottom: 0; width: 68px; height: 68px; border: 0; border-radius: 50%; background: var(--color-rose); color: var(--color-on-rose); font-size: 30px; line-height: 1; cursor: pointer; }
+
+  .files { display: grid; place-items: end center; }
+  .file { grid-area: 1 / 1; display: grid; gap: 10px; align-content: start; width: 116px; height: 150px; padding: 13px; border-radius: 22px; background: var(--color-sheet); outline: 4px solid var(--stage); transform-origin: 50% 120%; rotate: calc(var(--i) * 15deg); translate: calc(var(--i) * 34px) -12px; transition: rotate 0.5s var(--ease-pop), translate 0.5s var(--ease-pop); }
+  .file:nth-child(3) { z-index: 1; }
+  .tile:hover .file { rotate: calc(var(--i) * 22deg); translate: calc(var(--i) * 46px) -16px; }
+  .file i { height: 9px; border-radius: 9px; background: var(--color-raised); }
+  .file .hit { width: 60%; background: var(--color-lemon); }
+
+  .select { display: grid; place-content: end center; justify-items: center; gap: 16px; padding-bottom: 26px; }
+  .select .menu { padding: 11px 18px; border-radius: 16px; background: var(--color-sheet); font-weight: 700; white-space: nowrap; }
+  .select .text { font-size: 42px; line-height: 1.2; }
+  .select mark { position: relative; background: var(--color-soda); color: var(--color-on-candy); }
+  .select mark::before, .select mark::after { content: ""; position: absolute; top: 100%; width: 18px; height: 18px; background: var(--color-lilac); }
+  .select mark::before { right: 100%; border-radius: 50% 0 50% 50%; }
+  .select mark::after { left: 100%; border-radius: 0 50% 50% 50%; }
+
+  .ways { display: grid; align-content: end; gap: 10px; }
+  .ways span { width: fit-content; padding: 5px 20px; border-radius: 99px; background: var(--color-sheet); font-size: 24px; font-weight: 700; line-height: 1.4; }
+  .ways span:nth-child(2) { justify-self: center; }
+  .ways span:nth-child(3) { justify-self: end; }
+
+  .voice { display: flex; align-items: flex-end; justify-content: space-between; }
+  .wave { display: flex; align-items: center; gap: 8px; height: 120px; }
+  .wave i { width: 13px; height: calc(var(--h) * 100%); border-radius: 13px; background: var(--color-ink); }
+  .note { display: grid; place-items: center; width: 104px; height: 104px; border-radius: 14px 14px 40px 14px; background: var(--color-pink); color: var(--color-on-candy); font-size: 54px; line-height: 1; rotate: 7deg; }
+
+  .next { display: grid; grid-template-columns: repeat(4, 1fr); align-content: end; gap: 8px; }
+  .next span { display: grid; place-items: center; height: 68px; border-radius: 18px; background: color-mix(in oklab, var(--color-sheet) 55%, var(--stage)); font-size: 32px; line-height: 1; }
+  .next .new { background: var(--color-rose); color: var(--color-on-rose); rotate: -7deg; scale: 1.12; }
+
+  .reel { display: flex; justify-content: safe center; align-items: flex-start; height: 430px; overflow-y: hidden; gap: 16px; margin: 32px calc(50% - 50vw) 0; padding: 0 24px; overflow-x: auto; scrollbar-width: none; }
+  .reel picture { flex: none; width: 227px; border: 8px solid #342239; border-radius: 38px; overflow: hidden; background: #342239; }
+  .reel picture:nth-child(even) { margin-top: 32px; }
+  .reel img { width: 100%; height: auto; border-radius: 30px; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .books-tile.in .book, .books-tile.in .sleeper { animation: stack 0.6s cubic-bezier(0.4, 0, 0.6, 1) calc(var(--i, 4) * 0.13s) both; }
+    .kanji-tile .chip { animation: bob 4s ease-in-out infinite alternate; }
+    .kanji-tile .chip:nth-child(odd) { animation-delay: -2s; }
+    .ways span { animation: pick 6s infinite; }
+    .ways span:nth-child(2) { animation-delay: 2s; }
+    .ways span:nth-child(3) { animation-delay: 4s; }
+    .wave i { animation: speak 1.1s ease-in-out calc(var(--i) * -0.23s) infinite alternate; }
+    .jar :global(.falling) { animation: fall 0.6s cubic-bezier(0.4, 0, 0.7, 1); }
+    .stamp.hit { animation: hanko 0.45s ease; }
+  }
+  @keyframes stack { 0% { opacity: 0; translate: 0 -160px; } 65% { opacity: 1; translate: 0 0; } 82% { translate: 0 -10px; } 100% { translate: 0 0; } }
+  @keyframes bob { from { translate: 0 -5px; } to { translate: 0 7px; } }
+  @keyframes pick { 0%, 30% { background: var(--color-lemon); color: var(--color-on-candy); scale: 1.08; } 36%, 94% { background: var(--color-sheet); color: var(--color-ink); scale: 1; } }
+  @keyframes speak { to { scale: 1 0.35; } }
+  @keyframes fall { from { translate: 0 -190px; } 65% { translate: 0 0; } 82% { translate: 0 -9px; } }
+  @keyframes hanko { 0% { scale: 0.6 1.5; rotate: -14deg; } 30% { scale: 1.14 0.74; rotate: 0deg; } 60% { scale: 0.96 1.08; rotate: 3deg; } }
+
+  /* Wide enough for the whole row, so it shrinks to fit instead of cutting off the outer phones. */
+  @media (min-width: 1500px) {
+    .reel picture { width: min(227px, calc((100vw - 144px) / 7)); }
+  }
+  @media (max-width: 1000px) {
+    .tile, .tile:last-child { grid-column: span 3; }
+    .books-tile { grid-column: span 6; }
+  }
+  @media (max-width: 620px) {
+    .grid { display: flex; flex-direction: column; }
+    .art { height: 170px; }
+    .reel { height: 360px; }
+    .reel picture { width: 200px; }
+  }
+</style>
+
+<script>
+  // The row starts on its middle phone, so what does not fit is cut off evenly on both sides.
+  const reel = document.querySelector<HTMLElement>(".reel")!;
+  let reelWidth = 0;
+  new ResizeObserver(() => {
+    if (reel.clientWidth === reelWidth) return;
+    reelWidth = reel.clientWidth;
+    reel.scrollLeft = (reel.scrollWidth - reel.clientWidth) / 2;
+  }).observe(reel);
+
+  const jar = document.querySelector<HTMLElement>("[data-jar]")!;
+  const stamp = document.querySelector<HTMLButtonElement>(".stamp")!;
+  stamp.addEventListener("click", () => {
+    stamp.classList.remove("hit");
+    void stamp.offsetWidth;
+    stamp.classList.add("hit");
+    const next = jar.querySelector<HTMLElement>("[hidden]");
+    if (next) {
+      next.hidden = false;
+      next.classList.add("falling");
+    } else {
+      // A full jar starts over.
+      jar.querySelectorAll<HTMLElement>("i").forEach((candy, index) => {
+        candy.hidden = index > 0;
+        candy.classList.toggle("falling", index === 0);
+      });
+    }
+  });
+</script>

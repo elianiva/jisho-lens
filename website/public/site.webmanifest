@@ -1,0 +1,8 @@
+{
+  "name": "Jisho Lens",
+  "start_url": "/",
+  "display": "browser",
+  "background_color": "#76e0d4",
+  "theme_color": "#76e0d4",
+  "icons": [{ "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }]
+}

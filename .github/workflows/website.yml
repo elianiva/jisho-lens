@@ -1,4 +1,5 @@
-# Builds the website in website/ on every change to it. The site sits beside
+# Builds the website in website/ on every change to it, and deploys it to
+# https://lens.elianiva.com when the change is on master. The site sits beside
 # the Android app and has its own npm project, so the Gradle checks in ci.yml
 # do not cover it, and a change that only touches the site skips nothing there.
 name: Website
@@ -35,3 +36,35 @@ jobs:
           cache-dependency-path: website/package-lock.json
       - run: npm ci
       - run: npm run build
+
+  deploy:
+    name: Deploy the website
+    # A deploy writes to production with the Cloudflare token, so only the
+    # repository owner may start it, by a push to master or by hand.
+    # triggering_actor is the user who re-ran the workflow, which actor alone
+    # would still report as the owner. A fork carries this file but not the
+    # owner, so it refuses there too.
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/master' &&
+      github.repository_owner == 'elianiva' &&
+      github.actor == 'elianiva' &&
+      github.triggering_actor == 'elianiva'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - run: npm ci
+      - run: npm run deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

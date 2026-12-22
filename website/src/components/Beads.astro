@@ -1,0 +1,27 @@
+---
+/** A reading with its pitch accent as beads, as in the app: the high ones are lemon and sit a step up. */
+interface Props {
+  reading: string[];
+  high: number[];
+}
+const { reading, high } = Astro.props;
+---
+
+<span class="beads" lang="ja">
+  {reading.map((mora, index) => <i class:list={high.includes(index) && "high"}>{mora}</i>)}
+</span>
+
+<style is:global>
+  .beads { display: flex; gap: 0.2em; padding-top: 0.55em; }
+  .beads i {
+    display: grid;
+    place-items: center;
+    width: 1.75em;
+    height: 1.75em;
+    border-radius: 50%;
+    background: var(--color-raised);
+    font-style: normal;
+    line-height: 1;
+  }
+  .beads .high { translate: 0 -0.55em; background: var(--color-lemon); color: var(--color-on-candy); }
+</style>
