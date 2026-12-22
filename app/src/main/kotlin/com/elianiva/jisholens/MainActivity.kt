@@ -28,7 +28,8 @@ class MainActivity : ComponentActivity() {
         installSplashScreen().setKeepOnScreenCondition { !ready }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        handleIntent(intent)
+        // A recreated activity still has the intent it started with, which was handled then.
+        if (savedInstanceState == null) handleIntent(intent)
         // Not from the composition: a splash that waits for a frame, and a frame that waits
         // for the splash, would hold each other up.
         lifecycleScope.launch {

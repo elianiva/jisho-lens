@@ -110,6 +110,8 @@ fun SearchScreen(
     onOpenKanji: ((Char) -> Unit)? = null,
 ) {
     val viewModel: SearchViewModel = viewModel(
+        // A new word from another app is a new search, even in a lookup that is already open.
+        key = initialQuery,
         factory = viewModelFactory {
             initializer {
                 SearchViewModel(
