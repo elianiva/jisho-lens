@@ -188,8 +188,8 @@ const screens = [
   .next span { display: grid; place-items: center; height: 68px; border-radius: 18px; background: color-mix(in oklab, var(--color-sheet) 55%, var(--stage)); font-size: 32px; line-height: 1; }
   .next .new { background: var(--color-rose); color: var(--color-on-rose); rotate: -7deg; scale: 1.12; }
 
-  .reel { display: flex; align-items: flex-start; height: 430px; overflow-y: hidden; gap: 14px; margin: 32px calc(50% - 50vw) 0; padding: 0 24px; overflow-x: auto; scrollbar-width: none; }
-  .reel picture { flex: none; width: 226px; border: 8px solid #342239; border-radius: 38px; overflow: hidden; background: #342239; }
+  .reel { display: flex; justify-content: safe center; align-items: flex-start; height: 430px; overflow-y: hidden; gap: 16px; margin: 32px calc(50% - 50vw) 0; padding: 0 24px; overflow-x: auto; scrollbar-width: none; }
+  .reel picture { flex: none; width: 227px; border: 8px solid #342239; border-radius: 38px; overflow: hidden; background: #342239; }
   .reel picture:nth-child(even) { margin-top: 32px; }
   .reel img { width: 100%; height: auto; border-radius: 30px; }
 
@@ -211,6 +211,10 @@ const screens = [
   @keyframes fall { from { translate: 0 -190px; } 65% { translate: 0 0; } 82% { translate: 0 -9px; } }
   @keyframes hanko { 0% { scale: 0.6 1.5; rotate: -14deg; } 30% { scale: 1.14 0.74; rotate: 0deg; } 60% { scale: 0.96 1.08; rotate: 3deg; } }
 
+  /* Wide enough for the whole row, so it shrinks to fit instead of cutting off the outer phones. */
+  @media (min-width: 1500px) {
+    .reel picture { width: min(227px, calc((100vw - 144px) / 7)); }
+  }
   @media (max-width: 1000px) {
     .tile, .tile:last-child { grid-column: span 3; }
     .books-tile { grid-column: span 6; }
@@ -224,6 +228,15 @@ const screens = [
 </style>
 
 <script>
+  // The row starts on its middle phone, so what does not fit is cut off evenly on both sides.
+  const reel = document.querySelector<HTMLElement>(".reel")!;
+  let reelWidth = 0;
+  new ResizeObserver(() => {
+    if (reel.clientWidth === reelWidth) return;
+    reelWidth = reel.clientWidth;
+    reel.scrollLeft = (reel.scrollWidth - reel.clientWidth) / 2;
+  }).observe(reel);
+
   const jar = document.querySelector<HTMLElement>("[data-jar]")!;
   const stamp = document.querySelector<HTMLButtonElement>(".stamp")!;
   stamp.addEventListener("click", () => {

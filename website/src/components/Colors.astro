@@ -78,7 +78,7 @@ const bunting = [0, 1].flatMap((row) => {
   <Cat class="model" />
   <div class="wardrobe">
   <h2 class="text-h2">Dress the cat</h2>
-  <p>Pick one of six colors, five of them with a costume. On Android 12 and later, the app can also take your wallpaper’s colors.</p>
+  <p>Pick one of six colors, five of them with a costume. <br />On Android 12 and later, use your wallpaper’s colors.</p>
   <div class="swatches" role="group" aria-label="Page color">
     {
       colors.map((color) => (
@@ -112,7 +112,7 @@ const bunting = [0, 1].flatMap((row) => {
   :root[data-color="orange"] [data-motif="orange"],
   :root[data-color="grape"] [data-motif="grape"] { opacity: 0.38; }
   .colors :global(.model) { justify-self: center; width: min(86%, 480px); }
-  p { max-width: 23em; margin-top: var(--spacing-under); font-size: var(--text-lead); line-height: var(--text-lead--line-height); }
+  p { max-width: 27em; margin-top: var(--spacing-under); font-weight: 500; font-size: var(--text-lead); line-height: var(--text-lead--line-height); letter-spacing: var(--text-lead--letter-spacing); text-wrap: balance; }
   .swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 28px; }
   .swatches button {
     --cat-ink: oklch(0.3 0.055 215);
@@ -138,6 +138,7 @@ const bunting = [0, 1].flatMap((row) => {
   }
   @media (max-width: 860px) {
     .colors { grid-template-columns: minmax(0, 520px); justify-content: center; gap: 24px; text-align: center; }
+    p br { display: none; }
     .colors :global(.model) { width: min(64%, 300px); }
     .swatches button { padding: 18px 14px 8px; }
   }

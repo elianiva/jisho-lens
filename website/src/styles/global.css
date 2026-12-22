@@ -49,7 +49,8 @@
   --text-h3--line-height: 1.12;
   --text-h3--letter-spacing: -0.018em;
   --text-lead: clamp(18px, 1.55vw, 22px);
-  --text-lead--line-height: 1.45;
+  --text-lead--line-height: 1.42;
+  --text-lead--letter-spacing: -0.012em;
   --text-body: 17px;
   --text-body--line-height: 1.45;
   --text-label: 15px;
