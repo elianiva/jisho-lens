@@ -52,7 +52,9 @@ const place = (word: (typeof words)[number]) =>
     flex-direction: column;
     align-items: center;
     min-height: clamp(480px, calc(100svh - var(--head) - var(--radius-sheet)), 920px);
-    overflow: hidden;
+    /* Cut at the sides and the bottom, but open at the top, so the lens can pass behind the header. */
+    overflow-x: clip;
+    clip-path: inset(calc(var(--head) * -1) 0 0);
     text-align: center;
   }
   .title {
