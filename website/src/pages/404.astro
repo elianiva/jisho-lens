@@ -1,0 +1,21 @@
+---
+import Layout from "../layouts/Layout.astro";
+import Cat from "../components/Cat.astro";
+---
+
+<Layout title="Page not found · Jisho Lens" hidden>
+  <main class="flex min-h-svh flex-col items-center justify-between overflow-hidden text-center">
+    <div class="my-auto flex flex-col items-center gap-10 px-6 py-10">
+      <h1 class="text-display">Page not found</h1>
+      <a href="/" class="button button-rose">Go home</a>
+    </div>
+    <Cat rising class="-mb-px w-[min(62vw,290px)]" />
+    <div class="h-(--radius-sheet) w-full rounded-t-(--radius-sheet) bg-sheet"></div>
+  </main>
+</Layout>
+
+<script>
+  import { wakeCats } from "../scripts/cat";
+
+  wakeCats();
+</script>

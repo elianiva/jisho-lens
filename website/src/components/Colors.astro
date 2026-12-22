@@ -1,0 +1,156 @@
+---
+/**
+ * The color picker as a stage. A pick recolors the whole page, dresses its cats, and brings on
+ * the motif the app draws behind the cat for that color. Soda, whose field is plain in the app, gets bubbles.
+ */
+import Cat from "./Cat.astro";
+import CatArt from "./CatArt.astro";
+
+const colors = [
+  { key: "soda", name: "Soda", hue: 186 },
+  { key: "blueberry", name: "Blueberry", hue: 271.7 },
+  { key: "melon", name: "Melon", hue: 134.1 },
+  { key: "strawberry", name: "Strawberry", hue: 2 },
+  { key: "orange", name: "Orange", hue: 64.6 },
+  { key: "grape", name: "Grape", hue: 319.3 },
+] as const;
+
+// The same scatter on every build.
+let seed = 7;
+const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+const scatter = (count: number) => Array.from({ length: count }, () => ({ x: random() * 1200, y: random() * 520, r: random() }));
+// Bubbles only rise on either side of the text.
+const bubbles = scatter(26).map((b) => ({ ...b, x: b.x < 600 ? b.x * 0.94 : 600 + b.x * 0.5 + 90 }));
+const sparkles = scatter(18);
+const stars = scatter(70);
+const confetti = scatter(34);
+const sparkle = (x: number, y: number, r: number) =>
+  `M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}Z`;
+const dots = [];
+for (let row = 0; row < 24; row++)
+  for (let col = 0; col < 30; col++) {
+    const x = 1200 - 12 - col * 26 - (row % 2) * 13;
+    const y = 12 + row * 22.5;
+    const size = 12 * (1 - Math.hypot(x - 1200, y) / 720);
+    if (size > 0.6) dots.push({ x, y, size });
+  }
+const bunting = [0, 1].flatMap((row) => {
+  const at = (t: number) => ({ x: 1200 * (t * 1.1 - 0.05), y: 24 + row * 112 + (100 - row * 30) * 4 * t * (1 - t) });
+  return Array.from({ length: 13 - row }, (_, k) => {
+    const [a, b] = [at((k + 0.12) / (13 - row)), at((k + 0.82) / (13 - row))];
+    return `M${a.x} ${a.y}L${b.x} ${b.y}L${(a.x + b.x) / 2} ${(a.y + b.y) / 2 + 58}Z`;
+  });
+});
+---
+
+<section class="colors">
+  <svg class="motifs" viewBox="0 0 1200 520" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+    <g data-motif="soda" fill="none" stroke="currentColor" stroke-width="4">
+      {bubbles.map((b) => <circle class="bubble" cx={b.x} cy={b.y} r={8 + b.r * 30} style={`animation-delay:${-b.r * 9}s`} />)}
+    </g>
+    <g data-motif="blueberry" stroke="currentColor" fill="none">
+      {[0, 1, 2, 3, 4, 5].map((i) => <path d={`M1380-60 -30 ${90 + i * 62 + i * i * 9}`} stroke-width={2 + i} />)}
+      <path d="M940 60c60-34 150-20 150 30 0 55-55 120-85 135-35-40-100-130-65-165Z" fill="currentColor" stroke="none" transform="rotate(18 1010 140)" />
+    </g>
+    <g data-motif="melon" fill="currentColor">
+      {[0, 1, 2].map((i) => {
+        const x = 260 + i * 340;
+        const lean = (i - 1) * 200;
+        return <path d={`M${x - 14}-10h28L${x + lean + 190} 540H${x + lean - 190}Z`} opacity="0.35" />;
+      })}
+      {sparkles.map((s) => <path d={sparkle(s.x, s.y, 9 + s.r * 20)} />)}
+    </g>
+    <g data-motif="strawberry" fill="currentColor">
+      {dots.map((d) => <circle cx={d.x} cy={d.y} r={d.size.toFixed(1)} />)}
+      {[0, 1, 2, 3, 4].map((i) => <path d={`M${70 + i * 92}-10v${90 + ((i * 67) % 130)}`} stroke="currentColor" stroke-width="16" stroke-linecap="round" />)}
+    </g>
+    <g data-motif="orange" fill="currentColor">
+      {bunting.map((flag) => <path d={flag} />)}
+      {confetti.map((c) => <rect x={c.x} y={230 + c.y * 0.6} width="18" height="9" rx="2" transform={`rotate(${c.r * 180} ${c.x} ${230 + c.y * 0.6})`} />)}
+    </g>
+    <g data-motif="grape" fill="currentColor">
+      {stars.map((s) => <circle cx={s.x} cy={s.y} r={1.5 + s.r * 3.5} />)}
+      {sparkles.slice(0, 5).map((s) => <path d={sparkle(s.x, s.y, 18)} />)}
+      <path d="M1010 60a78 78 0 1 0 68 118 66 66 0 0 1-68-118Z" />
+    </g>
+  </svg>
+
+  <Cat class="model" />
+  <div class="wardrobe">
+  <h2 class="text-h2">Dress the cat</h2>
+  <p>Pick one of six colors, five of them with a costume. On Android 12 and later, the app can also take your wallpaper’s colors.</p>
+  <div class="swatches" role="group" aria-label="Page color">
+    {
+      colors.map((color) => (
+        <button type="button" data-pick={color.key} aria-pressed={color.key === "soda" ? "true" : "false"} style={`--cat-body:oklch(0.84 0.1 ${color.hue})`}>
+          <CatArt dress={color.key === "soda" ? undefined : color.key} />
+          {color.name}
+        </button>
+      ))
+    }
+  </div>
+  </div>
+</section>
+
+<style>
+  .colors {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: 16px;
+    padding: clamp(48px, 5.4vw, 76px) var(--edge) calc(var(--radius-sheet) + clamp(48px, 5.4vw, 76px));
+    overflow: hidden;
+  }
+  .colors > * { position: relative; }
+  .motifs { position: absolute !important; inset: 0; width: 100%; height: 100%; color: var(--color-sheet); }
+  .motifs g { opacity: 0; transition: opacity 0.5s ease; }
+  :root:not([data-color]) [data-motif="soda"],
+  :root[data-color="blueberry"] [data-motif="blueberry"],
+  :root[data-color="melon"] [data-motif="melon"],
+  :root[data-color="strawberry"] [data-motif="strawberry"],
+  :root[data-color="orange"] [data-motif="orange"],
+  :root[data-color="grape"] [data-motif="grape"] { opacity: 0.38; }
+  .colors :global(.model) { justify-self: center; width: min(86%, 480px); }
+  p { max-width: 23em; margin-top: var(--spacing-under); font-size: var(--text-lead); line-height: var(--text-lead--line-height); }
+  .swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 28px; }
+  .swatches button {
+    --cat-ink: oklch(0.3 0.055 215);
+    padding: 20px 22px 9px;
+    border: 0;
+    border-radius: 24px;
+    background: var(--color-sheet);
+    font-weight: 700;
+    font-size: var(--text-label);
+    cursor: pointer;
+    transition: translate 0.3s var(--ease-pop), box-shadow 0.2s ease;
+  }
+  .swatches button :global(svg) { margin-bottom: 5px; }
+  .swatches button:hover { translate: 0 -4px; }
+  .swatches button[aria-pressed="true"] { box-shadow: 0 0 0 5px var(--color-ink); }
+  @media (prefers-reduced-motion: no-preference) {
+    .bubble { animation: fizz 9s linear infinite; }
+  }
+  @keyframes fizz { from { transform: translateY(260px); } to { transform: translateY(-560px); } }
+  @media (prefers-color-scheme: dark) {
+    /* Lighter than the sheet, so the dark costumes show. */
+    .swatches button { background: color-mix(in oklab, var(--color-sheet) 50%, var(--color-field)); }
+  }
+  @media (max-width: 860px) {
+    .colors { grid-template-columns: minmax(0, 520px); justify-content: center; gap: 24px; text-align: center; }
+    .colors :global(.model) { width: min(64%, 300px); }
+    .swatches button { padding: 18px 14px 8px; }
+  }
+</style>
+
+<script>
+  const picks = document.querySelectorAll<HTMLButtonElement>("[data-pick]");
+  picks.forEach((pick) =>
+    pick.addEventListener("click", () => {
+      const color = pick.dataset.pick!;
+      if (color === "soda") delete document.documentElement.dataset.color;
+      else document.documentElement.dataset.color = color;
+      picks.forEach((other) => other.setAttribute("aria-pressed", String(other === pick)));
+    }),
+  );
+</script>

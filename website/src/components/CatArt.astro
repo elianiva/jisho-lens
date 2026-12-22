@@ -1,0 +1,156 @@
+---
+/**
+ * The mascot from the app's Mascot.kt, on the same 200 by 131 grid. With `rising` its
+ * body flares out at the bottom, so it reads as the sheet under it rising into a cat.
+ * `dress` puts on one color's costume, or with "page" the costume of the page's color.
+ */
+interface Props {
+  rising?: boolean;
+  sleepy?: boolean;
+  dress?: "page" | "blueberry" | "melon" | "strawberry" | "orange" | "grape";
+}
+const { rising = false, sleepy = false, dress } = Astro.props;
+const body = rising
+  ? "M-14 131C2 131 9 122 9 106 9 58 46 32 100 32s91 26 91 74c0 16 7 25 23 25Z"
+  : "M100 131C40 131 9 130 9 101 9 57 46 32 100 32s91 25 91 69c0 29-31 30-91 30Z";
+const ear = "M22 84 29 15c1-8 8-10 14-5l36 29 6 40Z";
+const earInside = "M35 45 39 25q1-3 3.5-1L60 38q-14 1-25 7Z";
+const wears = (name: string) => dress === "page" || dress === name;
+const star = Array.from({ length: 10 }, (_, i) => {
+  const angle = -Math.PI / 2 + (i * Math.PI) / 5;
+  const r = i % 2 ? 2 : 4.6;
+  return `${(12 + Math.cos(angle) * r).toFixed(2)},${(10.4 + Math.sin(angle) * r).toFixed(2)}`;
+}).join(" ");
+---
+
+<svg viewBox={rising ? "-14 0 228 131" : "0 0 200 131"} class="cat-art" aria-hidden="true">
+  <g class="cat-ear">
+    <path d={ear} fill="var(--cat-body)"></path>
+    <path d={earInside} fill="var(--cat-blush)"></path>
+  </g>
+  <g transform="translate(200 0) scale(-1 1)">
+    <g class="cat-ear">
+      <path d={ear} fill="var(--cat-body)"></path>
+      <path d={earInside} fill="var(--cat-blush)"></path>
+    </g>
+  </g>
+  <path d={body} fill="var(--cat-body)"></path>
+  <g class="cat-face">
+    {
+      sleepy ? (
+        <path d="M56 81q8 8 16 0M128 81q8 8 16 0" fill="none" stroke="var(--cat-ink)" stroke-width="5" stroke-linecap="round" />
+      ) : (
+        <>
+          <g class="cat-open">
+            <ellipse cx="64" cy="82" rx="7.5" ry="9" fill="var(--cat-ink)" />
+            <ellipse cx="136" cy="82" rx="7.5" ry="9" fill="var(--cat-ink)" />
+            <circle cx="66.5" cy="78.5" r="2.6" fill="var(--cat-body)" />
+            <circle cx="138.5" cy="78.5" r="2.6" fill="var(--cat-body)" />
+          </g>
+          <path class="cat-smile" d="M56 84q8-10 16 0M128 84q8-10 16 0" fill="none" stroke="var(--cat-ink)" stroke-width="5" stroke-linecap="round" />
+        </>
+      )
+    }
+    <ellipse class="cat-cheek" cx="43" cy="99" rx="10" ry="6" fill="var(--cat-blush)"></ellipse>
+    <ellipse class="cat-cheek" cx="157" cy="99" rx="10" ry="6" fill="var(--cat-blush)"></ellipse>
+    <path d="M90 93q5 7 10 0 5 7 10 0" fill="none" stroke="var(--cat-ink)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"></path>
+  </g>
+  {
+    sleepy && (
+      <g fill="none" stroke="var(--cat-ink)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+        <path class="cat-z" d="M176 20h14l-14 14h14" />
+        <path class="cat-z" d="M176 20h14l-14 14h14" style="animation-delay:-1.3s" />
+      </g>
+    )
+  }
+  {
+    dress && (
+      /* The costumes keep the app's 44 by 36 grid. */
+      <g transform="translate(0 -33.64) scale(4.545)" stroke-linecap="round" fill="none">
+        {wears("blueberry") && (
+          <g class="cat-dress" data-dress="blueberry">
+            <path d="M29.4 8.6Q32.6 7 35.8 8.6 36 12 32.6 15.4 29.2 12 29.4 8.6Z" fill="var(--color-lemon)" />
+            <path d="M31.2 9.4 32.6 9" stroke="#fff" />
+          </g>
+        )}
+        {wears("melon") && (
+          <g class="cat-dress" data-dress="melon">
+            <polygon points={star} fill="var(--color-lemon)" />
+            <circle cx="12" cy="10.6" r="1.2" fill="var(--color-pink)" />
+            <path d="M4.4 4.4v3.2M2.8 6H6M18.6 2.8v2.4M17.4 4h2.4" stroke="var(--color-lemon)" stroke-width=".9" />
+          </g>
+        )}
+        {wears("strawberry") && (
+          <g class="cat-dress" data-dress="strawberry">
+            <path d="M19.6 15.4h4.8" stroke="var(--cat-prop)" stroke-width="1.3" />
+            <rect x="13.4" y="13" width="6.4" height="4.6" rx="2" fill="var(--cat-prop)" />
+            <rect x="24.2" y="13" width="6.4" height="4.6" rx="2" fill="var(--cat-prop)" />
+            <path d="M14.8 16.2 17 14M25.6 16.2 27.8 14" stroke="var(--color-pink)" />
+          </g>
+        )}
+        {wears("orange") && (
+          <g class="cat-dress" data-dress="orange" transform="rotate(-14 14 9)">
+            <path d="M8.6 9.6 9.4-1.4Q14-2.6 18.6-1.4L19.4 9.6Z" fill="var(--cat-prop)" />
+            <path d="M8.9 5.6h10.2v2.6H8.9z" fill="var(--color-pink)" />
+            <ellipse cx="14" cy="9.9" rx="8.6" ry="1.5" fill="var(--cat-prop)" />
+            <circle cx="16.4" cy="6.9" r="1" fill="var(--color-lemon)" />
+          </g>
+        )}
+        {wears("grape") && (
+          <g class="cat-dress" data-dress="grape">
+            <path d="M5.2 22Q22-3 38.8 22" stroke="var(--cat-prop)" stroke-width="3.2" />
+            <path d="M5.2 22Q22-3 38.8 22" stroke="var(--color-pink)" stroke-width="1.1" />
+            <rect x="2.2" y="18.4" width="4.4" height="9" rx="2.2" fill="var(--color-pink)" />
+            <rect x="37.4" y="18.4" width="4.4" height="9" rx="2.2" fill="var(--color-pink)" />
+            <path d="M4.4 26.6Q6 32.6 15.4 31" stroke="var(--cat-prop)" stroke-width="1.3" />
+            <circle cx="16.2" cy="30.8" r="1.5" fill="var(--color-pink)" />
+          </g>
+        )}
+      </g>
+    )
+  }
+</svg>
+
+<style is:global>
+  :root {
+    --cat-body: var(--color-sheet);
+    --cat-ink: var(--color-ink);
+    --cat-blush: var(--color-pink);
+    --cat-prop: oklch(0.3 0.055 var(--hue));
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --cat-prop: oklch(0.14 0.03 var(--hue)); }
+  }
+  .cat-art { display: block; width: 100%; height: auto; overflow: visible; }
+  .cat-ear { transform-origin: 48px 60px; transition: rotate 0.12s ease; }
+  .cat-ear.flick { rotate: -9deg; }
+  .cat-face { transition: translate 0.5s var(--ease-pop); }
+  .cat-open { transform-origin: 100px 82px; }
+  .cat-smile { opacity: 0; }
+  .cat-cheek { transform-box: fill-box; transform-origin: center; transition: scale 0.3s var(--ease-pop); }
+  .is-petted .cat-open { opacity: 0; }
+  .is-petted .cat-smile { opacity: 1; }
+  .is-petted .cat-cheek { scale: 1.25; }
+  .cat-z { opacity: 0.7; }
+
+  /* A cat dressed for the page wears only the picked color's costume. */
+  [data-page-cat] .cat-dress { display: none; }
+  :root[data-color="blueberry"] [data-page-cat] [data-dress="blueberry"],
+  :root[data-color="melon"] [data-page-cat] [data-dress="melon"],
+  :root[data-color="strawberry"] [data-page-cat] [data-dress="strawberry"],
+  :root[data-color="orange"] [data-page-cat] [data-dress="orange"],
+  :root[data-color="grape"] [data-page-cat] [data-dress="grape"] { display: inline; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .cat-open { animation: cat-blink 4.2s infinite; }
+    .cat-z { animation: cat-z 2.6s linear infinite; }
+  }
+  @keyframes cat-blink {
+    0%, 92.8%, 98.6%, 100% { scale: 1 1; }
+    95.7% { scale: 1 0.1; }
+  }
+  @keyframes cat-z {
+    from { opacity: 0.8; translate: 0 24px; }
+    to { opacity: 0; translate: 26px -36px; }
+  }
+</style>

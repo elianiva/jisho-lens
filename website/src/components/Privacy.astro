@@ -1,0 +1,36 @@
+---
+/** What stays on the phone, with the cat asleep on top of it. */
+import CatArt from "./CatArt.astro";
+---
+
+<section class="slab privacy" id="privacy">
+  <div class="inner">
+    <div class="guard rise" aria-hidden="true">
+      <div class="sleeper"><CatArt sleepy /></div>
+      <div class="handset"><span lang="ja">字</span></div>
+    </div>
+    <div class="rise">
+      <h2 class="text-h2">It stays on your phone</h2>
+      <p>Scanning, text recognition, and lookups all run on the phone. The lens keeps its screenshot in memory only.</p>
+      <p>
+        Looking up a word saves the sentence around it on the phone, and Settings can clear that history. The app goes
+        online to download the dictionaries you choose, and once to fetch the font for Japanese headwords.
+      </p>
+    </div>
+  </div>
+</section>
+
+<style>
+  .privacy { --slab: var(--stage-melon); border-radius: var(--radius-sheet); }
+  .inner { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 16px; }
+  p { max-width: 27em; margin-top: var(--spacing-under); font-size: var(--text-lead); line-height: var(--text-lead--line-height); }
+  p + p { margin-top: 14px; }
+  .guard { --cat-body: var(--color-field); padding-right: clamp(24px, 4vw, 56px); }
+  .sleeper { width: 50%; margin: 0 auto -4px; }
+  .handset { display: grid; place-items: center; height: 190px; border: 14px solid #342239; border-radius: 44px; background: var(--color-sheet); font-size: 104px; line-height: 1; }
+  @media (max-width: 760px) {
+    .inner { grid-template-columns: 1fr; gap: 28px; }
+    .guard { width: min(100%, 320px); margin: 0 auto; padding-right: 0; }
+    .handset { height: 140px; font-size: 72px; }
+  }
+</style>

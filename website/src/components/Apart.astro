@@ -1,0 +1,82 @@
+---
+/** A long verb in the app's nested boxes. Each box opens to the word one ending shorter. */
+import CatArt from "./CatArt.astro";
+---
+
+<section class="slab apart">
+  <div class="rise">
+    <h2 class="text-h2">Long verbs come apart</h2>
+    <p>
+      <span lang="ja">食べさせられた</span> finds <span lang="ja">食べる</span>. The entry shows every step on the way and
+      what it means.
+    </p>
+  </div>
+  <div class="rise boxes" data-boxes>
+    <div class="peek" aria-hidden="true"><CatArt rising /></div>
+    <details class="box">
+      <summary><span lang="ja">食べさせられ<i>た</i></span><b>was made to eat</b></summary>
+      <p class="rule">↓ past</p>
+      <details class="box">
+        <summary><span lang="ja">食べさせ<i>られる</i></span><b>be made to eat</b></summary>
+        <p class="rule">↓ passive or potential</p>
+        <details class="box">
+          <summary><span lang="ja">食べ<i>させる</i></span><b>make someone eat</b></summary>
+          <p class="rule">↓ causative</p>
+          <div class="box last"><span lang="ja">食べる</span><b>eat</b></div>
+        </details>
+      </details>
+    </details>
+  </div>
+</section>
+
+<style>
+  .apart {
+    --slab: var(--stage-lilac);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    justify-content: center;
+    gap: 40px 16px;
+    padding-bottom: calc(var(--radius-sheet) + clamp(48px, 5.4vw, 76px));
+  }
+  .apart > div > p { max-width: 24em; padding-right: 24px; margin-top: var(--spacing-under); font-size: var(--text-lead); line-height: var(--text-lead--line-height); }
+  .peek { position: absolute; right: 44px; bottom: calc(100% - 1px); width: 116px; --cat-body: color-mix(in oklab, var(--color-sheet) 82%, var(--color-lilac-candy)); }
+  .boxes { position: relative; min-height: 392px; margin-top: 44px; }
+  .box { padding: 8px; border-radius: 34px; background: var(--box); color: var(--color-ink); }
+  .box { --box: color-mix(in oklab, var(--color-sheet) 82%, var(--color-lilac-candy)); }
+  .box .box { --box: color-mix(in oklab, var(--color-sheet) 58%, var(--color-lilac-candy)); border-radius: 26px; }
+  .box .box .box { --box: color-mix(in oklab, var(--color-sheet) 32%, var(--color-lilac-candy)); border-radius: 18px; }
+  .box .box .box .last { --box: var(--color-lemon); border-radius: 12px; color: var(--color-on-candy); }
+  summary, .last {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 24px;
+    padding: 8px 16px;
+    font-size: var(--text-lead);
+    line-height: 1.3;
+  }
+  summary { list-style: none; border-radius: 28px; cursor: pointer; transition: scale 0.25s var(--ease-pop); }
+  summary::-webkit-details-marker { display: none; }
+  summary:active { scale: 0.98; }
+  summary span, .last span { font-size: clamp(26px, 3.2vw, 42px); }
+  summary i { font-style: normal; color: var(--color-lilac); }
+  .rule { padding: 0 16px 10px; font-size: var(--text-label); font-weight: 700; }
+  @media (max-width: 860px) {
+    .apart { grid-template-columns: minmax(0, 640px); }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    details[open] > :global(*:not(summary)) { animation: open 0.5s var(--ease-pop); }
+  }
+  @keyframes open { from { opacity: 0; scale: 0.94; } }
+</style>
+
+<script>
+  import { arrive } from "../scripts/arrive";
+
+  // The boxes open by themselves once, one after another, when they come into view.
+  arrive("[data-boxes]", (boxes) => {
+    boxes.querySelectorAll("details").forEach((box, index) => setTimeout(() => (box.open = true), 700 + index * 650));
+  });
+</script>

@@ -1,0 +1,467 @@
+---
+/**
+ * One word's trip through the app, told by scrolling. The stage stays put while the reader
+ * scrolls past it, and each screen of scrolling moves the phone to the next step. The phone is
+ * drawn in HTML from the app's own screens, so it can change between them. `show` names what
+ * the phone shows at a step, and the styles below read it from the stage's data-show.
+ */
+import CatArt from "./CatArt.astro";
+import Beads from "./Beads.astro";
+
+const steps = [
+  { title: "You run into some Japanese", color: "sheet", show: "", word: "日本語" },
+  { title: "Call the lens", color: "lemon", show: "frozen swipe", word: "レンズ" },
+  { title: "Turn on study mode", color: "soda", show: "frozen study", word: "ふりがな" },
+  { title: "Tap a word", color: "pink", show: "frozen study entry tap", word: "食べた" },
+  { title: "See how it was made", color: "lilac", show: "frozen study entry ladder", word: "食べる" },
+  { title: "Send it to Anki", color: "melon", show: "frozen study entry ladder sent", word: "カード" },
+  { title: "Meet it again", color: "lemon", show: "home", word: "また？" },
+];
+const days = [1, 3, 7, 16, 35];
+const candies = "0123103021320012310213012310230132103201".split("").map(Number);
+---
+
+<section class="story" data-story style={`--steps:${steps.length}`}>
+  <div class="stage" data-show={steps[0].show} data-stage={steps[0].color}>
+    <svg class="cookie" aria-hidden="true" viewBox="-100 -100 200 200">
+      <path d={`M${Array.from({ length: 180 }, (_, i) => {
+        const angle = (i / 180) * Math.PI * 2;
+        const r = 88 + 9 * Math.cos(angle * 9);
+        return `${(Math.cos(angle) * r).toFixed(1)} ${(Math.sin(angle) * r).toFixed(1)}`;
+      }).join("L")}Z`}></path>
+    </svg>
+    <div class="words" lang="ja" aria-hidden="true">
+      {steps.map((step, index) => <span class:list={index === 0 && "now"}>{step.word}</span>)}
+    </div>
+    <div class="copy">
+      {
+        steps.map((step, index) => (
+          <article class:list={["step", index === 0 && "now"]} data-show={step.show} data-stage={step.color}>
+            <h2 class="text-h2">{step.title}</h2>
+            {index === 0 && <p>It could be a chat, a game, or a web page.</p>}
+            {index === 1 && (
+              <p>
+                With Jisho Lens as your digital assistant, swipe up from a bottom corner or hold the power button. The page
+                freezes and its Japanese lights up.
+              </p>
+            )}
+            {index === 2 && <p>It adds furigana, underlines the words you do not know, and counts the ones you do.</p>}
+            {index === 3 && <p>Its entry opens over the page. You can also slide a finger along a line.</p>}
+            {index === 4 && (
+              <p>
+                <span lang="ja">食べた</span> leads to <span lang="ja">食べる</span>, with a box for each step in between.
+              </p>
+            )}
+            {index === 5 && <p>One tap saves the reading, the meanings, the pitch accent, and the sentence you met it in.</p>}
+            {index === 6 && (
+              <>
+                <p>Words you looked up come back on the home screen after 1, 3, 7, 16, and 35 days.</p>
+                <div class="days" aria-hidden="true">
+                  {days.map((day, i) => <span style={`--i:${i};--d:${40 + i * 9}px`}>{day}</span>)}
+                </div>
+              </>
+            )}
+          </article>
+        ))
+      }
+    </div>
+
+    <div class="device" aria-hidden="true">
+      <div class="phone">
+        <div class="screen">
+          <div class="chat">
+            <div class="chat-top"><span class="avatar"></span><b lang="ja">ゆき</b></div>
+            <div class="bubble" lang="ja">
+              <span class="line"><span class="w" data-kana="きのう">昨日</span>、<span class="w" data-kana="ともだち">友達</span>と</span>
+              <span class="line"><span class="w known">ラーメン</span>を<span class="w picked" data-kana="た　　">食べた</span>。</span>
+            </div>
+            <div class="bubble" lang="ja">
+              <span class="line">とても<span class="w" data-kana="おい　　　　">美味しかった</span>。</span>
+            </div>
+            <div class="sticker"><CatArt /></div>
+            <div class="composer"><i></i></div>
+          </div>
+          <div class="freeze"></div>
+          <div class="pills">
+            <span class="pill">✕</span>
+            <span class="pill study-pill"><span lang="ja">読</span><b>Study</b></span>
+            <span class="pill count"><b class="lines">3 lines</b><b class="tally">1 of 5 known</b></span>
+          </div>
+
+          <div class="entry">
+            <div class="entry-cat"><CatArt rising /></div>
+            <div class="head" lang="ja">食べる</div>
+            <Beads reading={["た", "べ", "る"]} high={[1]} />
+            <div class="ladder">
+              <div class="rung"><span lang="ja">食べ<i>た</i></span><b>ate</b></div>
+              <div class="rule">↓ past</div>
+              <div class="rung inner"><span lang="ja">食べる</span><span>eat</span></div>
+            </div>
+            <div class="sense"><i>1</i><b>to eat</b></div>
+            <div class="anki"><span>Add to Anki</span><span>In Anki ✓</span></div>
+          </div>
+
+          <div class="home">
+            <div class="home-cat"><CatArt rising /></div>
+            <div class="home-sheet">
+              <div class="recall">
+                <b>Remember this?</b>
+                <p lang="ja">昨日、友達とラーメンを<mark>食べた</mark>。</p>
+                <span class="meaning">Show meaning</span>
+              </div>
+              <div class="jar">
+                <b>Known</b>
+                <div class="candies">{candies.map((candy, i) => <i style={`--i:${i}`} data-candy={candy} />)}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <svg class="plane" viewBox="-12 -12 24 24"><path d="M11 0-11-8.8-5 0-11 8.8Z"></path><path class="fold" d="M-5 0H11"></path></svg>
+      <svg class="paw" viewBox="0 0 100 1200">
+        <path class="arm" d="M50 5C22 5 8 24 10 48c1 14 9 22 11 34v1120h58V82c2-12 10-20 11-34C92 24 78 5 50 5Z"></path>
+        <g class="pads">
+          <ellipse cx="50" cy="60" rx="17" ry="13"></ellipse>
+          <ellipse cx="25" cy="42" rx="6.5" ry="8.5"></ellipse>
+          <ellipse cx="40" cy="25" rx="7" ry="9"></ellipse>
+          <ellipse cx="60" cy="25" rx="7" ry="9"></ellipse>
+          <ellipse cx="75" cy="42" rx="6.5" ry="8.5"></ellipse>
+        </g>
+      </svg>
+    </div>
+
+    <nav class="trail" aria-label="Story steps">
+      {
+        steps.map((step, index) => (
+          <button type="button" aria-label={step.title} aria-current={index === 0 ? "step" : undefined}>
+            <svg viewBox="7 6 26 32" aria-hidden="true">
+              <ellipse cx="20" cy="26.5" rx="8" ry="6.5" />
+              <ellipse cx="9.5" cy="18" rx="3" ry="3.6" />
+              <ellipse cx="15.5" cy="12" rx="3" ry="3.6" />
+              <ellipse cx="24.5" cy="12" rx="3" ry="3.6" />
+              <ellipse cx="30.5" cy="18" rx="3" ry="3.6" />
+            </svg>
+          </button>
+        ))
+      }
+    </nav>
+  </div>
+</section>
+
+<style>
+  .story { position: relative; }
+  :global(.js) .story { height: calc(var(--steps) * 60svh + 50svh); }
+  .stage {
+    --stage: var(--color-sheet);
+    --deep: var(--color-field);
+    --tall: min(82svh, 720px);
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: clamp(40px, 4.6vw, 68px);
+    padding: 0 var(--edge);
+    background: var(--stage);
+    overflow: hidden;
+    transition: background-color 0.6s ease;
+  }
+  :global(.js) .stage { position: sticky; top: 0; height: 100svh; }
+  [data-stage="lemon"] { --stage: var(--stage-lemon); --deep: var(--deep-lemon); }
+  [data-stage="soda"] { --stage: var(--stage-soda); --deep: var(--deep-soda); }
+  [data-stage="pink"] { --stage: var(--stage-pink); --deep: var(--deep-pink); }
+  [data-stage="melon"] { --stage: var(--stage-melon); --deep: var(--deep-melon); }
+  [data-stage="lilac"] { --stage: var(--stage-lilac); --deep: var(--deep-lilac); }
+
+  /* The scene's word, set upright beside the phone. Four characters are as tall as the phone. */
+  .words { display: grid; grid-area: 1 / 3; align-self: center; height: var(--tall); pointer-events: none; }
+  .words span {
+    grid-area: 1 / 1;
+    writing-mode: vertical-rl;
+    font-size: calc(var(--tall) / 4);
+    line-height: 1;
+    white-space: nowrap;
+    color: var(--deep);
+    opacity: 0;
+    translate: 0 48px;
+    transition: opacity 0.3s ease, translate 0.8s var(--ease-glide), color 0.6s ease;
+  }
+  .words .now { opacity: 1; translate: 0 0; }
+
+  .copy { position: relative; grid-area: 1 / 1; display: grid; }
+  .step p { max-width: 25em; margin-top: var(--spacing-under); font-size: var(--text-lead); line-height: var(--text-lead--line-height); }
+  .step:not(:last-child) { margin-bottom: 32px; }
+  :global(.js) .step {
+    grid-area: 1 / 1;
+    align-self: center;
+    margin: 0;
+    opacity: 0;
+    translate: 0 24px;
+    transition: opacity 0.25s ease, translate 0.5s var(--ease-glide);
+  }
+  :global(.js) .step.now { opacity: 1; translate: 0 0; transition-delay: 0.12s; }
+
+  .days { display: flex; align-items: center; gap: 10px; margin-top: 30px; }
+  .days span {
+    display: grid;
+    place-items: center;
+    width: var(--d);
+    height: var(--d);
+    border-radius: 50%;
+    background: var(--color-pink);
+    color: var(--color-on-candy);
+    font-weight: 800;
+    font-size: calc(var(--d) * 0.42);
+  }
+  :global(.js) .days span { scale: 0; }
+  :global(.js) .now .days span { scale: 1; transition: scale 0.5s var(--ease-pop) calc(0.3s + var(--i) * 0.09s); }
+
+  /* The phone. Everything on its screen is sized in em, and one em is a share of its width. */
+  .device { position: relative; grid-area: 1 / 2; justify-self: center; height: var(--tall); aspect-ratio: 300 / 620; container-type: size; }
+  .cookie {
+    position: absolute;
+    grid-area: 1 / 2 / 2 / 3;
+    left: 50%;
+    top: 50%;
+    width: calc(var(--tall) * 0.75);
+    max-width: none;
+    translate: -50% -50%;
+    fill: color-mix(in oklab, var(--stage) 60%, var(--color-sheet));
+    transition: fill 0.6s ease, rotate 1.2s var(--ease-glide);
+    rotate: calc(var(--step, 0) * 40deg);
+  }
+  .stage[data-stage="sheet"] .cookie { fill: var(--color-card); }
+  .phone {
+    position: absolute;
+    inset: 0;
+    padding: 3cqw;
+    border-radius: 14cqw;
+    background: #342239;
+  }
+  .screen {
+    position: relative;
+    height: 100%;
+    border-radius: 11.4cqw;
+    background: var(--color-card);
+    overflow: hidden;
+    font-size: 4.9cqw;
+    line-height: 1.3;
+  }
+  .screen p { margin: 0; }
+
+  .chat-top { display: flex; align-items: center; gap: 0.6em; padding: 1.1em 1.2em; background: var(--color-sheet); }
+  .chat-top > * { transition: opacity 0.3s ease; }
+  [data-show~="frozen"] .chat-top > * { opacity: 0; }
+  .avatar { width: 2.2em; height: 2.2em; border-radius: 50%; background: var(--color-lemon); }
+  .bubble {
+    width: fit-content;
+    margin: 1.4em 1em 0;
+    padding: 1.1em 1.1em 0.8em;
+    border-radius: 1.4em 1.4em 1.4em 0.4em;
+    background: var(--color-sheet);
+    font-size: 1.12em;
+  }
+  .chat-top + .bubble { margin-top: 1.6em; }
+  .sticker { width: 8em; margin: 1.6em 1.2em 0 auto; --cat-body: var(--color-pink); --cat-blush: var(--color-sheet); }
+  .composer { position: absolute; inset: auto 0.8em 0.8em; height: 2.8em; padding: 0.4em; border-radius: 99em; background: var(--color-sheet); }
+  .composer i { display: block; width: 2em; height: 2em; margin-left: auto; border-radius: 50%; background: var(--color-soda); }
+  .line {
+    display: block;
+    width: fit-content;
+    margin-bottom: 0.75em;
+    padding: 0.08em 0.25em;
+    border-radius: 0.35em;
+    white-space: nowrap;
+    transition: background-color 0.3s ease;
+  }
+  .line:last-child { margin-bottom: 0.25em; }
+  [data-show~="frozen"] .line { background: color-mix(in oklab, var(--color-soda) 62%, transparent); }
+  [data-show~="frozen"] .line:nth-child(2) { transition-delay: 0.12s; }
+
+  .w { position: relative; border-radius: 0.25em; box-shadow: inset 0 0 0 0 var(--color-sky); transition: box-shadow 0.3s ease, background-color 0.2s ease; }
+  .w[data-kana]::before {
+    content: attr(data-kana);
+    position: absolute;
+    left: 50%;
+    bottom: 92%;
+    translate: -50% 0.5em;
+    font-size: 0.48em;
+    line-height: 1.2;
+    white-space: pre;
+    opacity: 0;
+    transition: opacity 0.3s ease, translate 0.4s var(--ease-pop);
+  }
+  [data-show~="study"] .w[data-kana]::before { opacity: 1; translate: -50% 0; }
+  [data-show~="study"] .w:not(.known) { box-shadow: inset 0 -0.14em 0 0 var(--color-sky); }
+  [data-show~="entry"] .picked { background: var(--color-lemon); color: var(--color-on-candy); }
+
+  .freeze { position: absolute; inset: 0; background: oklch(0.3 0.055 var(--hue) / 0.14); opacity: 0; transition: opacity 0.4s ease; }
+  [data-show~="frozen"] .freeze { opacity: 1; }
+
+  .pills { position: absolute; left: 0.8em; right: 0.8em; top: 0.9em; display: flex; gap: 0.5em; translate: 0 -5em; transition: translate 0.5s var(--ease-pop); }
+  [data-show~="frozen"] .pills { translate: 0 0; }
+  .pill { display: flex; align-items: center; gap: 0.4em; min-width: 2.4em; height: 2.4em; padding: 0 0.75em; border-radius: 99em; background: var(--color-sheet); font-size: 0.9em; white-space: nowrap; }
+  .study-pill b, .tally { display: none; }
+  [data-show~="study"] .study-pill { background: var(--color-ink); color: var(--color-sheet); }
+  [data-show~="study"] .study-pill b, [data-show~="study"] .tally { display: inline; }
+  [data-show~="study"] .lines { display: none; }
+  .count { margin-left: auto; }
+
+  .entry {
+    position: absolute;
+    left: 0.6em;
+    right: 0.6em;
+    bottom: 0.6em;
+    padding: 1.1em 1.2em 1.2em;
+    border-radius: 1.9em;
+    background: var(--color-sheet);
+    translate: 0 125%;
+    transition: translate 0.6s var(--ease-glide);
+  }
+  [data-show~="entry"] .entry { translate: 0 0; }
+  .entry-cat { position: absolute; right: 1.6em; bottom: calc(100% - 1px); width: 4.6em; }
+  .head { font-size: 2.3em; line-height: 1.15; margin-bottom: 0.15em; }
+  .ladder {
+    padding: 0 0.7em;
+    border-radius: 1em;
+    background: var(--color-lilac-wash);
+    max-height: 0;
+    overflow: hidden;
+    opacity: 0;
+    transition: max-height 0.5s var(--ease-glide), opacity 0.3s ease, margin 0.5s var(--ease-glide);
+  }
+  [data-show~="ladder"] .ladder { max-height: 9em; margin-top: 0.8em; opacity: 1; }
+  .rung { display: flex; justify-content: space-between; align-items: center; padding: 0.55em 0.3em 0; }
+  .rung i { font-style: normal; color: var(--color-lilac); }
+  .rule { padding: 0.1em 0.4em 0.35em; font-size: 0.8em; color: var(--color-lilac); font-weight: 700; }
+  .rung.inner { margin-bottom: 0.7em; padding: 0.5em 0.7em; border-radius: 0.7em; background: var(--color-sheet); }
+  .sense { display: flex; align-items: center; gap: 0.6em; margin-top: 0.8em; }
+  .sense i { display: grid; place-items: center; width: 1.7em; height: 1.7em; border-radius: 50%; background: var(--color-raised); font-size: 0.8em; font-style: normal; font-weight: 800; }
+  .anki { display: grid; margin-top: 0.9em; padding: 0.75em; border-radius: 99em; background: var(--color-soda); color: var(--color-on-candy); text-align: center; font-weight: 700; transition: background-color 0.3s ease; }
+  .anki span { grid-area: 1 / 1; transition: opacity 0.2s ease; }
+  .anki span + span { opacity: 0; }
+  [data-show~="sent"] .anki { background: var(--color-melon); }
+  [data-show~="sent"] .anki span { opacity: 0; }
+  [data-show~="sent"] .anki span + span { opacity: 1; }
+
+  .home { position: absolute; inset: 0; background: var(--color-field); opacity: 0; transition: opacity 0.4s ease; }
+  [data-show~="home"] .home { opacity: 1; }
+  .home-cat { width: 11em; margin: 2.6em auto -1px; translate: 0 40%; transition: translate 0.7s var(--ease-pop) 0.15s; }
+  [data-show~="home"] .home-cat { translate: 0 0; }
+  .home-sheet { display: flex; flex-direction: column; position: absolute; left: 0; right: 0; top: 8.8em; bottom: 0; padding: 1em 0.8em; border-radius: 2em 2em 0 0; background: var(--color-sheet); }
+  .recall { padding: 1.1em; border-radius: 1.6em; background: var(--color-berry-wash); }
+  .recall p { margin: 0.5em 0 0.9em; font-size: 1.18em; }
+  .recall mark { white-space: nowrap; border-radius: 0.25em; background: var(--color-lemon); color: var(--color-on-candy); }
+  .meaning { display: block; padding: 0.7em; border-radius: 99em; background: var(--color-rose); color: var(--color-on-rose); text-align: center; font-weight: 700; }
+  .jar { position: relative; margin-top: 1.9em; padding: 0.8em 1.1em 0; flex: 1; border-radius: 1.8em; background: var(--color-card); }
+  .jar::before { content: ""; position: absolute; left: 18%; right: 18%; bottom: 100%; height: 1em; border-radius: 0.6em 0.6em 0 0; background: var(--color-pink); }
+  .candies { position: absolute; inset: auto 0.5em 0.5em; display: flex; flex-wrap: wrap-reverse; justify-content: center; gap: 0.1em; }
+  .candies i { width: 1.75em; height: 1.75em; border-radius: 50%; }
+  [data-candy="0"] { background: var(--color-pink); }
+  [data-candy="1"] { background: var(--color-lemon); }
+  [data-candy="2"] { background: var(--color-soda); }
+  [data-candy="3"] { background: var(--color-melon); }
+
+  .plane { position: absolute; left: 30%; top: 91%; width: 17cqw; fill: var(--color-ink); opacity: 0; pointer-events: none; }
+  .plane .fold { stroke: var(--stage); stroke-width: 1.4; }
+  .paw { position: absolute; left: 62%; top: 118%; width: 27cqw; max-width: none; rotate: -14deg; transform-origin: 50% 4%; opacity: 0; transition: opacity 0.3s ease, rotate 0.7s var(--ease-glide), top 0.7s var(--ease-glide), left 0.7s var(--ease-glide); pointer-events: none; }
+  .arm { fill: oklch(0.994 0.006 85); stroke: #342239; stroke-width: 6; }
+  .pads { fill: var(--color-pink); }
+  [data-show~="swipe"] .paw { opacity: 1; left: 74%; top: 66%; }
+  [data-show~="tap"] .paw { opacity: 1; left: 58%; top: 26.5%; rotate: -62deg; }
+
+  .trail { position: absolute; left: calc(var(--edge) - 6px); bottom: calc((100% - var(--tall)) / 2); display: flex; gap: 2px; }
+  :global(html:not(.js)) .trail { display: none; }
+  .trail button { width: 34px; height: 40px; padding: 8px 6px; border: 0; background: none; cursor: pointer; opacity: 0.28; transition: opacity 0.3s ease, scale 0.3s var(--ease-pop); }
+  .trail button:nth-child(odd) { translate: 0 -5px; }
+  .trail svg { width: 100%; height: 100%; fill: var(--color-ink); rotate: 80deg; }
+  .trail button.done { opacity: 1; }
+  .trail [aria-current] { scale: 1.3; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    [data-show~="swipe"] .paw { animation: swipe 2.6s var(--ease-glide) infinite 0.7s; }
+    [data-show~="tap"] .paw { animation: tap 2.4s ease infinite 0.8s; }
+    [data-show~="sent"] .plane { animation: fly 1.7s ease-in 0.35s both; }
+    [data-show~="home"] .candies i { animation: drop 0.7s cubic-bezier(0.4, 0, 0.7, 1) calc(0.4s + var(--i) * 0.025s) both; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .stage, .stage *, .stage *::before { transition-duration: 0.01s !important; transition-delay: 0s !important; }
+    .cookie { rotate: none; }
+  }
+  @keyframes swipe {
+    0% { translate: 0 60%; }
+    45%, 70% { translate: 0 0; }
+    100% { translate: 0 60%; }
+  }
+  @keyframes tap {
+    0%, 40%, 100% { translate: 0 0; scale: 1; }
+    20% { translate: 0 -4%; scale: 0.94; }
+  }
+  @keyframes fly {
+    0% { opacity: 0; transform: translate(0, 0) rotate(-10deg) scale(0.4); }
+    15% { opacity: 1; transform: translate(0, -10cqh) rotate(-30deg) scale(1); }
+    50% { opacity: 1; transform: translate(60cqw, -38cqh) rotate(-60deg) scale(1.5); }
+    100% { opacity: 0; transform: translate(105cqw, -115cqh) rotate(-50deg) scale(1.1); }
+  }
+  @keyframes drop {
+    0% { translate: 0 -14em; }
+    60% { translate: 0 0; }
+    78% { translate: 0 -0.7em; }
+    100% { translate: 0 0; }
+  }
+
+  @media (max-width: 1000px) {
+    .stage { grid-template-columns: minmax(0, 1fr) auto; }
+    .words { display: none; }
+  }
+  @media (max-width: 760px) {
+    .stage { --tall: min(60svh, 560px); grid-template-columns: 1fr; grid-template-rows: auto auto; align-content: start; gap: 34px; padding: 24px 24px 60px; }
+    .device, .cookie { grid-area: 1 / 1 / 2 / 2; }
+    .words { display: grid; grid-area: 1 / 1; justify-self: start; margin-left: -16px; }
+    .words span { font-size: 11.5vw; }
+    [data-show~="swipe"] .paw { rotate: -58deg; }
+    .copy { grid-area: 2 / 1; width: 100%; text-align: center; }
+    :global(.js) .step { align-self: start; }
+    .step p { margin: 20px auto 0; font-size: var(--text-body); text-wrap: balance; }
+    .days { justify-content: center; margin-top: 14px; }
+    .days span { width: calc(var(--d) * 0.72); height: calc(var(--d) * 0.72); font-size: calc(var(--d) * 0.32); }
+    .trail { left: 50%; bottom: 6px; translate: -50% 0; }
+  }
+</style>
+
+<script>
+  const story = document.querySelector<HTMLElement>("[data-story]")!;
+  const stage = story.querySelector<HTMLElement>(".stage")!;
+  const steps = [...story.querySelectorAll<HTMLElement>(".step")];
+  const words = [...story.querySelectorAll<HTMLElement>(".words span")];
+  const paws = [...story.querySelectorAll<HTMLButtonElement>(".trail button")];
+  let current = 0;
+
+  const room = () => story.offsetHeight - stage.offsetHeight;
+  const show = (index: number) => {
+    if (index === current) return;
+    current = index;
+    stage.dataset.show = steps[index].dataset.show;
+    stage.dataset.stage = steps[index].dataset.stage;
+    stage.style.setProperty("--step", String(index));
+    steps.forEach((step, i) => step.classList.toggle("now", i === index));
+    words.forEach((word, i) => word.classList.toggle("now", i === index));
+    paws.forEach((paw, i) => {
+      paw.classList.toggle("done", i <= index);
+      if (i === index) paw.setAttribute("aria-current", "step");
+      else paw.removeAttribute("aria-current");
+    });
+  };
+  const read = () => {
+    const past = -story.getBoundingClientRect().top / room();
+    show(Math.max(0, Math.min(steps.length - 1, Math.floor(past * steps.length))));
+  };
+  paws[0].classList.add("done");
+  read();
+  window.addEventListener("scroll", read, { passive: true });
+  window.addEventListener("resize", read);
+  paws.forEach((paw, index) =>
+    paw.addEventListener("click", () =>
+      window.scrollTo({ top: story.offsetTop + ((index + 0.5) / steps.length) * room() }),
+    ),
+  );
+</script>
