@@ -29,8 +29,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.font.FontWeight
@@ -232,9 +230,9 @@ internal fun HighlightLayer(
                     cap = StrokeCap.Round,
                 )
             }
-            // Furigana print over the kanji they read, outlined in the page's own tone so
-            // they read on white pages and dark ones whatever the app theme is. A page that
-            // cannot be read is taken as light, the usual case, never as the app theme.
+            // Furigana print over the kanji they read, dark on a light page and white on a dark
+            // one whatever the app theme is. A page that cannot be read is taken as light, the
+            // usual case, never as the app theme.
             studyMarks.forEach { mark ->
                 mark.ruby.forEach { ruby ->
                     val reading = ruby.reading
@@ -242,10 +240,8 @@ internal fun HighlightLayer(
                         ruby.over.left + (ruby.over.width() - reading.size.width) / 2f,
                         (ruby.over.top - reading.size.height - 2 * unit).coerceAtLeast(0f),
                     )
-                    val (halo, ink) = if (ruby.lightPage == false) Color.Black to Color.White else Color.White to Color(0xFF1D1B20)
-                    drawText(reading, color = halo, topLeft = at, drawStyle = Stroke(width = 3.5f * unit, join = StrokeJoin.Round))
-                    // The stroke style stays on the paragraph's paint, so the fill is asked for again.
-                    drawText(reading, color = ink, topLeft = at, drawStyle = Fill)
+                    val ink = if (ruby.lightPage == false) Color.White else Color(0xFF1D1B20)
+                    drawText(reading, color = ink, topLeft = at)
                 }
             }
             if (shown != null && boxAlpha > 0f) {
