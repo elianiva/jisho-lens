@@ -229,12 +229,14 @@ private fun ReaderPage(
                         style = MaterialTheme.typography.headlineSmallEmphasized,
                         textAlign = TextAlign.Center,
                     )
-                    Text(
-                        state.error ?: "Plain text, SubRip, and WebVTT stay on this device.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
+                    if (state.error != null) {
+                        Text(
+                            state.error,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                     LargeActionButton(
                         if (state.error != null) "Open another file" else "Open a file",
                         Icons.Rounded.FileOpen,

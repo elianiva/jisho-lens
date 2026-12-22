@@ -1,6 +1,5 @@
 package com.elianiva.jisholens.ui.screens
 
-import android.content.ActivityNotFoundException
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -54,7 +53,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -81,6 +79,7 @@ import com.elianiva.jisholens.ui.components.RisingCat
 import com.elianiva.jisholens.ui.components.RowGroup
 import com.elianiva.jisholens.ui.components.StatusField
 import com.elianiva.jisholens.ui.components.SwitchRow
+import com.elianiva.jisholens.ui.components.openLink
 import com.elianiva.jisholens.ui.components.pressScale
 import com.elianiva.jisholens.ui.theme.Radius
 import com.elianiva.jisholens.ui.theme.Sizes
@@ -96,7 +95,6 @@ fun SettingsScreen(
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = Settings())
     val dictionaries = container.dictionaries.collectAsStateWithLifecycle().value.orEmpty()
     val scope = rememberCoroutineScope()
-    val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     val assistant = rememberIsLensAssistant()
 
@@ -109,16 +107,6 @@ fun SettingsScreen(
         access = container.anki.access()
         if (!granted) {
             android.widget.Toast.makeText(context, "AnkiDroid access is off in the app's permissions", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
-    fun open(url: String) {
-        try {
-            uriHandler.openUri(url)
-        } catch (_: IllegalArgumentException) {
-            android.widget.Toast.makeText(context, "No app can open this link", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (_: ActivityNotFoundException) {
-            android.widget.Toast.makeText(context, "No app can open this link", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -137,7 +125,7 @@ fun SettingsScreen(
         onFullText = { scope.launch { container.settings.setFullTextSearch(it) } },
         onTextDetection = { scope.launch { container.settings.setTextDetection(it) } },
         onOpenDictionaries = onOpenDictionaries,
-        onOpenLink = ::open,
+        onOpenLink = context::openLink,
         assistant = assistant,
         onOpenAssistant = { context.openAssistantSettings() },
         anki = access,

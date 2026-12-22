@@ -1,7 +1,5 @@
 package com.elianiva.jisholens.ui.screens
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -74,6 +72,7 @@ import com.elianiva.jisholens.ui.components.PageHeader
 import com.elianiva.jisholens.ui.components.PillButton
 import com.elianiva.jisholens.ui.components.formatBytes
 import com.elianiva.jisholens.ui.components.pressScale
+import com.elianiva.jisholens.ui.components.openLink
 import com.elianiva.jisholens.ui.components.rememberDictionaryDownloader
 import com.elianiva.jisholens.ui.components.rememberDictionaryImporter
 import com.elianiva.jisholens.ui.components.sheetCard
@@ -129,7 +128,7 @@ fun DictionariesScreen(
         onImport = importDictionary,
         onDownloadSource = downloadDictionary,
         onOpenSource = { source ->
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(source.pageUrl)))
+            context.openLink(source.pageUrl)
         },
         onCancelImport = container.importController::requestCancel,
         onEnabled = { dictionary, enabled ->

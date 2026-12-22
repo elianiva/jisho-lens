@@ -257,12 +257,12 @@ internal fun MessageCard(
     onClose: () -> Unit,
 ) {
     val title: String
-    val body: String
+    val body: String?
     val mood: MascotMood
     when (message) {
         LensMessage.NoText -> {
             title = "No Japanese text here"
-            body = "Small or stylized text is hard to read."
+            body = null
             mood = MascotMood.Sleepy
         }
         LensMessage.Protected -> {
@@ -284,12 +284,14 @@ internal fun MessageCard(
     LensMessageCard(
         mood = mood,
         title = title,
-        body = {
-            Text(
-                text = body,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        body = body?.let { line ->
+            {
+                Text(
+                    text = line,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         },
         modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
     ) {

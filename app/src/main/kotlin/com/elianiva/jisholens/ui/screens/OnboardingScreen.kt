@@ -1,7 +1,5 @@
 package com.elianiva.jisholens.ui.screens
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +44,7 @@ import com.elianiva.jisholens.ui.components.MascotMood
 import com.elianiva.jisholens.ui.components.RisingCat
 import com.elianiva.jisholens.ui.components.SectionHeader
 import com.elianiva.jisholens.ui.components.StatusField
+import com.elianiva.jisholens.ui.components.openLink
 import com.elianiva.jisholens.ui.components.rememberDictionaryDownloader
 import com.elianiva.jisholens.ui.components.rememberDictionaryImporter
 import com.elianiva.jisholens.ui.theme.Sizes
@@ -82,7 +81,7 @@ fun OnboardingScreen(
         importState = importState,
         onImport = importFile,
         onDownload = download,
-        onOpenPage = { source -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(source.pageUrl))) },
+        onOpenPage = { source -> context.openLink(source.pageUrl) },
         onCancelImport = container.importController::requestCancel,
         onSkip = {
             scope.launch {
@@ -133,13 +132,6 @@ fun OnboardingContent(
                     Text(
                         text = "Read Japanese\non any screen",
                         style = MaterialTheme.typography.displaySmallEmphasized,
-                        textAlign = TextAlign.Center,
-                    )
-                    Text(
-                        text = "Start with a dictionary. Everything stays on this device.",
-                        modifier = Modifier.padding(top = Space.md),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
                 }

@@ -27,7 +27,7 @@ class AppScreenshotTest {
 
     @Test
     fun firstRun() {
-        waitFor("Start with a dictionary. Everything stays on this device.")
+        waitFor("Skip")
         compose.onRoot().captureRoboImage("build/screenshots/app/1-first-run.png")
 
         compose.onNodeWithText("Skip").performClick()

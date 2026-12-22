@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 class AppContainer(context: Context) {
@@ -65,6 +66,13 @@ class AppContainer(context: Context) {
         // inflated dozens of them at once until the app ran out of memory. One from before
         // version 3 has no part-of-speech or frequency columns.
         scope.launch { runCatching { repository.upgradeDatabase() } }
+        scope.launch(Dispatchers.IO) { deleteOldScans() }
+    }
+
+    /** Deletes the photos of earlier scans. Android can bring back a recent scan screen, so a day's worth stays. */
+    private fun deleteOldScans() {
+        val yesterday = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+        File(appContext.cacheDir, "scans").listFiles()?.forEach { if (it.lastModified() < yesterday) it.delete() }
     }
 
     private val warmed = AtomicBoolean(false)

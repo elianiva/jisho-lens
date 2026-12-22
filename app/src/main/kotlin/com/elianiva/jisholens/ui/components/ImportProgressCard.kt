@@ -77,6 +77,7 @@ fun ImportProgressCard(
                     Text("Downloading", style = MaterialTheme.typography.titleMediumEmphasized)
                     Text(text = state.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                 }
+                TextButton(onClick = onCancel) { Text("Cancel") }
             }
             val total = state.total
             if (total != null && total > 0) {
