@@ -22,13 +22,12 @@ internal class TermBatch(
     private val capacity: Int,
     private val dictionaryId: Long,
 ) : ColumnBatch {
-    private val ids = LongArray(capacity)
     private val expressions = arrayOfNulls<String>(capacity)
     private val readings = arrayOfNulls<String>(capacity)
     private val definitionTags = arrayOfNulls<String>(capacity)
     private val rules = arrayOfNulls<String>(capacity)
     private val scores = DoubleArray(capacity)
-    private val glossaryBlocks = LongArray(capacity)
+    private val glossaryBlocks = IntArray(capacity)
     private val glossaryOffsets = IntArray(capacity)
     private val glossaryLengths = IntArray(capacity)
     private val sequences = LongArray(capacity)
@@ -37,6 +36,12 @@ internal class TermBatch(
     private val expressionReverse = arrayOfNulls<String>(capacity)
     private val readingReverse = arrayOfNulls<String>(capacity)
     private val glossaryPartsOfSpeech = arrayOfNulls<String>(capacity)
+
+    /** The id of row 0. The rest follow in order; the writer sets it, since a worker cannot know it. */
+    var firstId = 0L
+
+    /** The id of block 0; each row names its block by its place in the bank. */
+    var firstBlock = 0L
 
     override var size = 0
         private set
@@ -50,13 +55,12 @@ internal class TermBatch(
     """
 
     fun add(
-        id: Long,
         expression: String,
         reading: String,
         definitionTags: String,
         rules: String,
         score: Double,
-        glossaryBlock: Long,
+        glossaryBlock: Int,
         glossaryOffset: Int,
         glossaryLength: Int,
         sequence: Long?,
@@ -65,7 +69,6 @@ internal class TermBatch(
         readingReverse: String,
         glossaryPartsOfSpeech: String,
     ) {
-        ids[size] = id
         expressions[size] = expression
         readings[size] = reading
         this.definitionTags[size] = definitionTags
@@ -84,14 +87,14 @@ internal class TermBatch(
     }
 
     override fun bind(row: Int, arguments: MutableList<Any?>) {
-        arguments.add(ids[row])
+        arguments.add(firstId + row)
         arguments.add(dictionaryId)
         arguments.add(expressions[row])
         arguments.add(readings[row])
         arguments.add(definitionTags[row])
         arguments.add(rules[row])
         arguments.add(scores[row])
-        arguments.add(glossaryBlocks[row])
+        arguments.add(firstBlock + glossaryBlocks[row])
         arguments.add(glossaryOffsets[row])
         arguments.add(glossaryLengths[row])
         arguments.add(if (hasSequence[row]) sequences[row] else null)
@@ -112,6 +115,9 @@ internal class TermFtsBatch(private val capacity: Int) : ColumnBatch {
     private val readings = arrayOfNulls<String>(capacity)
     private val glosses = arrayOfNulls<String>(capacity)
 
+    /** Added to every id, for rows numbered from the start of their batch. */
+    var firstId = 0L
+
     override var size = 0
         private set
 
@@ -126,7 +132,7 @@ internal class TermFtsBatch(private val capacity: Int) : ColumnBatch {
     }
 
     override fun bind(row: Int, arguments: MutableList<Any?>) {
-        arguments.add(ids[row])
+        arguments.add(firstId + ids[row])
         arguments.add(expressions[row])
         arguments.add(readings[row])
         arguments.add(glosses[row])

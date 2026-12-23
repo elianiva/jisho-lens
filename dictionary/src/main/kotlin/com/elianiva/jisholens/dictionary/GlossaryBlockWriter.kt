@@ -10,17 +10,17 @@ package com.elianiva.jisholens.dictionary
  * 26% more than 4 MiB blocks did, and inflate in 1/70 of the time and memory.
  *
  * Each term stores the block id, the byte offset, and the length inside the
- * uncompressed block.
+ * uncompressed block. [write] gets each finished block, numbered from [firstId].
  */
 internal class GlossaryBlockWriter(
-    private val database: SqliteDatabase,
-    private val dictionaryId: Long,
+    firstId: Long,
     private val targetSize: Int = BLOCK_SIZE,
+    private val write: (id: Long, data: ByteArray) -> Unit,
 ) : AutoCloseable {
     private val compressor = JsonCompression.Compressor()
     private var buffer = ByteArray(targetSize)
     private var length = 0
-    private var currentBlockId = nextBlockId()
+    private var currentBlockId = firstId
 
     var blockId = 0L
         private set
@@ -64,11 +64,7 @@ internal class GlossaryBlockWriter(
 
     fun flush() {
         if (length == 0) return
-        val compressed = compressor.compress(buffer, 0, length)
-        database.execute(
-            "INSERT INTO glossary_blocks (id, dictionaryId, data) VALUES (?, ?, ?)",
-            listOf(currentBlockId, dictionaryId, compressed),
-        )
+        write(currentBlockId, compressor.compress(buffer, 0, length))
         currentBlockId++
         length = 0
     }
@@ -78,10 +74,15 @@ internal class GlossaryBlockWriter(
         compressor.close()
     }
 
-    private fun nextBlockId(): Long =
-        (database.query("SELECT COALESCE(MAX(id), 0) + 1 FROM glossary_blocks").first().first() as Number).toLong()
-
     companion object {
         const val BLOCK_SIZE = 64 * 1024
+
+        fun nextId(database: SqliteDatabase): Long =
+            (database.query("SELECT COALESCE(MAX(id), 0) + 1 FROM glossary_blocks").first().first() as Number).toLong()
+
+        fun insert(database: SqliteDatabase, id: Long, dictionaryId: Long, data: ByteArray) = database.execute(
+            "INSERT INTO glossary_blocks (id, dictionaryId, data) VALUES (?, ?, ?)",
+            listOf(id, dictionaryId, data),
+        )
     }
 }

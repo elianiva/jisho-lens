@@ -467,6 +467,45 @@ class YomitanImportTest {
     }
 
     @Test
+    fun `terms keep their own glossary and bank order across banks, batches, and blocks`() {
+        Fixtures.database().use { database ->
+            // Rows already in the database, so ids and blocks do not start at 1.
+            Fixtures.archive(version3Files()).use { YomitanImporter(database).import(it) }
+            // Banks of different lengths, and glossaries long enough that a bank fills several blocks.
+            val banks = (1..12).associateWith { bank -> List(bank % 5 + 1) { row -> "語${'ア' + bank}${'ア' + row}" } }
+            val files = mapOf("index.json" to """{"title":"Large","format":3}""".toByteArray()) +
+                banks.map { (bank, words) ->
+                    val rows = words.map { """["$it","","","",0,["$it ${"x".repeat(30_000)}"],0,""]""" }
+                    "term_bank_$bank.json" to rows.joinToString(",", "[", "]").toByteArray()
+                }
+            val words = banks.values.flatten()
+
+            val summary = Fixtures.archive(files).use { YomitanImporter(database, batchSize = 2).import(it) }
+
+            assertEquals(words.size, summary.counts["terms"])
+            val stored = database.query("SELECT expression FROM terms WHERE dictionaryId = ? ORDER BY id", listOf(summary.dictionaryId))
+            assertEquals(words, stored.map { it.single() })
+            val lookup = DictionaryLookup(database)
+            for (word in words) {
+                val glossary = lookup.lookup(word).single { it.expression == word }.glossaryText
+                assertEquals(word, glossary.substringBefore(' '))
+                assertEquals(word, lookup.search(word).single().expression)
+            }
+        }
+    }
+
+    @Test
+    fun `a broken term bank fails the import and leaves nothing behind`() {
+        Fixtures.database().use { database ->
+            val files = version3Files() + ("term_bank_3.json" to "{}".toByteArray())
+            val error = Fixtures.archive(files).use { runCatching { YomitanImporter(database).import(it) }.exceptionOrNull() }
+            assertTrue(error is YomitanFormatException, "$error")
+            assertEquals(0, count(database, "dictionaries"))
+            assertEquals(0, count(database, "terms"))
+        }
+    }
+
+    @Test
     fun `scans a line with exact and deinflected words`() {
         Fixtures.database().use { database ->
             Fixtures.archive(version3Files()).use { archive -> YomitanImporter(database).import(archive) }

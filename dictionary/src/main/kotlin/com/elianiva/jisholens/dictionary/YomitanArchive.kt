@@ -28,6 +28,9 @@ class YomitanArchive private constructor(private val zipFile: ZipFile) : Closeab
         .filter { it.substring(prefix.length).removeSuffix(".json").toIntOrNull() != null }
         .sortedBy { it.substring(prefix.length).removeSuffix(".json").toInt() }
 
+    /** Uncompressed bytes of an entry, or 0 when the archive does not say. */
+    fun size(name: String): Long = zipFile.getEntry(name)?.size?.coerceAtLeast(0) ?: 0
+
     /**
      * Streams the rows of one bank file. The file is read whole so the scanner
      * can hand out offsets instead of substrings; the largest Yomitan banks are

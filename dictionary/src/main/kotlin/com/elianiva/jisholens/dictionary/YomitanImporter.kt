@@ -2,6 +2,10 @@ package com.elianiva.jisholens.dictionary
 
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
 
 data class ImportSummary(
     val dictionaryId: Long,
@@ -27,6 +31,7 @@ class YomitanImporter(
     private val database: SqliteDatabase,
     private val onProgress: (String) -> Unit = {},
     private val batchSize: Int = 2_000,
+    /** Also called from the threads that prepare term banks. */
     private val shouldContinue: () -> Boolean = { true },
 ) {
     private val store = DictionaryStore(database)
@@ -147,82 +152,130 @@ class YomitanImporter(
         return tags.size
     }
 
+    /**
+     * Imports the term banks. Unzipping, parsing, and compressing them takes longer than the
+     * inserts, so [TERM_WORKERS] threads prepare the banks ahead while this thread, the only
+     * one that touches the database, writes them in order.
+     */
     private fun importTerms(archive: YomitanArchive, dictionaryId: Long, index: YomitanIndex): Int {
-        val batch = TermBatch(batchSize, dictionaryId)
-        val fts = TermFtsBatch(batchSize)
-        val v3 = index.formatVersion != 1
-        var nextId = nextId("terms")
-        var total = 0
-
-        GlossaryBlockWriter(database, dictionaryId).use { glossaries ->
-            for (bank in archive.bankNames("term_bank_")) {
+        val banks = ArrayDeque(archive.bankNames("term_bank_"))
+        if (banks.isEmpty()) return 0
+        val firstTerm = nextId("terms")
+        var nextTerm = firstTerm
+        var nextBlock = GlossaryBlockWriter.nextId(database)
+        val workers = Executors.newFixedThreadPool(TERM_WORKERS)
+        try {
+            val ahead = ArrayDeque<PendingBank>()
+            while (true) {
                 checkCancelled()
-                var bankCount = 0
-                archive.forEachBankRow(bank) { row ->
-                    checkCancelled()
-                    val expression = row.string(0)
-                    if (!expression.isNullOrEmpty()) {
-                        val reading = row.string(1)?.ifEmpty { expression } ?: expression
-                        val glossaryJson = if (!v3) {
-                            arrayFrom(row, 5)
-                        } else {
-                            if (row.has(5)) row.raw(5) else "[]"
-                        }
-                        val glossaryText = if (v3 && row.isArray(5)) {
-                            Glossary.text(row.source, row.start(5), row.end(5))
-                        } else {
-                            Glossary.text(glossaryJson)
-                        }
-                        if (v3 && row.isArray(5)) {
-                            glossaries.add(row.source, row.start(5), row.end(5))
-                        } else {
-                            glossaries.add(glossaryJson)
-                        }
-                        val termId = nextId++
-                        val definitionTags = row.string(2).orEmpty()
-                        val rules = row.string(3).orEmpty()
-                        batch.add(
-                            id = termId,
-                            expression = expression,
-                            reading = reading,
-                            definitionTags = definitionTags,
-                            rules = rules,
-                            score = row.number(4),
-                            glossaryBlock = glossaries.blockId,
-                            glossaryOffset = glossaries.offset,
-                            glossaryLength = glossaries.size,
-                            sequence = if (v3) row.long(6) else null,
-                            termTags = if (v3) row.string(7).orEmpty() else "",
-                            expressionReverse = if (index.prefixWildcardsSupported) reverse(expression) else "",
-                            readingReverse = if (index.prefixWildcardsSupported) reverse(reading) else "",
-                            glossaryPartsOfSpeech = glossaryPartsOfSpeech(rules, definitionTags) {
-                                if (v3 && row.isArray(5)) {
-                                    Glossary.partOfSpeechTags(row.source, row.start(5), row.end(5))
-                                } else {
-                                    Glossary.partOfSpeechTags(glossaryJson)
-                                }
-                            },
-                        )
-                        fts.add(
-                            id = termId,
-                            expression = FtsText.indexText(expression),
-                            reading = FtsText.indexText(reading),
-                            gloss = FtsText.indexText(glossaryText),
-                        )
-                        bankCount++
-                        if (batch.size == batchSize) {
-                            flush(batch)
-                            flush(fts)
-                        }
-                    }
+                while (banks.isNotEmpty() && ahead.size <= TERM_WORKERS) {
+                    val size = archive.size(banks.first())
+                    // Some dictionaries put everything in one huge bank, and two of those at
+                    // once would not fit in a phone's heap.
+                    if (ahead.isNotEmpty() && ahead.sumOf { it.size } + size > MAX_BYTES_AHEAD) break
+                    val name = banks.removeFirst()
+                    ahead.add(PendingBank(name, size, workers.submit<TermBank> { termBank(archive, name, dictionaryId, index) }))
                 }
-                total += bankCount
-                onProgress("$bank: $bankCount terms")
-                flush(batch)
-                flush(fts)
+                val next = ahead.firstOrNull() ?: break
+                val bank = try {
+                    next.bank.get()
+                } catch (error: ExecutionException) {
+                    throw error.cause ?: error
+                }
+                ahead.removeFirst()
+                bank.blocks.forEachIndexed { block, data ->
+                    GlossaryBlockWriter.insert(database, nextBlock + block, dictionaryId, data)
+                }
+                var count = 0
+                for ((terms, fts) in bank.batches) {
+                    checkCancelled()
+                    terms.firstId = nextTerm
+                    terms.firstBlock = nextBlock
+                    fts.firstId = nextTerm
+                    nextTerm += terms.size
+                    count += terms.size
+                    flush(terms)
+                    flush(fts)
+                }
+                nextBlock += bank.blocks.size
+                onProgress("${next.name}: $count terms")
+            }
+        } finally {
+            // The caller closes the archive next, so no worker may still be reading it.
+            workers.shutdownNow()
+            workers.awaitTermination(1, TimeUnit.MINUTES)
+        }
+        return (nextTerm - firstTerm).toInt()
+    }
+
+    private class PendingBank(val name: String, val size: Long, val bank: Future<TermBank>)
+
+    /** One term bank ready to insert. Its rows count terms and blocks from the start of the bank. */
+    private class TermBank(val blocks: List<ByteArray>, val batches: List<Pair<TermBatch, TermFtsBatch>>)
+
+    /** Reads one term bank. Runs on a worker, so it must not touch [database]. */
+    private fun termBank(archive: YomitanArchive, name: String, dictionaryId: Long, index: YomitanIndex): TermBank {
+        val v3 = index.formatVersion != 1
+        val blocks = ArrayList<ByteArray>()
+        val batches = ArrayList<Pair<TermBatch, TermFtsBatch>>()
+        GlossaryBlockWriter(firstId = 0) { _, data -> blocks.add(data) }.use { glossaries ->
+            archive.forEachBankRow(name) { row ->
+                checkCancelled()
+                val expression = row.string(0)
+                if (!expression.isNullOrEmpty()) {
+                    val reading = row.string(1)?.ifEmpty { expression } ?: expression
+                    val glossaryJson = if (!v3) {
+                        arrayFrom(row, 5)
+                    } else {
+                        if (row.has(5)) row.raw(5) else "[]"
+                    }
+                    val glossaryText = if (v3 && row.isArray(5)) {
+                        Glossary.text(row.source, row.start(5), row.end(5))
+                    } else {
+                        Glossary.text(glossaryJson)
+                    }
+                    if (v3 && row.isArray(5)) {
+                        glossaries.add(row.source, row.start(5), row.end(5))
+                    } else {
+                        glossaries.add(glossaryJson)
+                    }
+                    val definitionTags = row.string(2).orEmpty()
+                    val rules = row.string(3).orEmpty()
+                    if (batches.isEmpty() || batches.last().first.size == batchSize) {
+                        batches.add(TermBatch(batchSize, dictionaryId) to TermFtsBatch(batchSize))
+                    }
+                    val (terms, fts) = batches.last()
+                    terms.add(
+                        expression = expression,
+                        reading = reading,
+                        definitionTags = definitionTags,
+                        rules = rules,
+                        score = row.number(4),
+                        glossaryBlock = glossaries.blockId.toInt(),
+                        glossaryOffset = glossaries.offset,
+                        glossaryLength = glossaries.size,
+                        sequence = if (v3) row.long(6) else null,
+                        termTags = if (v3) row.string(7).orEmpty() else "",
+                        expressionReverse = if (index.prefixWildcardsSupported) reverse(expression) else "",
+                        readingReverse = if (index.prefixWildcardsSupported) reverse(reading) else "",
+                        glossaryPartsOfSpeech = glossaryPartsOfSpeech(rules, definitionTags) {
+                            if (v3 && row.isArray(5)) {
+                                Glossary.partOfSpeechTags(row.source, row.start(5), row.end(5))
+                            } else {
+                                Glossary.partOfSpeechTags(glossaryJson)
+                            }
+                        },
+                    )
+                    fts.add(
+                        id = fts.size.toLong(),
+                        expression = FtsText.indexText(expression),
+                        reading = FtsText.indexText(reading),
+                        gloss = FtsText.indexText(glossaryText),
+                    )
+                }
             }
         }
-        return total
+        return TermBank(blocks, batches)
     }
 
     private fun importTermMeta(archive: YomitanArchive, dictionaryId: Long): Int {
@@ -407,4 +460,12 @@ class YomitanImporter(
     }.toString()
 
     private fun Boolean.asInt(): Int = if (this) 1 else 0
+
+    private companion object {
+        /** Two keep up with the inserts; more would only cost memory and heat. */
+        const val TERM_WORKERS = 2
+
+        /** Uncompressed bank bytes prepared ahead of the inserts, unless a single bank is larger. */
+        const val MAX_BYTES_AHEAD = 24L * 1024 * 1024
+    }
 }

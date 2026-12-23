@@ -64,7 +64,10 @@ class GlossaryCompactor(private val database: SqliteDatabase) {
         val blocks = LongArray(terms.size)
         val offsets = IntArray(terms.size)
         val lengths = IntArray(terms.size)
-        GlossaryBlockWriter(database, row[0] as Long).use { writer ->
+        val dictionaryId = row[0] as Long
+        GlossaryBlockWriter(GlossaryBlockWriter.nextId(database)) { id, bytes ->
+            GlossaryBlockWriter.insert(database, id, dictionaryId, bytes)
+        }.use { writer ->
             terms.forEachIndexed { index, term ->
                 val offset = (term[1] as Number).toInt()
                 val length = (term[2] as Number).toInt()
