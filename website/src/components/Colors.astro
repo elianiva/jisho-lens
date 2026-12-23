@@ -82,7 +82,7 @@ const bunting = [0, 1].flatMap((row) => {
   <div class="swatches" role="group" aria-label="Page color">
     {
       colors.map((color) => (
-        <button type="button" data-pick={color.key} aria-pressed={color.key === "soda" ? "true" : "false"} style={`--cat-body:oklch(0.84 0.1 ${color.hue})`}>
+        <button type="button" data-pick={color.key} aria-pressed={color.key === "soda" ? "true" : "false"} style={`--swatch:${color.hue}`}>
           <CatArt dress={color.key === "soda" ? undefined : color.key} />
           {color.name}
         </button>
@@ -115,8 +115,9 @@ const bunting = [0, 1].flatMap((row) => {
   p { max-width: 27em; margin-top: var(--spacing-under); font-weight: 500; font-size: var(--text-lead); line-height: var(--text-lead--line-height); letter-spacing: var(--text-lead--letter-spacing); text-wrap: balance; }
   .swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 28px; }
   .swatches button {
-    --cat-ink: oklch(0.3 0.055 215);
-    padding: 20px 22px 9px;
+    --cat-body: oklch(0.84 0.1 var(--swatch));
+    --cat-blush: var(--cat-blush-field);
+    padding: 34px 22px 9px;
     border: 0;
     border-radius: 24px;
     background: var(--color-sheet);
@@ -133,14 +134,13 @@ const bunting = [0, 1].flatMap((row) => {
   }
   @keyframes fizz { from { transform: translateY(260px); } to { transform: translateY(-560px); } }
   @media (prefers-color-scheme: dark) {
-    /* Lighter than the sheet, so the dark costumes show. */
-    .swatches button { background: color-mix(in oklab, var(--color-sheet) 50%, var(--color-field)); }
+    .swatches button { --cat-body: oklch(0.47 0.08 var(--swatch)); }
   }
   @media (max-width: 860px) {
     .colors { grid-template-columns: minmax(0, 520px); justify-content: center; gap: 24px; text-align: center; }
     p br { display: none; }
     .colors :global(.model) { width: min(64%, 300px); }
-    .swatches button { padding: 18px 14px 8px; }
+    .swatches button { padding: 28px 14px 8px; }
   }
 </style>
 

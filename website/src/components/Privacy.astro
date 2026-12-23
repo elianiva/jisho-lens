@@ -25,7 +25,7 @@ import CatArt from "./CatArt.astro";
   .inner { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 16px; }
   p { max-width: 27em; margin-top: var(--spacing-under); font-weight: 500; font-size: var(--text-lead); line-height: var(--text-lead--line-height); letter-spacing: var(--text-lead--letter-spacing); }
   p + p { margin-top: 14px; }
-  .guard { --cat-body: var(--color-field); padding-right: clamp(24px, 4vw, 56px); }
+  .guard { --cat-body: var(--color-field); --cat-blush: var(--cat-blush-field); padding-right: clamp(24px, 4vw, 56px); }
   .sleeper { width: 50%; margin: 0 auto -4px; }
   .handset { display: grid; place-items: center; height: 190px; border: 14px solid #342239; border-radius: 44px; background: var(--color-sheet); font-size: 104px; line-height: 1; }
   @media (max-width: 760px) {
