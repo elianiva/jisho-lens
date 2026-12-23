@@ -29,7 +29,7 @@ const screens = [
           <span class="book" style={`--w:${book.w}%;--x:${book.x}%;--i:${3 - i};background:var(--color-${book.color})`}>{book.name}</span>
         ))}
       </div>
-      <h3>Bring your own dictionaries</h3>
+      <h3>Stack your dictionaries</h3>
       <p>
         Import Yomitan dictionaries from the built-in catalogue or a .zip file. The first screen downloads a starter set
         of four, about 50&nbsp;MB, in one tap.
@@ -44,7 +44,7 @@ const screens = [
         <span class="chip" style="left:4%;bottom:15%">9 strokes</span>
         <span class="chip" style="right:0;bottom:24%">Grade 2</span>
       </div>
-      <h3>Tap into a kanji</h3>
+      <h3>Crack any kanji</h3>
       <p>See its readings, meanings, grade, stroke count, and the words that use it.</p>
     </article>
 
@@ -65,7 +65,7 @@ const screens = [
           <span class="file" style={`--i:${i - 1}`}><b>{file}</b><i /><i class="hit" /><i /><i /></span>
         ))}
       </div>
-      <h3>Open a file</h3>
+      <h3>Bring your own stories</h3>
       <p>Read text and subtitle files, and tap any word in them.</p>
     </article>
 
@@ -74,7 +74,7 @@ const screens = [
         <span class="menu">Look up in Jisho Lens</span>
         <span class="text" lang="ja">今日は<mark>雨</mark>だ</span>
       </div>
-      <h3>Select text anywhere</h3>
+      <h3>No copy, no paste</h3>
       <p>Choose “Look up in Jisho Lens” from the menu in another app.</p>
     </article>
 
@@ -82,7 +82,7 @@ const screens = [
       <div class="art ways" aria-hidden="true">
         <span lang="ja">食べる</span><span>taberu</span><span>eat</span>
       </div>
-      <h3>Search your way</h3>
+      <h3>No kana keyboard needed</h3>
       <p>Type Japanese, romaji, or English.</p>
     </article>
 
@@ -91,7 +91,7 @@ const screens = [
         <span class="wave">{[0.4, 0.75, 1, 0.6, 0.9, 0.5, 0.3].map((h, i) => <i style={`--h:${h};--i:${i}`} />)}</span>
         <span class="note" lang="ja">音</span>
       </div>
-      <h3>Hear it, note it</h3>
+      <h3>Hear it. Make it stick.</h3>
       <p>Play a word in the phone’s Japanese voice, and save a note on it.</p>
     </article>
 
@@ -99,7 +99,7 @@ const screens = [
       <div class="art next" aria-hidden="true" lang="ja">
         {["駅", "雨", "空", "星", "本", "魚", "花", "海"].map((word, i) => <span class:list={i === 3 && "new"}>{word}</span>)}
       </div>
-      <h3>Find your next word</h3>
+      <h3>Know what to learn next</h3>
       <p>See common words near your level that you have not looked up yet.</p>
     </article>
   </div>

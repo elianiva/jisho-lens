@@ -6,12 +6,12 @@ interface Props {
   /** Keeps a page such as the 404 out of search results. */
   hidden?: boolean;
 }
-const { title = "Jisho Lens · Read Japanese on any screen", hidden = false } = Astro.props;
+const { title = "Jisho Lens · Read Japanese. Just tap it.", hidden = false } = Astro.props;
 const description =
   "Jisho Lens is an Android app that reads Japanese on any screen and looks words up in Yomitan dictionaries. Scanning, text recognition, and lookups run on the phone.";
 const url = new URL("/", Astro.site).href;
 const image = new URL("/og.png", Astro.site).href;
-const imageAlt = "Read Japanese on any screen. A cat's paw taps a Japanese word on a phone, and Jisho Lens shows its entry.";
+const imageAlt = "Read Japanese. Just tap it. A cat's paw taps a Japanese word on a phone, and Jisho Lens shows its entry.";
 const source = "https://github.com/elianiva/jisho-lens";
 const app = {
   "@context": "https://schema.org",
