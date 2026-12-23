@@ -93,6 +93,29 @@ fi
 
 printf 'sdk.dir=%s\n' "$SDK_ROOT" > "$REPO_ROOT/local.properties"
 
+# Download the dependencies and compile once, so the orb snapshot holds them and
+# a thread's first build is incremental. The one preview test also downloads
+# Robolectric's Android image. Two Gradle runs, each with a new daemon, because
+# one daemon that compiles and then renders can pass the 3 GB limit of a small
+# orb. A failure here must not leave the orb without a snapshot.
+warm_gradle() (
+    cd "$REPO_ROOT"
+    ./gradlew :app:compilePreviewDebugUnitTestKotlin :dictionary:testClasses :ocr:testClasses --console=plain -q &&
+        ./gradlew --stop >/dev/null &&
+        ./gradlew :app:testPreviewDebugUnitTest --tests '*PreviewScreenshotTest*ScanHomeReady*' \
+            -Proborazzi.test.record=true --console=plain -q
+    status=$?
+    ./gradlew --stop >/dev/null
+    return "$status"
+)
+echo "==> warming the Gradle caches"
+started=$SECONDS
+if warm_gradle; then
+    echo "==> Gradle caches ready in $((SECONDS - started))s"
+else
+    echo "==> the Gradle warm-up failed, so the first build will be slow" >&2
+fi
+
 # Android SDK plus a software-emulated Android 30 AVD. The emulator runs without
 # KVM, so it is slow; the download is ~7 GB. Opt in per thread:
 #   ANDROID_EMULATOR=1 bash .agents/setup
