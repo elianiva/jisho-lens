@@ -15,9 +15,60 @@ bash .agents/android-emulator.sh stop
 
 `.agents/setup` runs `install` when you set `ANDROID_EMULATOR=1`.
 
+## Test the app
+
+`app` does the whole start: it builds the preview app for x86_64, stops Gradle,
+boots the emulator if needed, installs, sets the assistant role, and opens the
+app. The other commands act on the running emulator.
+
+```
+E=.agents/android-emulator.sh
+bash $E app                  # build, boot, install, open
+bash $E look 食べた          # "Look up", as from another app's selected text
+bash $E lens                 # assistant key, opens the screen lens
+bash $E ui                   # text on screen, each with its centre
+bash $E tap "Settings"       # tap the first text that contains this
+bash $E shot /tmp/home.png   # screenshot
+```
+
+- Run `app` again after a code change. Do not run other Gradle builds while the
+  emulator is up: they compete for memory, and the device goes offline.
+- The first `app` in a small orb took 14 minutes: 7 to boot, then a slow first
+  install while Android compiles its own code. Later installs took 4.
+- If "System UI isn't responding" covers the app, run `tap Wait`.
+- `look` and `lens` need a dictionary. Without one, `look` says "Add a
+  dictionary first" and `lens` returns to the app. See below to load one.
+- Every install clears the assistant role, and the assistant key then does
+  nothing. `app` sets the role again.
+- The first lens after an install can stop with "not responding". Android
+  allows it 5 seconds, and a debug build draws its first frame slowly here.
+  Open the app, wait, and press the key again before you look for a bug.
+- Do not time or test text recognition here. One page took 108 seconds to
+  detect. Use `:ocr:test`, which runs on the orb's own CPU.
+- `adb root` gives access to `/data/anr` and the app's files. A reboot undoes it.
+
+### Load a dictionary
+
+Import on the orb, before the emulator starts, then copy the database in:
+
+```
+mkdir -p /tmp/dict
+curl -fL -o /tmp/dict/jitendex.zip https://github.com/stephenmk/stephenmk.github.io/releases/latest/download/jitendex-yomitan.zip
+./gradlew :cli:installDist --console=plain -q && ./gradlew --stop
+cli/build/install/jisho-dict/bin/jisho-dict import /tmp/dict/jitendex.zip --db /tmp/dict/jisho.db
+
+P=com.elianiva.preview
+adb shell am force-stop $P
+adb push /tmp/dict/jisho.db /data/local/tmp/jisho.db
+adb shell "run-as $P sh -c 'mkdir -p databases && rm -f databases/jisho.db* && cp /data/local/tmp/jisho.db databases/jisho.db'"
+```
+
+`adb` is in `~/android-sdk/platform-tools`.
+
 ## What the orb provides
 
-Measured in this orb: 2 vCPU, 3.9 GB of RAM.
+Measured in a small orb: 2 vCPU, 3.9 GB of RAM. The project now uses medium orbs,
+with 7.8 GB.
 
 | Check | Result |
 | --- | --- |

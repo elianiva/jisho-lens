@@ -7,6 +7,15 @@
 #   bash .agents/android-emulator.sh wait      # wait for a boot already in progress
 #   bash .agents/android-emulator.sh stop
 #
+# With the emulator booted, or for "app", booted for you:
+#
+#   ... app              # build the preview app, install it, make it the assistant, open it
+#   ... look 食べた      # open "Look up" with this text, as another app would
+#   ... lens             # press the assistant key, which opens the screen lens
+#   ... ui               # list the text on screen, each with its centre
+#   ... tap "Settings"   # tap the first text or description that contains this
+#   ... shot out.png     # save a screenshot
+#
 # Expect a 4-6 minute cold boot and an emulator that fits in the orb's 3 GiB
 # workload cgroup limit. See .agents/android-emulator.md for the measurements.
 set -euo pipefail
@@ -26,6 +35,8 @@ PLATFORM="platforms;android-34"
 AVD_NAME="${AVD_NAME:-orb-emulator}"
 GUEST_MB="${GUEST_MB:-1536}"
 SERVICE_NAME="${SERVICE_NAME:-android-emulator}"
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+APP_ID="com.elianiva.preview"
 CMDLINE_TOOLS_ZIP="commandlinetools-linux-13114758_latest.zip"
 CMDLINE_TOOLS_URL="https://dl.google.com/android/repository/$CMDLINE_TOOLS_ZIP"
 
@@ -134,10 +145,78 @@ stop_emulator() {
   echo "==> stopped"
 }
 
+booted() {
+  [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]
+}
+
+install_app() {
+  # The Gradle daemon keeps about 2 GB after a build, so stop it before the
+  # emulator starts or installs.
+  (cd "$REPO_ROOT" && ./gradlew :app:assemblePreviewDebug -Pabis=x86_64 --console=plain -q)
+  (cd "$REPO_ROOT" && ./gradlew --stop >/dev/null)
+  booted || start_emulator
+  adb install -r -t "$REPO_ROOT/app/build/outputs/apk/preview/debug/app-preview-debug.apk"
+  # Each install clears the assistant role. The command can time out and still
+  # work, and the setting can follow some seconds later, so wait for the setting.
+  adb shell cmd role add-role-holder android.app.role.ASSISTANT "$APP_ID" >/dev/null 2>&1 || true
+  local tries=0
+  until adb shell settings get secure voice_interaction_service | grep -q "^$APP_ID/"; do
+    tries=$((tries + 1))
+    if [ "$tries" -ge 30 ]; then
+      echo "==> $APP_ID did not become the assistant, so \"lens\" will not open it" >&2
+      return 1
+    fi
+    sleep 2
+  done
+  # Open the app first: a lens that starts cold takes over 5 s to draw here, and
+  # Android kills it as not responding.
+  adb shell am start -W -n "$APP_ID/com.elianiva.jisholens.MainActivity" | grep -E 'Status|TotalTime'
+  sleep 40
+}
+
+look_up() {
+  # adb joins its arguments into one shell line, so quote the text for that shell.
+  adb shell "am start -a android.intent.action.PROCESS_TEXT -t text/plain --es android.intent.extra.PROCESS_TEXT ${1@Q} -n $APP_ID/com.elianiva.jisholens.LookupActivity"
+}
+
+# Prints "x y | text | description" for each labelled node, x y being its centre.
+screen_text() {
+  # A failed dump leaves the old file, which then looks like the current screen.
+  adb shell rm -f /sdcard/ui.xml
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb exec-out cat /sdcard/ui.xml | python3 -c '
+import re, sys, xml.etree.ElementTree as ET
+source = sys.stdin.read()
+if not source.startswith("<"):
+    sys.exit("The screen could not be read. It may still be animating; try again.")
+for node in ET.fromstring(source).iter("node"):
+    text, label = (" ".join(node.get(name, "").split()) for name in ("text", "content-desc"))
+    if text or label:
+        left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
+        print((left + right) // 2, (top + bottom) // 2, "|", text, "|", label)
+'
+}
+
+tap_text() {
+  local screen x y
+  screen="$(screen_text)"
+  read -r x y _ < <(grep -m1 -F -- "$1" <<<"$screen") || {
+    echo "Nothing on screen contains \"$1\"." >&2
+    return 1
+  }
+  adb shell input tap "$x" "$y"
+}
+
 case "${1:-}" in
   install) install_sdk; create_avd; echo "==> ready: bash .agents/android-emulator.sh start" ;;
   start) start_emulator ;;
   wait) wait_for_boot ;;
   stop) stop_emulator ;;
-  *) echo "usage: $0 {install|start|wait|stop}" >&2; exit 2 ;;
+  app) install_app ;;
+  look) look_up "${2:?text to look up}" ;;
+  lens) adb shell input keyevent KEYCODE_ASSIST ;;
+  ui) screen_text ;;
+  tap) tap_text "${2:?text to tap}" ;;
+  shot) adb exec-out screencap -p > "${2:?file to write}" ;;
+  *) echo "usage: $0 {install|start|wait|stop|app|look|lens|ui|tap|shot}" >&2; exit 2 ;;
 esac
