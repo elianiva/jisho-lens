@@ -386,7 +386,7 @@ const candies = "0123103021320012310213012310230132103201".split("").map(Number)
     [data-show~="swipe"] .paw { animation: swipe 2.6s var(--ease-glide) infinite 0.7s; }
     [data-show~="tap"] .paw { animation: tap 2.4s ease infinite 0.8s; }
     [data-show~="sent"] .plane { animation: fly 1.7s ease-in 0.35s both; }
-    [data-show~="home"] .candies i { animation: drop 0.7s cubic-bezier(0.4, 0, 0.7, 1) calc(0.4s + var(--i) * 0.025s) both; }
+    [data-show~="home"] .candies i { animation: drop 0.9s cubic-bezier(0.4, 0, 0.7, 1) calc(0.4s + var(--i) * 0.025s) both; }
   }
   @media (prefers-reduced-motion: reduce) {
     .stage, .stage *, .stage *::before { transition-duration: 0.01s !important; transition-delay: 0s !important; }
@@ -408,9 +408,10 @@ const candies = "0123103021320012310213012310230132103201".split("").map(Number)
     100% { opacity: 0; transform: translate(105cqw, -115cqh) rotate(-50deg) scale(1.1); }
   }
   @keyframes drop {
-    0% { translate: 0 -14em; }
-    60% { translate: 0 0; }
-    78% { translate: 0 -0.7em; }
+    0% { opacity: 0; translate: 0 -14em; }
+    25% { opacity: 1; translate: 0 -14em; }
+    70% { translate: 0 0; }
+    84% { translate: 0 -0.7em; }
     100% { translate: 0 0; }
   }
 
