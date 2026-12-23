@@ -39,6 +39,10 @@ class DatabaseSmokeTest {
         assertEquals("Smoke Test", summary.title)
         assertEquals(1, summary.counts["terms"])
 
+        // The lens scans a line without glossaries first, and the tap after it must still show one.
+        assertTrue(repository.scan("食べる", glossaries = false).single().entries.single().glossary.isEmpty())
+        assertTrue(repository.scanAt("食べる", 0).first().entries.single().glossary.isNotEmpty())
+
         val entries = repository.lookup("食べる")
         assertEquals(1, entries.size)
         assertEquals("食べる", entries.single().expression)

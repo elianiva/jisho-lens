@@ -139,9 +139,12 @@ class DictionaryLookup(private val database: SqliteDatabase) {
      *
      * [maxLength] bounds the character-prefix candidates of [scanAt]. The
      * tokenizer decides whole words here, so a long name is not cut short.
+     *
+     * Reading and parsing the glossaries takes most of a scan. A caller that only needs
+     * the words passes [glossaries] false, and every result has an empty glossary.
      */
-    fun scan(text: String, maxLength: Int = 12, limitPerWord: Int = 6): List<ScanMatch> =
-        matches(plan(text, maxLength, limitPerWord))
+    fun scan(text: String, maxLength: Int = 12, limitPerWord: Int = 6, glossaries: Boolean = true): List<ScanMatch> =
+        matches(plan(text, maxLength, limitPerWord), glossaries)
 
     private fun plan(text: String, maxLength: Int, limitPerWord: Int): List<PlannedMatch> {
         if (text.isEmpty() || limitPerWord <= 0) return emptyList()
@@ -293,10 +296,10 @@ class DictionaryLookup(private val database: SqliteDatabase) {
         return kept
     }
 
-    /** Reads the glossaries of every planned word in one pass over the blocks. */
-    private fun matches(planned: List<PlannedMatch>): List<ScanMatch> {
+    /** The planned words with their entries, reading all their [glossaries] in one pass over the blocks. */
+    private fun matches(planned: List<PlannedMatch>, glossaries: Boolean = true): List<ScanMatch> {
         if (planned.isEmpty()) return emptyList()
-        val results = results(planned.flatMap { it.hits })
+        val results = results(planned.flatMap { it.hits }, glossaries)
         var next = 0
         return planned.map { match ->
             val count = match.hits.size
@@ -643,10 +646,10 @@ class DictionaryLookup(private val database: SqliteDatabase) {
         }.also { row.partsOfSpeech = it }
     }
 
-    /** Full results for [hits], in order, reading each glossary block once. */
-    private fun results(hits: List<Hit>): List<TermResult> {
+    /** Results for [hits], in order, reading each glossary block once, or none without [withGlossary]. */
+    private fun results(hits: List<Hit>, withGlossary: Boolean = true): List<TermResult> {
         if (hits.isEmpty()) return emptyList()
-        val glossary = glossaries.glossaries(hits.map { it.row.glossary })
+        val glossary = if (withGlossary) glossaries.glossaries(hits.map { it.row.glossary }) else null
         return hits.mapIndexed { index, hit ->
             val row = hit.row
             TermResult(
@@ -660,7 +663,7 @@ class DictionaryLookup(private val database: SqliteDatabase) {
                 rules = row.rules,
                 score = row.score,
                 sequence = row.sequence,
-                glossary = glossary[index],
+                glossary = glossary?.get(index) ?: NO_GLOSSARY,
                 deinflection = hit.deinflection,
             )
         }
@@ -746,6 +749,8 @@ class DictionaryLookup(private val database: SqliteDatabase) {
     )
 
     private companion object {
+        val NO_GLOSSARY = JsonArray(emptyList())
+
         const val ROW_COLUMNS = "t.id, t.dictionaryId, d.title, d.priority, t.expression, t.reading, " +
             "t.definitionTags, t.termTags, t.rules, t.score, t.sequence, " +
             "t.glossaryBlock, t.glossaryOffset, t.glossaryLength, t.glossaryPartsOfSpeech"

@@ -22,6 +22,7 @@ import com.elianiva.jisholens.domain.ScanWord
 import com.elianiva.jisholens.domain.toDetail
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
 import java.io.File
 import kotlin.coroutines.CoroutineContext
 
@@ -43,9 +44,9 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
     private var tagsByName: Map<String, TagRecord>? = null
 
     /**
-     * Entries by term id, without the conjugation that reached them. A tap on a word seen
-     * before builds its entries from here instead of reading `term_meta` and aligning
-     * furigana again.
+     * Entries by term id, without their glossary or the conjugation that reached them. A tap
+     * on a word seen before builds its entries from here instead of reading `term_meta` and
+     * aligning furigana again.
      */
     private val entriesById = object : LinkedHashMap<Long, Entry>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Entry>?) = size > ENTRY_CACHE
@@ -121,8 +122,9 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
         return found.values.toList()
     }
 
-    suspend fun scan(text: String): List<ScanWord> = onDb {
-        val matches = lookup.scan(text)
+    /** Every word in [text]. Without [glossaries] it is about three times as fast, and the entries have none. */
+    suspend fun scan(text: String, glossaries: Boolean = true): List<ScanWord> = onDb {
+        val matches = lookup.scan(text, glossaries = glossaries)
         val entriesById = entries(matches.flatMap { it.results })
             .associateBy { it.termId }
         // The segmenter decides the words; the entries of each word are ranked
@@ -226,7 +228,7 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
                     tags = splitTags(term).map { name ->
                         EntryTag(name = name, notes = tags[name]?.notes?.takeIf { it.isNotBlank() })
                     },
-                    glossary = term.glossary,
+                    glossary = JsonArray(emptyList()),
                     frequency = meta.frequency(term.expression, term.reading),
                     score = term.score,
                     deinflection = null,
@@ -238,8 +240,9 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
         }
         return terms.map { term ->
             val entry = found.getValue(term.termId)
-            val deinflection = term.deinflection ?: return@map entry
+            val deinflection = term.deinflection ?: return@map entry.copy(glossary = term.glossary)
             entry.copy(
+                glossary = term.glossary,
                 deinflection = deinflection.originalText,
                 deinflectionReasons = deinflection.reasons,
                 deinflectionForms = deinflection.forms + deinflection.text,

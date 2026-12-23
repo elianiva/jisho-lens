@@ -506,6 +506,22 @@ class YomitanImportTest {
     }
 
     @Test
+    fun `a scan without glossaries finds the same words, and a tap after it still reads them`() {
+        Fixtures.database().use { database ->
+            Fixtures.archive(version3Files()).use { archive -> YomitanImporter(database).import(archive) }
+            val lookup = DictionaryLookup(database)
+            val text = "食べさせられた人と飲む"
+
+            val bare = lookup.scan(text, glossaries = false)
+            assertTrue(bare.flatMap { it.results }.all { it.glossary.isEmpty() })
+            assertEquals("to drink", lookup.scanAt(text, text.length - 1).first().results.first().glossaryText)
+            val full = lookup.scan(text)
+            assertEquals(full.map { it.surface to it.results.map { r -> r.termId } }, bare.map { it.surface to it.results.map { r -> r.termId } })
+            assertTrue(full.flatMap { it.results }.none { it.glossary.isEmpty() })
+        }
+    }
+
+    @Test
     fun `scans a line with exact and deinflected words`() {
         Fixtures.database().use { database ->
             Fixtures.archive(version3Files()).use { archive -> YomitanImporter(database).import(archive) }

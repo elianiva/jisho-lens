@@ -407,7 +407,7 @@ class LensPresenter(
             val words = HashMap<Int, List<ScanWord>>()
             lines.forEachIndexed { index, line ->
                 val found = try {
-                    repository.scan(line.text)
+                    repository.scan(line.text, glossaries = false)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -422,7 +422,7 @@ class LensPresenter(
     /**
      * Looks up each new line in the background, one line per turn on the dictionary's
      * reader thread, so a tap waits behind at most one line and then finds its tokens,
-     * rows, and entries cached.
+     * rows, and entries cached. Only the tap reads glossaries.
      */
     private fun warm(lines: List<LensLine>) {
         val fresh = lines.map { it.text }.filter { it.isNotBlank() && warmed.add(it) }
@@ -432,7 +432,7 @@ class LensPresenter(
             previous?.join()
             for (text in fresh) {
                 try {
-                    repository.scan(text)
+                    repository.scan(text, glossaries = false)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
