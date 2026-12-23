@@ -1,6 +1,5 @@
 package com.elianiva.jisholens.lens
 
-import com.elianiva.jisholens.data.UnitColor
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -69,18 +68,19 @@ class LensActivity : ComponentActivity() {
         val voice = TextSpeaker(this)
         speaker = voice
         setContent {
-            val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
+            val loaded by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
             val state by lens.state.collectAsStateWithLifecycle()
             val voiceAvailable by voice.available.collectAsStateWithLifecycle()
             val headwordTypeface by container.headwordFont.typeface.collectAsStateWithLifecycle()
             val frozen = page
-            // Nothing is drawn until the frame is taken, so the frame shows only the page.
+            // The live page shows through until the settings give the lens its colors.
+            val settings = loaded ?: return@setContent
             if (frozen == null || frozen.isRecycled) return@setContent
             val image = remember(frozen) { frozen.asImageBitmap() }
             JishoLensTheme(
-                darkTheme = settings?.theme?.isDark(isSystemInDarkTheme()) ?: false,
-                dynamicColor = settings?.dynamicColor ?: false,
-                unitColor = settings?.unitColor ?: UnitColor.VIRTUAL_SINGER,
+                darkTheme = settings.theme.isDark(isSystemInDarkTheme()),
+                dynamicColor = settings.dynamicColor,
+                unitColor = settings.unitColor,
                 headwordTypeface = headwordTypeface,
             ) {
                 CompositionLocalProvider(LocalWordStudy provides rememberWordStudy(container)) {
@@ -127,26 +127,28 @@ class LensActivity : ComponentActivity() {
     }
 
     private suspend fun open(handoff: HandOff) {
+        // The lens shows before it asks the database. In a cold process that answer can wait
+        // behind the tokenizer, and a gesture that shows nothing looks like one that did not work.
+        val lens = presenter ?: return
+        val frame = handoff.page
+        val shown = SystemClock.uptimeMillis()
+        if (frame == null) {
+            // A blank lens over the live page still says why and offers Close.
+            page = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            lens.unavailable(if (handoff.noAccess) LensMessage.NoAccess else LensMessage.Protected)
+        } else {
+            page = frame
+            Log.i(TAG, "frame ${shown - started} ms after open")
+            lens.read(frame)
+        }
         // The app keeps the list current while it runs, so only a cold process asks the database.
         if (container.dictionaries.value.isNullOrEmpty()) container.refreshDictionaries()
         if (container.dictionaries.value.orEmpty().none { it.enabled }) {
-            handoff.page?.recycle()
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             finish()
             return
         }
-        val frame = handoff.page
-        if (frame == null) {
-            // A blank lens over the live page still says why and offers Close.
-            page = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-            presenter?.unavailable(if (handoff.noAccess) LensMessage.NoAccess else LensMessage.Protected)
-            return
-        }
-        page = frame
-        val lens = presenter ?: return
-        val shown = SystemClock.uptimeMillis()
-        Log.i(TAG, "frame ${shown - started} ms after open")
-        lens.read(frame)
+        if (frame == null) return
         lens.state.first { !it.scanning }
         Log.i(TAG, "lines ${SystemClock.uptimeMillis() - started} ms after open, detection ${SystemClock.uptimeMillis() - shown} ms")
         lens.state.first { !it.reading }
