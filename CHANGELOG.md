@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-23
+
+### Changed
+
+- redraw the cat's costumes: a beret with stars for Blueberry, heart glasses for Melon, a backwards cap for Strawberry, a striped hat for Orange, and a headset with a moon for Grape
+- redraw the blossom, bow, leaf, and scarf that the cat wears through the year
+
+### Fixed
+
+- keep the sleeping cat's z's off its ear
+
 ## [2.0.0] - 2026-12-23
 
 Jisho Lens is rebuilt from scratch as a native Android app. It reads Japanese on any screen, works with Yomitan dictionaries, and has a new look.
