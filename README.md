@@ -123,8 +123,9 @@ Android's assistant settings.
 gestures. Try a swipe up from a bottom corner, then hold the power button, then
 hold the home button. Each one can have its own switch in Android's settings, so
 search there for "assistant" or "gestures". On a Samsung phone, the side button
-can open Bixby even when Jisho Lens is the digital assistant. Change it in
-**Settings > Advanced features > Side button**.
+can open Bixby even when Jisho Lens is the digital assistant. In **Settings >
+Advanced features > Side button > Long press**, choose **Digital assistant**.
+One UI 6 and earlier do not have this choice.
 
 **The lens says that the screen is protected.** Some apps, such as banking
 apps, block screenshots. The lens cannot read them.

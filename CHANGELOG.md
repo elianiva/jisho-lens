@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- learn the screen lens before you turn it on. Tap a word in a sample message, choose Jisho Lens in Android's settings, then practice the gesture, which is different on each phone. The guide opens after your first dictionary, and you can skip it
+- learn the screen lens before you turn it on. Tap a word in a sample message, choose Jisho Lens in Android's settings, then practice the gesture, which is different on each phone. On a Samsung phone with One UI 7 or later, it also tells you how to set the Side button. The guide opens after your first dictionary, and you can skip it
 - see a warning on the home screen while the lens is off. It opens the guide
 
 ### Fixed

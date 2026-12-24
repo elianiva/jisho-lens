@@ -307,8 +307,8 @@ fun ScanHomeNotAssistantDarkSmall() = Frame(true) {
 }
 
 @Composable
-private fun LensSetup(step: LensSetupStep, dark: Boolean = false, homeButton: Boolean = false) = Frame(dark) {
-    LensSetupContent(step, onTapWord = {}, onUseAnywhere = {}, onOpenSettings = {}, onSkip = {}, homeButton = homeButton)
+private fun LensSetup(step: LensSetupStep, dark: Boolean = false, homeButton: Boolean = false, sideButton: Boolean = false) = Frame(dark) {
+    LensSetupContent(step, onTapWord = {}, onUseAnywhere = {}, onOpenSettings = {}, onSkip = {}, homeButton = homeButton, sideButton = sideButton)
 }
 
 @Preview(name = "Lens setup try", widthDp = W, heightDp = H)
@@ -339,6 +339,11 @@ fun LensSetupPractice() = LensSetup(LensSetupStep.Practice)
 @Preview(name = "Lens setup practice home button", widthDp = 360, heightDp = 640)
 @Composable
 fun LensSetupPracticeHomeButton() = LensSetup(LensSetupStep.Practice, dark = true, homeButton = true)
+
+/** A Samsung phone, whose Side button has its own setting. */
+@Preview(name = "Lens setup practice side button", widthDp = 360, heightDp = 640)
+@Composable
+fun LensSetupPracticeSideButton() = LensSetup(LensSetupStep.Practice, sideButton = true)
 
 @Composable
 private fun Scan(withEntry: Boolean) = Frame(false) {

@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.ui.screens
 
+import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColor
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -162,6 +163,8 @@ fun LensSetupScreen(onDone: () -> Unit) {
         onSkip = onDone,
         // A button bar takes taps, and the bar of gesture navigation lets them through.
         homeButton = WindowInsets.tappableElement.getBottom(LocalDensity.current) > 0,
+        // One UI 7, on Android 15, is the first whose Side button can open the digital assistant.
+        sideButton = Build.MANUFACTURER.equals("samsung", ignoreCase = true) && Build.VERSION.SDK_INT >= 35,
     )
 }
 
@@ -173,6 +176,7 @@ fun LensSetupContent(
     onOpenSettings: () -> Unit,
     onSkip: () -> Unit,
     homeButton: Boolean = false,
+    sideButton: Boolean = false,
 ) {
     AnimatedContent(
         targetState = step,
@@ -183,7 +187,7 @@ fun LensSetupContent(
         when (shown.page) {
             LensSetupStep.Try.page -> TryPage(open = shown == LensSetupStep.Word, onTapWord, onUseAnywhere, onSkip)
             LensSetupStep.Choose.page -> ChoosePage(missed = shown == LensSetupStep.Missed, onOpenSettings, onSkip)
-            else -> PracticePage(homeButton, onSkip)
+            else -> PracticePage(homeButton, sideButton, onSkip)
         }
     }
 }
@@ -296,7 +300,7 @@ private fun AssistantRow(selected: Boolean, modifier: Modifier = Modifier, conte
 }
 
 @Composable
-private fun PracticePage(homeButton: Boolean, onSkip: () -> Unit) = MessagePage(onTapWord = null, onSkip) {
+private fun PracticePage(homeButton: Boolean, sideButton: Boolean, onSkip: () -> Unit) = MessagePage(onTapWord = null, onSkip) {
     val rose = MaterialTheme.palette.rose
     val drawn = if (LocalDecorativeMotion.current) {
         rememberInfiniteTransition(label = "gesture").animateFloat(
@@ -328,7 +332,11 @@ private fun PracticePage(homeButton: Boolean, onSkip: () -> Unit) = MessagePage(
         )
         // Android does not say which gesture a phone uses, so the reader has to know there are others.
         Text(
-            text = "Every phone is different.\nOn some, hold the power button.",
+            text = "Every phone is different.\n" + if (sideButton) {
+                "To use the Side button, set its long press to Digital assistant in Settings."
+            } else {
+                "On some, hold the power button."
+            },
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
         )
