@@ -83,12 +83,12 @@ import com.elianiva.jisholens.ui.theme.palette
  *
  * A mono line on top tells how the word was reached. The headword follows with its reading
  * as pitch beads, small chips, and the first senses. Tapping the
- * card opens the full entry, and a long press runs [onLongPress], such as copying the word.
+ * card opens the full entry with [onExpand], and a long press runs [onLongPress], such as copying the word.
  */
 @Composable
 fun CompactEntryCard(
     entry: Entry,
-    onExpand: () -> Unit,
+    onExpand: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onKanji: ((Char) -> Unit)? = null,
     note: String = "",
@@ -116,6 +116,7 @@ fun CompactEntryCard(
             .sharedEntryCard(entry)
             .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, lift = LocalCardLift.current)
             .combinedClickable(
+                enabled = onExpand != null,
                 onClickLabel = expandDescription,
                 onLongClickLabel = longPressLabel,
                 onLongClick = onLongPress?.let { press ->
@@ -124,7 +125,7 @@ fun CompactEntryCard(
                         press()
                     }
                 },
-                onClick = onExpand,
+                onClick = { onExpand?.invoke() },
             )
             .padding(Space.card),
     ) {

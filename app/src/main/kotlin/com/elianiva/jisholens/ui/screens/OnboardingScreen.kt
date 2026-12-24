@@ -57,6 +57,7 @@ import kotlinx.coroutines.withContext
 fun OnboardingScreen(
     container: AppContainer,
     onDone: () -> Unit,
+    onSkip: () -> Unit,
 ) {
     val context = LocalContext.current
     val dictionaries = container.dictionaries.collectAsStateWithLifecycle().value.orEmpty()
@@ -86,7 +87,7 @@ fun OnboardingScreen(
         onSkip = {
             scope.launch {
                 container.settings.setOnboardingComplete(true)
-                withContext(Dispatchers.Main.immediate) { onDone() }
+                withContext(Dispatchers.Main.immediate) { onSkip() }
             }
         },
     )

@@ -21,6 +21,10 @@ data object DictionariesRoute
 @Serializable
 data object OnboardingRoute
 
+/** Shows how the screen lens works and makes the app the digital assistant. */
+@Serializable
+data object LensSetupRoute
+
 @Serializable
 data class ScanRoute(val imagePath: String)
 

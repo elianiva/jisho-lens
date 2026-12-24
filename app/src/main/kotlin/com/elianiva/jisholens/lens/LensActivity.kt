@@ -139,6 +139,7 @@ class LensActivity : ComponentActivity() {
         } else {
             page = frame
             Log.i(TAG, "frame ${shown - started} ms after open")
+            pagesRead++
             lens.read(frame)
         }
         // The app keeps the list current while it runs, so only a cold process asks the database.
@@ -180,6 +181,10 @@ class LensActivity : ComponentActivity() {
 
     companion object {
         private const val TAG = "JishoLens"
+
+        /** How many pages the lens opened on in this process, so the setup knows that the gesture worked. */
+        var pagesRead = 0
+            private set
 
         /** Kept in memory only, never on disk, and taken once by the lens it opens. */
         @Volatile

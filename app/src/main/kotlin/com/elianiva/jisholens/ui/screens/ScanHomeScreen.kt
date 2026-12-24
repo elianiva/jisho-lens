@@ -84,7 +84,6 @@ import com.elianiva.jisholens.domain.WordMemory
 import com.elianiva.jisholens.domain.lookupsPerDay
 import com.elianiva.jisholens.domain.recallQueue
 import com.elianiva.jisholens.domain.recurringWords
-import com.elianiva.jisholens.lens.openAssistantSettings
 import com.elianiva.jisholens.lens.rememberIsLensAssistant
 import com.elianiva.jisholens.ui.components.CandyGlyph
 import com.elianiva.jisholens.ui.components.CandyIcon
@@ -93,6 +92,7 @@ import com.elianiva.jisholens.ui.components.LocalBarInset
 import com.elianiva.jisholens.ui.components.LocalDecorativeMotion
 import com.elianiva.jisholens.ui.components.MascotMood
 import com.elianiva.jisholens.ui.components.NewWordRow
+import com.elianiva.jisholens.ui.components.PillButton
 import com.elianiva.jisholens.ui.components.RecallCard
 import com.elianiva.jisholens.ui.components.RisingCat
 import com.elianiva.jisholens.ui.components.SectionHeader
@@ -106,6 +106,7 @@ import com.elianiva.jisholens.ui.components.pressScale
 import com.elianiva.jisholens.ui.components.rememberTilt
 import com.elianiva.jisholens.ui.theme.Radius
 import com.elianiva.jisholens.ui.theme.Space
+import com.elianiva.jisholens.ui.theme.headword
 import com.elianiva.jisholens.ui.theme.palette
 import java.io.File
 import java.time.Instant
@@ -123,6 +124,7 @@ fun ScanHomeScreen(
     container: AppContainer,
     onScan: (String) -> Unit,
     onOpenDictionaries: () -> Unit,
+    onSetUpLens: () -> Unit,
     onOpenWord: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -161,7 +163,7 @@ fun ScanHomeScreen(
             gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         },
         assistant = assistant,
-        onSetAssistant = { context.openAssistantSettings() },
+        onSetUpLens = onSetUpLens,
         known = known,
         words = words,
         onRecall = { word, remembered -> container.scope.launch { container.history.recall(word, remembered) } },
@@ -184,7 +186,7 @@ fun ScanHomeContent(
     onGallery: () -> Unit,
     modifier: Modifier = Modifier,
     assistant: Boolean = false,
-    onSetAssistant: () -> Unit = {},
+    onSetUpLens: () -> Unit = {},
     known: Set<String> = emptySet(),
     words: List<WordMemory> = emptyList(),
     onRecall: (WordMemory, remembered: Boolean) -> Unit = { _, _ -> },
@@ -212,7 +214,8 @@ fun ScanHomeContent(
                     width = 236.dp,
                     mood = when {
                         !hasDictionary -> MascotMood.Sleepy
-                        assistant && queue.isEmpty() && known.isNotEmpty() -> MascotMood.Happy
+                        !assistant -> MascotMood.Oops
+                        queue.isEmpty() && known.isNotEmpty() -> MascotMood.Happy
                         else -> MascotMood.Idle
                     },
                     modifier = Modifier.graphicsLayer { translationX = -tilt.value.x * 5.dp.toPx() },
@@ -225,13 +228,17 @@ fun ScanHomeContent(
                     .padding(start = Space.screen, end = Space.screen, bottom = Space.lg + LocalBarInset.current),
                 verticalArrangement = Arrangement.spacedBy(Space.sm),
             ) {
-                LensTile(
-                    label = if (hasDictionary) "Screen lens" else null,
-                    state = if (!hasDictionary) "No dictionary yet" else if (assistant) "Ready" else "Set up",
-                    // The assistant is the second step, so it waits until a dictionary is in.
-                    onClick = if (!hasDictionary) onOpenDictionaries else if (assistant) null else onSetAssistant,
-                    glyph = if (hasDictionary) CandyGlyph.Lookup else CandyGlyph.Read,
-                )
+                // The assistant is the second step, so it waits until a dictionary is in.
+                if (hasDictionary && !assistant) {
+                    LensOffTile(onTry = onSetUpLens)
+                } else {
+                    LensTile(
+                        label = if (hasDictionary) "Screen lens" else null,
+                        state = if (hasDictionary) "Ready" else "No dictionary yet",
+                        onClick = if (hasDictionary) null else onOpenDictionaries,
+                        glyph = if (hasDictionary) CandyGlyph.Lookup else CandyGlyph.Read,
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                     ActionTile(1, "Camera", CandyGlyph.Camera, if (hasDictionary) onCamera else onOpenDictionaries, Modifier.weight(1f))
                     ActionTile(2, "Gallery", CandyGlyph.Gallery, if (hasDictionary) onGallery else onOpenDictionaries, Modifier.weight(1f))
@@ -329,7 +336,31 @@ private fun Tile(
     ) { content() }
 }
 
-/** The lemon tile that leads the page: what the screen lens needs, or that it is ready. Its badge rocks now and then. */
+/** Takes the place of [LensTile] while another app is the assistant, with a sentence to try the lens on. */
+@Composable
+private fun LensOffTile(onTry: () -> Unit) {
+    Tile(index = 0, color = MaterialTheme.palette.berry.wash, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
+            Text(
+                "The lens is off",
+                Modifier.padding(horizontal = Space.sm),
+                style = MaterialTheme.typography.headlineMediumEmphasized.copy(fontWeight = FontWeight.ExtraBold),
+            )
+            Text(
+                "友達とラーメンを食べた。",
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(Radius.sm))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = Space.lg, vertical = Space.md),
+                style = MaterialTheme.typography.titleMediumEmphasized.headword,
+            )
+            PillButton("Try it", onClick = onTry, modifier = Modifier.fillMaxWidth(), main = true)
+        }
+    }
+}
+
+/** The lemon tile that leads the page: that a dictionary is missing, or that the lens is ready. Its badge rocks now and then. */
 @Composable
 private fun LensTile(label: String?, state: String, onClick: (() -> Unit)?, glyph: CandyGlyph) {
     val palette = MaterialTheme.palette

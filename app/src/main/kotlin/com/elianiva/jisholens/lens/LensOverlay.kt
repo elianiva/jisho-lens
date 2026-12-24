@@ -393,7 +393,7 @@ private fun ScanBeam() {
 private val Shade = oklch(0.179f, 0.0294f, 303.3f)
 
 /** Translucent plum-black, heaviest at the top and bottom edges and lightest over the middle. */
-private val VeilBrush = Brush.verticalGradient(
+internal val VeilBrush = Brush.verticalGradient(
     0f to Shade.copy(alpha = 0.55f),
     0.3f to Shade.copy(alpha = 0.14f),
     0.6f to Shade.copy(alpha = 0.14f),

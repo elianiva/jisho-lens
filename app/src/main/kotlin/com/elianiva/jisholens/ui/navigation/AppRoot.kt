@@ -24,6 +24,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -71,6 +72,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.DpSize
@@ -84,7 +86,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -92,9 +93,11 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.elianiva.jisholens.data.AppContainer
+import com.elianiva.jisholens.lens.isLensAssistant
 import com.elianiva.jisholens.ui.components.ComponentDownloadPill
 import com.elianiva.jisholens.ui.screens.DictionariesScreen
 import com.elianiva.jisholens.ui.screens.KanjiScreen
+import com.elianiva.jisholens.ui.screens.LensSetupScreen
 import com.elianiva.jisholens.ui.screens.OnboardingScreen
 import com.elianiva.jisholens.ui.screens.ReaderScreen
 import com.elianiva.jisholens.ui.screens.ScanHomeScreen
@@ -144,6 +147,10 @@ fun AppRoot(
         headwordTypeface = headwordTypeface,
     ) {
         val navController = rememberNavController()
+        val context = LocalContext.current
+        // Decided once: a new start destination resets the graph, which would close onboarding
+        // when the first dictionary of the starter set arrives.
+        val firstRun = rememberSaveable { !loaded.onboardingComplete && dictionaries.isEmpty() }
         val backStackEntry by navController.currentBackStackEntryAsState()
         val current = backStackEntry?.destination.topLevel()
         val widthDp = LocalConfiguration.current.screenWidthDp
@@ -199,11 +206,7 @@ fun AppRoot(
                 Box(Modifier.weight(1f)) {
                     NavHost(
                         navController = navController,
-                        startDestination = if (!loaded.onboardingComplete && dictionaries.isEmpty()) {
-                            OnboardingRoute
-                        } else {
-                            ScanHomeRoute
-                        },
+                        startDestination = if (firstRun) OnboardingRoute else ScanHomeRoute,
                         modifier = Modifier.fillMaxSize(),
                         enterTransition = { enter() },
                         exitTransition = { exit() },
@@ -224,8 +227,12 @@ fun AppRoot(
                                 container = container,
                                 onScan = { path -> navController.navigate(ScanRoute(path)) },
                                 onOpenDictionaries = { navController.navigate(DictionariesRoute) },
+                                onSetUpLens = { navController.navigate(LensSetupRoute) { launchSingleTop = true } },
                                 onOpenWord = { word -> navController.navigate(SearchRoute(word)) },
                             )
+                        }
+                        composable<LensSetupRoute> {
+                            LensSetupScreen(onDone = { navController.popBackStack<LensSetupRoute>(inclusive = true) })
                         }
                         composable<ReaderRoute> {
                             ReaderScreen(
@@ -260,11 +267,10 @@ fun AppRoot(
                             OnboardingScreen(
                                 container = container,
                                 onDone = {
-                                    navController.navigate(ScanHomeRoute) {
-                                        popUpTo(navController.graph.findStartDestination().id) { inclusive = true }
-                                        launchSingleTop = true
-                                    }
+                                    navController.leaveOnboarding()
+                                    if (!context.isLensAssistant()) navController.navigate(LensSetupRoute)
                                 },
+                                onSkip = navController::leaveOnboarding,
                             )
                         }
                         composable<ScanRoute> { entry ->
@@ -277,12 +283,13 @@ fun AppRoot(
                             )
                         }
                     }
-                    // The scan reader, the file reader, and the kanji detail are full-screen
+                    // The scan reader, the file reader, the kanji detail, and the lens setup are full-screen
                     // views with their own bottom content, so they keep the downloads to themselves.
                     val fullScreen = backStackEntry?.destination?.let { destination ->
                         destination.hasRoute<ScanRoute>() ||
                             destination.hasRoute<ReaderRoute>() ||
-                            destination.hasRoute<KanjiRoute>()
+                            destination.hasRoute<KanjiRoute>() ||
+                            destination.hasRoute<LensSetupRoute>()
                     } == true
                     if (!fullScreen) {
                         ComponentDownloadPill(
@@ -302,9 +309,15 @@ fun AppRoot(
     }
 }
 
+private fun NavHostController.leaveOnboarding() = navigate(ScanHomeRoute) {
+    popUpTo<OnboardingRoute> { inclusive = true }
+    launchSingleTop = true
+}
+
 private fun NavHostController.openTopLevel(item: TopLevel) {
     navigate(item.route) {
-        popUpTo(graph.findStartDestination().id) { saveState = true }
+        // The home screen is at the bottom of the stack, also after onboarding, which is the start then.
+        popUpTo<ScanHomeRoute> { saveState = true }
         launchSingleTop = true
         restoreState = true
     }

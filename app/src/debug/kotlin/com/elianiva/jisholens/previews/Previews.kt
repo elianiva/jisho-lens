@@ -33,6 +33,8 @@ import com.elianiva.jisholens.ui.components.EntryCard
 import com.elianiva.jisholens.ui.components.WithoutDecorativeMotion
 import com.elianiva.jisholens.ui.screens.DictionariesContent
 import com.elianiva.jisholens.ui.screens.DictionaryStatus
+import com.elianiva.jisholens.ui.screens.LensSetupContent
+import com.elianiva.jisholens.ui.screens.LensSetupStep
 import com.elianiva.jisholens.ui.screens.OnboardingContent
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.ScanWord
@@ -297,6 +299,46 @@ fun ScanHomeNoDictionary() = Frame(false) {
 fun ScanHomeNotAssistant() = Frame(false) {
     ScanHomeContent(hasDictionary = true, onOpenDictionaries = {}, onCamera = {}, onGallery = {})
 }
+
+@Preview(name = "Scan home not assistant dark", widthDp = 360, heightDp = 640)
+@Composable
+fun ScanHomeNotAssistantDarkSmall() = Frame(true) {
+    ScanHomeContent(hasDictionary = true, onOpenDictionaries = {}, onCamera = {}, onGallery = {})
+}
+
+@Composable
+private fun LensSetup(step: LensSetupStep, dark: Boolean = false, homeButton: Boolean = false) = Frame(dark) {
+    LensSetupContent(step, onTapWord = {}, onUseAnywhere = {}, onOpenSettings = {}, onSkip = {}, homeButton = homeButton)
+}
+
+@Preview(name = "Lens setup try", widthDp = W, heightDp = H)
+@Composable
+fun LensSetupTry() = LensSetup(LensSetupStep.Try)
+
+@Preview(name = "Lens setup word", widthDp = W, heightDp = H)
+@Composable
+fun LensSetupWord() = LensSetup(LensSetupStep.Word)
+
+@Preview(name = "Lens setup word dark small", widthDp = 360, heightDp = 640)
+@Composable
+fun LensSetupWordDarkSmall() = LensSetup(LensSetupStep.Word, dark = true)
+
+@Preview(name = "Lens setup choose", widthDp = W, heightDp = H)
+@Composable
+fun LensSetupChoose() = LensSetup(LensSetupStep.Choose)
+
+/** A small phone, less its button bar. */
+@Preview(name = "Lens setup missed dark small", widthDp = 360, heightDp = 592)
+@Composable
+fun LensSetupMissedDarkSmall() = LensSetup(LensSetupStep.Missed, dark = true)
+
+@Preview(name = "Lens setup practice", widthDp = W, heightDp = H)
+@Composable
+fun LensSetupPractice() = LensSetup(LensSetupStep.Practice)
+
+@Preview(name = "Lens setup practice home button", widthDp = 360, heightDp = 640)
+@Composable
+fun LensSetupPracticeHomeButton() = LensSetup(LensSetupStep.Practice, dark = true, homeButton = true)
 
 @Composable
 private fun Scan(withEntry: Boolean) = Frame(false) {

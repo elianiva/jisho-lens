@@ -52,10 +52,15 @@ You do not need the `.aab` file. `SHA256SUMS.txt` has the checksums of both.
 
 ### Turn on the screen lens
 
-1. On the home screen, tap the **Screen lens** card. It opens Android's
-   assistant setting.
-2. Choose **Jisho Lens** as the digital assistant.
-3. In any app, swipe up from a bottom corner or hold the power button.
+1. After the first dictionary, a short guide opens. You can also open it from
+   the home screen: under **The lens is off**, tap **Try it**.
+2. Tap the marked word, then **Use it in any app**, then **Open settings**.
+3. Choose **Jisho Lens** as the digital assistant, and go back.
+4. In any app, swipe up from a bottom corner or hold the power button. With
+   three-button navigation, hold the home button.
+
+The gesture is different on each phone, and some phones let you turn it off. If
+yours does nothing, see [Troubleshooting](#troubleshooting).
 
 Jisho Lens replaces Gemini or Google Assistant for this gesture. Circle to
 Search still works.
@@ -113,6 +118,13 @@ you no longer need it.
 **The assistant gesture does not open the lens.** In Settings, check that
 **Digital assistant** says Jisho Lens. If it does, turn on "Use screenshot" in
 Android's assistant settings.
+
+**The gesture does nothing, or opens another assistant.** Phones use different
+gestures. Try a swipe up from a bottom corner, then hold the power button, then
+hold the home button. Each one can have its own switch in Android's settings, so
+search there for "assistant" or "gestures". On a Samsung phone, the side button
+can open Bixby even when Jisho Lens is the digital assistant. Change it in
+**Settings > Advanced features > Side button**.
 
 **The lens says that the screen is protected.** Some apps, such as banking
 apps, block screenshots. The lens cannot read them.

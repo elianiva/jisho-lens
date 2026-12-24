@@ -219,7 +219,7 @@ fun CandidateSheet(
 
 /** The cat behind the card. It ducks and pops back up each time the word changes. */
 @Composable
-private fun PeekingMascot(key: Any, mood: MascotMood, modifier: Modifier = Modifier) {
+internal fun PeekingMascot(key: Any, mood: MascotMood, modifier: Modifier = Modifier) {
     val motion = LocalDecorativeMotion.current
     val density = LocalDensity.current
     val rise = remember { Animatable(0f) }
