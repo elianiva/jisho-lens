@@ -2,6 +2,7 @@ package com.elianiva.jisholens.ui.screens
 
 import android.content.Context
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -114,6 +115,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -144,7 +146,15 @@ fun ScanHomeScreen(
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             scope.launch {
-                val path = withContext(Dispatchers.IO) { copyToCache(context, uri) }
+                val path = try {
+                    withContext(Dispatchers.IO) { copyToCache(context, uri) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // A cloud photo fails this way while the phone is offline.
+                    Toast.makeText(context, "Can't open this photo", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
                 onScan(path)
             }
         }

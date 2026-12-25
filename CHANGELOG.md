@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - keep the sentence on Anki cards that you add from the file reader. The card left it out
 - look up the word under your finger when you slide to a line that the lens has not read yet. The lens could stay on "Looking up"
+- see a message when the app cannot open a photo from the gallery, such as a cloud photo while you are offline. The app crashed
 
 ## [2.1.0] - 2026-12-24
 
