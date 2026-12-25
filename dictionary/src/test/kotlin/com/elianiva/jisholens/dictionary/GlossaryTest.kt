@@ -78,6 +78,8 @@ class GlossaryTest {
     @Test
     fun `strips html tags`() {
         assertEquals("eat food", Glossary.text("""["<i>eat</i> food"]"""))
+        assertEquals("to eat food", Glossary.text("""["to eat\n<i>food</i>"]"""))
+        assertEquals("eat food", Glossary.text("""["\u003ci\u003eeat\u003c/i\u003e food"]"""))
     }
 
     @Test

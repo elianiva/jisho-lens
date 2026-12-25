@@ -285,33 +285,15 @@ object Glossary {
     /** Appends the decoded string at [start, end), including its quotes. */
     private fun appendText(json: CharSequence, start: Int, end: Int, output: StringBuilder) {
         if (end - start <= 2) return
-        var position = start + 1
         val last = end - 1
-        var escaped = false
-        var hasMarkup = false
-        while (position < last) {
-            val character = json[position]
-            if (character == '\\') {
-                escaped = true
-                break
-            }
-            if (character == '<') hasMarkup = true
-            position++
+        var position = start + 1
+        while (position < last && json[position] != '\\' && json[position] != '<') position++
+        if (position == last) {
+            output.append(json, start + 1, last)
+        } else {
+            // An escape can sit before a tag or spell its bracket, so tags go after decoding.
+            output.append(htmlTag.replace(decode(json, start, end), " "))
         }
-
-        if (!hasMarkup) {
-            if (!escaped) {
-                output.append(json, start + 1, last)
-            } else {
-                decodeInto(json, start, end, output)
-            }
-            output.append(' ')
-            return
-        }
-
-        val textBuilder = StringBuilder(last - start)
-        decodeInto(json, start, end, textBuilder)
-        output.append(htmlTag.replace(textBuilder, " "))
         output.append(' ')
     }
 
