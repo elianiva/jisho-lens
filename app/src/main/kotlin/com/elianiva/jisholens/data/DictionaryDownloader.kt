@@ -5,6 +5,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -22,7 +24,6 @@ data class DictionaryDownload(val url: String, val title: String)
 object DictionaryDownloader {
     private const val CONNECT_TIMEOUT_MILLIS = 20_000
     private const val READ_TIMEOUT_MILLIS = 60_000
-    private const val REPORT_EVERY_BYTES = 512L * 1024
 
     suspend fun download(
         url: String,
@@ -45,26 +46,13 @@ object DictionaryDownloader {
             if (code != HttpURLConnection.HTTP_OK) throw IOException("The dictionary server answered HTTP $code")
             val total = connection.contentLengthLong.takeIf { it > 0 }
 
-            var copied = 0L
-            var reported = 0L
             onProgress(0, total)
             connection.inputStream.use { input ->
                 temporary.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        if (!shouldContinue()) throw ImportCancelledException()
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        output.write(buffer, 0, read)
-                        copied += read
-                        if (copied - reported >= REPORT_EVERY_BYTES) {
-                            reported = copied
-                            onProgress(copied, total)
-                        }
-                    }
+                    val copied = copyWithProgress(input, output, { onProgress(it, total) }, shouldContinue)
+                    onProgress(copied, total ?: copied)
                 }
             }
-            onProgress(copied, total ?: copied)
             if (target.exists()) target.delete()
             if (!temporary.renameTo(target)) throw IOException("The downloaded dictionary could not be saved")
             target
@@ -74,6 +62,34 @@ object DictionaryDownloader {
             throw error
         } finally {
             connection?.disconnect()
+        }
+    }
+}
+
+private const val REPORT_EVERY_BYTES = 512L * 1024
+
+/**
+ * Copies [input] to [output] and returns the byte count. [onProgress] hears the bytes so far, and
+ * the copy stops with [ImportCancelledException] once [shouldContinue] says no.
+ */
+internal fun copyWithProgress(
+    input: InputStream,
+    output: OutputStream,
+    onProgress: (bytes: Long) -> Unit,
+    shouldContinue: () -> Boolean,
+): Long {
+    val buffer = ByteArray(64 * 1024)
+    var copied = 0L
+    var reported = 0L
+    while (true) {
+        if (!shouldContinue()) throw ImportCancelledException()
+        val read = input.read(buffer)
+        if (read < 0) return copied
+        output.write(buffer, 0, read)
+        copied += read
+        if (copied - reported >= REPORT_EVERY_BYTES) {
+            reported = copied
+            onProgress(copied)
         }
     }
 }

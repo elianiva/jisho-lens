@@ -189,22 +189,21 @@ class ImportService : Service() {
         val directory = File(cacheDir, "imports").apply { mkdirs() }
         val target = File(directory, "${System.currentTimeMillis()}-${name.substringAfterLast('/')}")
         val input = contentResolver.openInputStream(uri) ?: throw IOException("Cannot read the selected file")
-        input.use { source ->
-            target.outputStream().use { sink ->
-                val buffer = ByteArray(64 * 1024)
-                var copied = 0L
-                var lastReported = 0L
-                while (true) {
-                    val read = source.read(buffer)
-                    if (read < 0) break
-                    sink.write(buffer, 0, read)
-                    copied += read
-                    if (copied - lastReported >= 256 * 1024) {
-                        lastReported = copied
-                        container.importController.update(ImportState.Copying(name, copied, total))
-                    }
+        val controller = container.importController
+        try {
+            input.use { source ->
+                target.outputStream().use { sink ->
+                    copyWithProgress(
+                        source,
+                        sink,
+                        onProgress = { controller.update(ImportState.Copying(name, it, total)) },
+                        shouldContinue = { !controller.cancelRequested },
+                    )
                 }
             }
+        } catch (error: Exception) {
+            target.delete()
+            throw error
         }
         val free = StatFs(cacheDir.path).availableBytes
         val estimate = target.length() * 8

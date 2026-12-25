@@ -115,22 +115,11 @@ fun ImportProgressCard(
                 }
                 TextButton(onClick = onCancel) { Text("Cancel") }
             }
-            // A message such as "Reading terms 118,000 of 295,132" gives the bar its fraction.
-            val fraction = progressFraction(state.message)
-            if (fraction != null) {
-                LinearWavyProgressIndicator(
-                    progress = { fraction },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f),
-                )
-            } else {
-                LinearWavyProgressIndicator(
-                    Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f),
-                )
-            }
+            LinearWavyProgressIndicator(
+                Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f),
+            )
             Text(
                 text = state.message,
                 style = MaterialTheme.typography.labelLarge,
@@ -205,14 +194,6 @@ private fun ResultSurface(
             }
         }
     }
-}
-
-/** The fraction in a message that counts "118,000 of 295,132", or null when it has no such count. */
-private fun progressFraction(message: String): Float? {
-    val match = Regex("""(\d[\d,]*) of (\d[\d,]*)""").find(message) ?: return null
-    val done = match.groupValues[1].replace(",", "").toLongOrNull() ?: return null
-    val total = match.groupValues[2].replace(",", "").toLongOrNull()?.takeIf { it > 0 } ?: return null
-    return (done.toFloat() / total.toFloat()).coerceIn(0f, 1f)
 }
 
 internal fun formatBytes(bytes: Long): String = when {

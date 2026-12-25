@@ -10,6 +10,8 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
@@ -84,6 +86,16 @@ class DictionaryDownloaderTest {
         }
         assertFalse(target.exists())
         assertFalse(File(directory, "big.zip.part").exists())
+    }
+
+    @Test
+    fun `a copy stops as soon as the reader cancels`() {
+        val output = ByteArrayOutputStream()
+        var checks = 0
+        assertThrows(ImportCancelledException::class.java) {
+            copyWithProgress(ByteArrayInputStream(ByteArray(1024 * 1024)), output, onProgress = {}, shouldContinue = { ++checks < 3 })
+        }
+        assertEquals(2 * 64 * 1024, output.size())
     }
 }
 
