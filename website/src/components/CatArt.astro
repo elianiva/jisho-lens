@@ -15,6 +15,9 @@ const body = rising
   : "M100 131C40 131 9 130 9 101 9 57 46 32 100 32s91 25 91 69c0 29-31 30-91 30Z";
 const ear = "M22 84 29 15c1-8 8-10 14-5l36 29 6 40Z";
 const earInside = "M35 45 39 25q1-3 3.5-1L60 38q-14 1-25 7Z";
+const star =
+  "M-1.7 -16.8Q0 -20 1.7 -16.8L6.2 -8.5L15.4 -6.8Q19 -6.2 16.5 -3.5L10 3.2L11.3 12.6Q11.8 16.2 8.5 14.6L0 10.5L-8.5 14.6Q-11.8 16.2 -11.3 12.6L-10 3.2L-16.5 -3.5Q-19 -6.2 -15.4 -6.8L-6.2 -8.5Z";
+const heart = "M0 14C-22 0 -20 -16 -9 -16Q-3 -16 0 -10Q3 -16 9 -16C20 -16 22 0 0 14Z";
 const wears = (name: string) => dress === "page" || dress === name;
 ---
 
@@ -80,11 +83,11 @@ const wears = (name: string) => dress === "page" || dress === name;
               <path d="M-27 -2h.1M-16 -4h.1M-5 -5h.1M7 -5h.1M18 -4h.1" stroke="var(--color-lemon)" stroke-width="5" />
               <path d="M32 2h.1M31 6h.1M32 10h.1M34 14h.1" stroke="var(--color-lemon)" stroke-width="2.6" />
               <g transform="translate(36 24) rotate(10) scale(0.55)">
-                <path d="M-1.7 -16.8Q0 -20 1.7 -16.8L6.2 -8.5L15.4 -6.8Q19 -6.2 16.5 -3.5L10 3.2L11.3 12.6Q11.8 16.2 8.5 14.6L0 10.5L-8.5 14.6Q-11.8 16.2 -11.3 12.6L-10 3.2L-16.5 -3.5Q-19 -6.2 -15.4 -6.8L-6.2 -8.5Z" fill="var(--color-lemon)" />
+                <path d={star} fill="var(--color-lemon)" />
                 <path d="M-6.5 -3.5L-2 -9" stroke="#fff" stroke-width="3" />
               </g>
               <g transform="translate(32 -6) rotate(14) scale(0.7)">
-                <path d="M-1.7 -16.8Q0 -20 1.7 -16.8L6.2 -8.5L15.4 -6.8Q19 -6.2 16.5 -3.5L10 3.2L11.3 12.6Q11.8 16.2 8.5 14.6L0 10.5L-8.5 14.6Q-11.8 16.2 -11.3 12.6L-10 3.2L-16.5 -3.5Q-19 -6.2 -15.4 -6.8L-6.2 -8.5Z" fill="var(--color-lemon)" />
+                <path d={star} fill="var(--color-lemon)" />
                 <path d="M-6.5 -3.5L-2 -9" stroke="#fff" stroke-width="3" />
               </g>
             </g>
@@ -101,7 +104,7 @@ const wears = (name: string) => dress === "page" || dress === name;
               <path d="M-17 -7C-17 -27 17 -27 17 -7" stroke="var(--cat-rose)" stroke-width="3.4" />
               <path d="M-41 3Q0 -15 41 3" stroke="var(--cat-rose)" stroke-width="9" />
               <path d="M-7 -6.5h.1M0 -7h.1M7 -6.5h.1" stroke="#fff" stroke-width="2.2" />
-              <path transform="translate(25 -25) rotate(10) scale(0.5)" d="M-1.7 -16.8Q0 -20 1.7 -16.8L6.2 -8.5L15.4 -6.8Q19 -6.2 16.5 -3.5L10 3.2L11.3 12.6Q11.8 16.2 8.5 14.6L0 10.5L-8.5 14.6Q-11.8 16.2 -11.3 12.6L-10 3.2L-16.5 -3.5Q-19 -6.2 -15.4 -6.8L-6.2 -8.5Z" stroke="var(--color-lemon)" stroke-width="5" />
+              <path transform="translate(25 -25) rotate(10) scale(0.5)" d={star} stroke="var(--color-lemon)" stroke-width="5" />
             </g>
           </g>
         )}
@@ -109,11 +112,11 @@ const wears = (name: string) => dress === "page" || dress === name;
           <g class="cat-dress" data-dress="melon">
             <path d="M52 40L36 50M148 40L164 50M92 38Q100 33 108 38" stroke="var(--cat-rose)" stroke-width="5" />
             <g transform="translate(72 43) rotate(-6) scale(1.25)">
-              <path d="M0 14C-22 0 -20 -16 -9 -16Q-3 -16 0 -10Q3 -16 9 -16C20 -16 22 0 0 14Z" fill="var(--color-pink)" stroke="var(--cat-rose)" stroke-width="4.5" />
+              <path d={heart} fill="var(--color-pink)" stroke="var(--cat-rose)" stroke-width="4.5" />
               <path d="M-9 -7L-5 -10" stroke="#fff" stroke-width="3" />
             </g>
             <g transform="translate(128 43) rotate(6) scale(1.25)">
-              <path d="M0 14C-22 0 -20 -16 -9 -16Q-3 -16 0 -10Q3 -16 9 -16C20 -16 22 0 0 14Z" fill="var(--color-pink)" stroke="var(--cat-rose)" stroke-width="4.5" />
+              <path d={heart} fill="var(--color-pink)" stroke="var(--cat-rose)" stroke-width="4.5" />
               <path d="M-9 -7L-5 -10" stroke="#fff" stroke-width="3" />
             </g>
           </g>
@@ -126,7 +129,7 @@ const wears = (name: string) => dress === "page" || dress === name;
               <path d="M-20.5 -12Q0 -7 20.5 -12L19 1Q0 6 -19 1Z" fill="var(--cat-ink)" />
               <path d="M-34 0Q0 12 34 0" stroke="var(--cat-ink)" stroke-width="8" />
               <g transform="translate(0 -6) scale(0.62)">
-                <path d="M-1.7 -16.8Q0 -20 1.7 -16.8L6.2 -8.5L15.4 -6.8Q19 -6.2 16.5 -3.5L10 3.2L11.3 12.6Q11.8 16.2 8.5 14.6L0 10.5L-8.5 14.6Q-11.8 16.2 -11.3 12.6L-10 3.2L-16.5 -3.5Q-19 -6.2 -15.4 -6.8L-6.2 -8.5Z" fill="var(--color-lemon)" />
+                <path d={star} fill="var(--color-lemon)" />
                 <path d="M-6.5 -3.5L-2 -9" stroke="#fff" stroke-width="3" />
               </g>
             </g>
@@ -175,12 +178,12 @@ const wears = (name: string) => dress === "page" || dress === name;
   .cat-z { opacity: 0.7; }
 
   /* A cat dressed for the page wears only the picked color's costume. */
-  [data-page-cat] .cat-dress { display: none; }
-  :root[data-color="blueberry"] [data-page-cat] [data-dress="blueberry"],
-  :root[data-color="melon"] [data-page-cat] [data-dress="melon"],
-  :root[data-color="strawberry"] [data-page-cat] [data-dress="strawberry"],
-  :root[data-color="orange"] [data-page-cat] [data-dress="orange"],
-  :root[data-color="grape"] [data-page-cat] [data-dress="grape"] { display: inline; }
+  [data-cat] .cat-dress { display: none; }
+  :root[data-color="blueberry"] [data-cat] [data-dress="blueberry"],
+  :root[data-color="melon"] [data-cat] [data-dress="melon"],
+  :root[data-color="strawberry"] [data-cat] [data-dress="strawberry"],
+  :root[data-color="orange"] [data-cat] [data-dress="orange"],
+  :root[data-color="grape"] [data-cat] [data-dress="grape"] { display: inline; }
 
   @media (prefers-reduced-motion: no-preference) {
     .cat-open { animation: cat-blink 4.2s infinite; }

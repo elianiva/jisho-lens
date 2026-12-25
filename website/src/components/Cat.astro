@@ -9,7 +9,7 @@ interface Props {
 const { rising = false, class: className } = Astro.props;
 ---
 
-<button type="button" class:list={["cat", className]} aria-label="Pet the cat" data-cat data-page-cat>
+<button type="button" class:list={["cat", className]} aria-label="Pet the cat" data-cat>
   <span class="cat-squish"><CatArt rising={rising} dress="page" /></span>
   <span class="cat-hearts" aria-hidden="true"></span>
   <span class="cat-nya" lang="ja" aria-hidden="true">にゃ</span>

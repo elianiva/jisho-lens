@@ -3,6 +3,7 @@ const heart = `<svg viewBox="-4 -4 8 7.5" fill="currentColor"><path d="M0 2.2C-3
 
 /** Brings every cat on the page to life, as the app's Mascot does. */
 export function wakeCats() {
+  if (reduce) return;
   for (const cat of document.querySelectorAll<HTMLElement>("[data-cat]")) {
     const face = cat.querySelector<SVGGElement>(".cat-face")!;
     const ears = cat.querySelectorAll<SVGGElement>(".cat-ear");
@@ -17,7 +18,6 @@ export function wakeCats() {
       const now = performance.now();
       streak = now - last < 1500 ? streak + 1 : 1;
       last = now;
-      if (reduce) return;
       cat.classList.remove("is-petted");
       void cat.offsetWidth;
       cat.classList.add("is-petted");
@@ -42,8 +42,6 @@ export function wakeCats() {
         nya.classList.add("say");
       }
     });
-
-    if (reduce) continue;
 
     // The face turns toward the pointer, then drifts back after a while.
     window.addEventListener(

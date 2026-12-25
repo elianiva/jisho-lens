@@ -39,24 +39,24 @@ const candies = "0123103021320012310213012310230132103201".split("").map(Number)
           steps.map((step, index) => (
             <article class:list={["step", index === 0 && "now"]} data-show={step.show} data-stage={step.color}>
               <h2 class="text-h2">{step.title}</h2>
-              {index === 0 && <p>It could be a chat, a game, or a web page.</p>}
+              {index === 0 && <p class="lead">It could be a chat, a game, or a web page.</p>}
               {index === 1 && (
-                <p>
+                <p class="lead">
                   With Jisho Lens as your digital assistant, swipe up from a bottom corner or hold the power button. The page
                   freezes and its Japanese lights up.
                 </p>
               )}
-              {index === 2 && <p>Study mode adds furigana, underlines the words you do not know, and counts the ones you do.</p>}
-              {index === 3 && <p>Its entry opens over the page. You can also slide a finger along a line.</p>}
+              {index === 2 && <p class="lead">Study mode adds furigana, underlines the words you do not know, and counts the ones you do.</p>}
+              {index === 3 && <p class="lead">Its entry opens over the page. You can also slide a finger along a line.</p>}
               {index === 4 && (
-                <p>
+                <p class="lead">
                   <span lang="ja">食べた</span> leads to <span lang="ja">食べる</span>, with a box for each step in between.
                 </p>
               )}
-              {index === 5 && <p>It saves the reading, the meanings, the pitch accent, and the sentence you met it in.</p>}
+              {index === 5 && <p class="lead">It saves the reading, the meanings, the pitch accent, and the sentence you met it in.</p>}
               {index === 6 && (
                 <>
-                  <p>Words you looked up return to the home screen after 1, 3, 7, 16, and 35 days.</p>
+                  <p class="lead">Words you looked up return to the home screen after 1, 3, 7, 16, and 35 days.</p>
                   <div class="days" aria-hidden="true">
                     {days.map((day, i) => <span style={`--i:${i};--d:${40 + i * 9}px`}>{day}</span>)}
                   </div>
@@ -89,7 +89,7 @@ const candies = "0123103021320012310213012310230132103201".split("").map(Number)
     <div class="device" aria-hidden="true">
       <div class="phone">
         <div class="screen">
-          <div class="chat">
+          <div>
             <div class="chat-top"><span class="avatar"></span><b lang="ja">ゆき</b></div>
             <div class="bubble" lang="ja">
               <span class="line"><span class="w" data-kana="きのう">昨日</span>、<span class="w" data-kana="ともだち">友達</span>と</span>
@@ -190,7 +190,7 @@ const candies = "0123103021320012310213012310230132103201".split("").map(Number)
   .copy { position: relative; grid-area: 1 / 1; }
   /* The steps share one cell and sit on its bottom, so Next stays under the pointer. */
   .steps { display: grid; }
-  .step p { max-width: 25em; margin-top: var(--spacing-under); font-weight: 500; font-size: var(--text-lead); line-height: var(--text-lead--line-height); letter-spacing: var(--text-lead--letter-spacing); }
+  .step p { max-width: 25em; }
   .step:not(:last-child) { margin-bottom: 32px; }
   :global(.js) .step {
     grid-area: 1 / 1;
@@ -359,10 +359,6 @@ const candies = "0123103021320012310213012310230132103201".split("").map(Number)
   .jar::before { content: ""; position: absolute; left: 18%; right: 18%; bottom: 100%; height: 1em; border-radius: 0.6em 0.6em 0 0; background: var(--color-pink); }
   .candies { position: absolute; inset: auto 0.5em 0.5em; display: flex; flex-wrap: wrap-reverse; justify-content: center; gap: 0.1em; }
   .candies i { width: 1.75em; height: 1.75em; border-radius: 50%; }
-  [data-candy="0"] { background: var(--color-pink); }
-  [data-candy="1"] { background: var(--color-lemon); }
-  [data-candy="2"] { background: var(--color-soda); }
-  [data-candy="3"] { background: var(--color-melon); }
 
   .plane { position: absolute; left: 30%; top: 91%; width: 17cqw; fill: var(--color-ink); opacity: 0; pointer-events: none; }
   .plane .fold { stroke: var(--stage); stroke-width: 1.4; }

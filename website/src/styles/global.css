@@ -3,8 +3,6 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
 
-@custom-variant dark (@media (prefers-color-scheme: dark));
-
 /* Allo with its roundness pinned to the app's 100. The optical size follows the
    font size on its own. */
 @font-face {
@@ -31,8 +29,6 @@
 @theme {
   --breakpoint-*: initial;
   --breakpoint-sm: 561px;
-  --breakpoint-md: 761px;
-  --breakpoint-lg: 1001px;
 
   --font-sans: "Allo", "Zen Maru Gothic", ui-sans-serif, system-ui, sans-serif;
   --font-jp: "Zen Maru Gothic", "Allo", ui-sans-serif, system-ui, sans-serif;
@@ -69,8 +65,6 @@
   --color-card: color-mix(in oklab, var(--color-sheet) 72%, var(--color-soda));
   --color-raised: color-mix(in oklab, var(--color-sheet) 62%, var(--color-soda));
   --color-ink: oklch(0.3 0.055 var(--hue));
-  --color-muted: oklch(0.5 0.05 var(--hue));
-  --color-cat: var(--color-sheet);
   /* The main action. Its labels are white. */
   --color-rose: oklch(0.69 0.18 3);
   --color-on-rose: oklch(1 0 0);
@@ -79,7 +73,6 @@
   --color-melon: oklch(0.91 0.11 125);
   --color-pink: oklch(0.82 0.11 0);
   --color-on-candy: oklch(0.3 0.055 var(--hue));
-  --color-mint: oklch(0.53 0.12 185);
   --color-lilac: oklch(0.53 0.12 300);
   --color-sky: oklch(0.53 0.12 240);
   --color-lilac-wash: oklch(0.94 0.04 300);
@@ -107,8 +100,6 @@
       --color-card: color-mix(in oklab, var(--color-sheet) 89%, var(--color-soda));
       --color-raised: color-mix(in oklab, var(--color-sheet) 83%, var(--color-soda));
       --color-ink: oklch(0.96 0.015 var(--hue));
-      --color-muted: oklch(0.85 0.035 var(--hue));
-      --color-mint: oklch(0.86 0.11 185);
       --color-lilac: oklch(0.86 0.11 300);
       --color-sky: oklch(0.86 0.11 240);
       --color-lilac-wash: oklch(0.36 0.05 300);
@@ -162,9 +153,7 @@
     font-family: var(--font-sans);
     font-size: var(--text-body);
     line-height: var(--text-body--line-height);
-    font-optical-sizing: auto;
     color: var(--color-ink);
-    background: var(--color-field);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
@@ -204,6 +193,21 @@
   .button-rose { background: var(--color-rose); color: var(--color-on-rose); }
   .button-sheet { background: var(--color-sheet); color: var(--color-ink); }
 
+  /* The paragraph under a scene's heading. */
+  .lead {
+    margin-top: var(--spacing-under);
+    font-weight: 500;
+    font-size: var(--text-lead);
+    line-height: var(--text-lead--line-height);
+    letter-spacing: var(--text-lead--letter-spacing);
+  }
+
+  /* The candies in the jars of Story and Tiles. */
+  [data-candy="0"] { background: var(--color-pink); }
+  [data-candy="1"] { background: var(--color-lemon); }
+  [data-candy="2"] { background: var(--color-soda); }
+  [data-candy="3"] { background: var(--color-melon); }
+
   /* A full-width scene that slides over the end of the one before it. */
   .slab {
     position: relative;
@@ -219,7 +223,6 @@
     opacity: 1;
     translate: 0 0;
     transition: opacity 0.6s ease, translate 0.8s var(--ease-glide);
-    transition-delay: var(--delay, 0s);
   }
   @media (prefers-reduced-motion: reduce) {
     .js .rise { opacity: 1; translate: 0 0; }

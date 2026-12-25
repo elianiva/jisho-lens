@@ -11,8 +11,8 @@ import CatArt from "./CatArt.astro";
     </div>
     <div class="rise">
       <h2 class="text-h2">It stays on your phone</h2>
-      <p>Scanning, text recognition, and lookups all run on the phone. The lens keeps its screenshot in memory only.</p>
-      <p>
+      <p class="lead">Scanning, text recognition, and lookups all run on the phone. The lens keeps its screenshot in memory only.</p>
+      <p class="lead">
         Looking up a word saves the sentence around it on the phone, and Settings can clear that history. The app goes
         online to download the dictionaries you choose, and once to fetch the font for Japanese headwords.
       </p>
@@ -23,7 +23,7 @@ import CatArt from "./CatArt.astro";
 <style>
   .privacy { --slab: var(--stage-melon); border-radius: var(--radius-sheet); }
   .inner { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 16px; }
-  p { max-width: 27em; margin-top: var(--spacing-under); font-weight: 500; font-size: var(--text-lead); line-height: var(--text-lead--line-height); letter-spacing: var(--text-lead--letter-spacing); }
+  p { max-width: 27em; }
   p + p { margin-top: 14px; }
   .guard { --cat-body: var(--color-field); --cat-blush: var(--cat-blush-field); padding-right: clamp(24px, 4vw, 56px); }
   .sleeper { width: 50%; margin: 0 auto -4px; }

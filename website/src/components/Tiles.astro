@@ -48,7 +48,7 @@ const screens = [
       <p>See its readings, meanings, grade, stroke count, and the words that use it.</p>
     </article>
 
-    <article class="tile rise jar-tile" data-tint="pink">
+    <article class="tile rise" data-tint="pink">
       <div class="art jar-art">
         <div class="jar" data-jar aria-hidden="true">
           {mix.map((candy, i) => <i data-candy={candy} hidden={i > 13} />)}
@@ -119,13 +119,11 @@ const screens = [
   .grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; max-width: var(--page); margin: 0 auto; }
   .tile { grid-column: span 2; display: flex; flex-direction: column; padding: 0 26px 22px; border-radius: var(--radius-card); background: var(--stage); overflow: hidden; }
   .books-tile, .kanji-tile { grid-column: span 3; }
-  .jar-tile { --stage: var(--stage-pink); }
   [data-tint="soda"] { --stage: var(--stage-soda); }
   [data-tint="lemon"] { --stage: var(--stage-lemon); }
   [data-tint="pink"] { --stage: var(--stage-pink); }
   [data-tint="melon"] { --stage: var(--stage-melon); }
   [data-tint="lilac"] { --stage: var(--stage-lilac); }
-  .tile:last-child { grid-column: span 2; }
   .art { position: relative; height: 178px; margin-bottom: 24px; }
   .books-tile .art, .kanji-tile .art { height: 252px; }
   .tile p { margin-top: 12px; text-wrap: balance; }
@@ -153,10 +151,6 @@ const screens = [
   .jar::before { content: ""; position: absolute; left: 18%; right: 18%; bottom: 100%; height: 15px; border-radius: 10px 10px 4px 4px; background: var(--color-rose); }
   .jar i { width: 25px; height: 25px; border-radius: 50%; }
   .jar i[hidden] { display: none; }
-  .jar :global([data-candy="0"]) { background: var(--color-pink); }
-  .jar :global([data-candy="1"]) { background: var(--color-lemon); }
-  .jar :global([data-candy="2"]) { background: var(--color-soda); }
-  .jar :global([data-candy="3"]) { background: var(--color-melon); }
   .stamp { position: absolute; right: 0; bottom: 0; width: 68px; height: 68px; border: 0; border-radius: 50%; background: var(--color-rose); color: var(--color-on-rose); font-size: 30px; line-height: 1; cursor: pointer; }
 
   .files { display: grid; place-items: end center; }
@@ -216,7 +210,7 @@ const screens = [
     .reel picture { width: min(227px, calc((100vw - 144px) / 7)); }
   }
   @media (max-width: 1000px) {
-    .tile, .tile:last-child { grid-column: span 3; }
+    .tile { grid-column: span 3; }
     .books-tile { grid-column: span 6; }
   }
   @media (max-width: 620px) {
