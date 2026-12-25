@@ -56,7 +56,7 @@ private fun execute(arguments: Array<String>): Int {
             "lookup" -> lookupTerms(positionals.drop(1), options)
             "search" -> searchTerms(positionals.drop(1), options)
             "kanji" -> lookupKanji(positionals.drop(1), options)
-            "help", "--help", "-h" -> {
+            "help" -> {
                 printUsage()
                 0
             }
@@ -76,7 +76,7 @@ private fun parseArguments(arguments: Array<String>, options: Options): List<Str
     var index = 0
     while (index < arguments.size) {
         when (val argument = arguments[index]) {
-            "--help" -> positionals.add("help")
+            "--help", "-h" -> return listOf("help")
             "--db" -> {
                 val value = arguments.getOrNull(++index) ?: throw CliException("--db needs a path")
                 options.database = File(value)
@@ -89,7 +89,6 @@ private fun parseArguments(arguments: Array<String>, options: Options): List<Str
                 options.alias = arguments.getOrNull(++index) ?: throw CliException("--alias needs a name")
             }
             "--json" -> options.json = true
-            "-h" -> positionals.add("help")
             "--vacuum" -> options.vacuum = true
             else -> {
                 if (argument.startsWith("--")) throw CliException("unknown option '$argument'")
