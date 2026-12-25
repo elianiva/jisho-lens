@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- keep the sentence on Anki cards that you add from the file reader. The card left it out
+
 ## [2.1.0] - 2026-12-24
 
 ### Added

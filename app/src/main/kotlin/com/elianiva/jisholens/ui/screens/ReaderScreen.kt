@@ -303,6 +303,7 @@ private fun ReaderPage(
                                             ?.let { sentence -> { onSpeak?.invoke(sentence.text) } },
                                         onSaveNote = onSaveNote,
                                         modifier = Modifier.padding(top = Space.xxxl),
+                                        context = state.context,
                                     )
                                 }
                             } else {
