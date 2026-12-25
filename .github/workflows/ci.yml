@@ -63,7 +63,7 @@ jobs:
         run: ./gradlew :dictionary:test --console=plain
 
   cli:
-    name: CLI tests
+    name: CLI build
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -73,8 +73,8 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
-      - name: Test and package
-        run: ./gradlew :cli:test :cli:installDist --console=plain
+      - name: Package
+        run: ./gradlew :cli:installDist --console=plain
 
   screenshots:
     name: Screenshot tests

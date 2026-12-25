@@ -5,7 +5,7 @@ An Android dictionary app in Kotlin and Compose, with an Astro site in `website/
 ## Build and test
 
 - Compile while you edit: `./gradlew :app:compilePreviewDebugKotlin --console=plain -q`.
-- Run one test class: `./gradlew :app:testPreviewDebugUnitTest --tests '*LensOverlayTest*' --console=plain`. The other modules use `:dictionary:test`, `:ocr:test`, and `:cli:test`.
+- Run one test class: `./gradlew :app:testPreviewDebugUnitTest --tests '*LensOverlayTest*' --console=plain`. The other modules use `:dictionary:test` and `:ocr:test`. `cli` has no tests.
 - Before a push, run `./gradlew :dictionary:test :app:testPreviewDebugUnitTest --console=plain`. CI does not run `:ocr:test`, so run it when you change `ocr/`.
 - Always name the flavor, `Preview` or `Stable`. `:app:compileDebugKotlin` is ambiguous and fails.
 - Run one Gradle command at a time. Commands in a small orb share 3 GB. If a build ends with exit 137 or "daemon disappeared", it ran out of memory: run `./gradlew --stop`, then the same command again.
