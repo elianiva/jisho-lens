@@ -142,8 +142,8 @@ class OcrPage internal constructor(
  * reads more lines per second than one call spread across the cores. Each line goes through
  * the recognizer on its own: a batch of lines took longer than the same lines one by one.
  *
- * Not thread-safe: call [detect] and [read] from one thread at a time, and close or finish a
- * page before the next [detect].
+ * Not thread-safe: call [detect] from one thread at a time, and close or finish a page before
+ * the next [detect].
  */
 class PaddleOcr(
     detector: ByteArray,
@@ -180,13 +180,6 @@ class PaddleOcr(
     private var seen = BooleanArray(0)
     private var stack = IntArray(0)
 
-    /** Detects and reads every line of [image] at [scale] of its size, in reading order. */
-    fun read(image: OcrImage, scale: Float = 1f): List<OcrLine> = detect(image, scale).use { page ->
-        val lines = arrayOfNulls<OcrLine>(page.boxes.size)
-        page.recognize { index, line -> lines[index] = line }
-        lines.filterNotNull()
-    }
-
     override fun close() {
         pool.shutdownNow()
         det.close()
@@ -195,8 +188,6 @@ class PaddleOcr(
         detOptions.close()
         lineOptions.close()
     }
-
-    // Detection ---------------------------------------------------------------------------
 
     /**
      * Finds the lines of [image]. The detector sees the page at [scale] of its size, rounded
@@ -269,7 +260,6 @@ class PaddleOcr(
             if (sum / ((maxX - minX + 1) * (maxY - minY + 1)) < BOX_THRESH) continue
             // The detector draws a shrunk core of each line; grow it back by the same rule.
             val grow = bw * bh * UNCLIP / (2 * (bw + bh))
-            if (min(bw, bh) + 2 * grow < MIN_SIZE + 2) continue
             val fx = pageW.toFloat() / w
             val fy = pageH.toFloat() / h
             boxes += OcrBox(
@@ -282,8 +272,6 @@ class PaddleOcr(
         }
         return readingOrder(boxes)
     }
-
-    // Recognition -------------------------------------------------------------------------
 
     /**
      * A tall box is a vertical line. PaddleOCR turns it a quarter turn counterclockwise, so its

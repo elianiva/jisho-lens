@@ -11,11 +11,14 @@ import kotlin.test.assertTrue
 
 class PaddleOcrTest {
     private val models = File(System.getProperty("ocr.models"))
-    private val ocr = PaddleOcr(
+    private val ocr = open()
+
+    private fun open(threads: Int = 4) = PaddleOcr(
         File(models, "det.onnx").readBytes(),
         File(models, "rec.onnx").readBytes(),
         File(models, "line.onnx").readBytes(),
         File(models, "dict.txt").readLines(),
+        threads,
     )
 
     @AfterTest
@@ -23,7 +26,11 @@ class PaddleOcrTest {
 
     private fun read(name: String): List<OcrLine> {
         val img = ImageIO.read(javaClass.getResource("/$name")!!)
-        return ocr.read(rgba(img))
+        return ocr.detect(rgba(img)).use { page ->
+            val lines = arrayOfNulls<OcrLine>(page.boxes.size)
+            page.recognize { index, line -> lines[index] = line }
+            lines.filterNotNull()
+        }
     }
 
     @Test
@@ -57,13 +64,7 @@ class PaddleOcrTest {
 
     @Test
     fun `a line put first is read before the lines above it`() {
-        PaddleOcr(
-            File(models, "det.onnx").readBytes(),
-            File(models, "rec.onnx").readBytes(),
-            File(models, "line.onnx").readBytes(),
-            File(models, "dict.txt").readLines(),
-            threads = 1,
-        ).use { ocr ->
+        open(threads = 1).use { ocr ->
             ocr.detect(rgba(ImageIO.read(javaClass.getResource("/vertical.png")!!)), scale = 0.5f).use { page ->
                 assertTrue(page.boxes.size > 1, "boxes ${page.boxes}")
                 val last = page.boxes.lastIndex
