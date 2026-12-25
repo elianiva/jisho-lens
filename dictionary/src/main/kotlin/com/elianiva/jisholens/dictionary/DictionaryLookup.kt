@@ -165,7 +165,7 @@ class DictionaryLookup(private val database: SqliteDatabase) {
             if (hits.isEmpty()) continue
             planned.add(PlannedMatch(group.span, hits, exact = lexicon.isExact(group.span.surface)))
         }
-        plansByLine[key] = planned
+        if (tokenizer.loaded) plansByLine[key] = planned
         return planned
     }
 
@@ -196,7 +196,7 @@ class DictionaryLookup(private val database: SqliteDatabase) {
         if (offset !in text.indices || maxLength <= 0 || limit <= 0) return emptyList()
         if (!FtsText.isJapanese(text.codePointAt(offset))) return emptyList()
         val key = "$maxLength|$limit|$offset|$text"
-        val planned = tapsByLine[key] ?: planTap(text, offset, maxLength, limit).also { tapsByLine[key] = it }
+        val planned = tapsByLine[key] ?: planTap(text, offset, maxLength, limit).also { if (tokenizer.loaded) tapsByLine[key] = it }
         return matches(planned)
     }
 
@@ -553,7 +553,7 @@ class DictionaryLookup(private val database: SqliteDatabase) {
         }
 
     private fun tokens(text: String): List<JapaneseToken> =
-        tokensByText.getOrPut(text) { tokenizer.tokenize(text) }
+        tokensByText[text] ?: tokenizer.tokenize(text).also { if (tokenizer.loaded) tokensByText[text] = it }
 
     /**
      * The rows found under any of [values], without repeats, best first. On a tie, a

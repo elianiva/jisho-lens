@@ -1,6 +1,8 @@
 package com.elianiva.jisholens.dictionary
 
 import com.atilika.kuromoji.ipadic.Tokenizer
+import java.util.logging.Level
+import java.util.logging.Logger
 
 /**
  * One morpheme from the IPADIC model, with its range in the original text.
@@ -46,9 +48,19 @@ data class JapaneseToken(
  * A tokenizer is not thread-safe: it keeps a Viterbi builder and its cost
  * arrays. [tokenize] serializes calls on the tokenizer.
  */
-class JapaneseTokenizer {
-    private val tokenizer: Tokenizer? by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        runCatching { Tokenizer() }.getOrNull()
+class JapaneseTokenizer(private val load: () -> Tokenizer = ::Tokenizer) {
+    @Volatile
+    private var tokenizer: Tokenizer? = null
+
+    /** False until the model loads. A result from before that is a fallback, not worth keeping. */
+    val loaded: Boolean get() = tokenizer != null
+
+    /** Loading can fail when memory runs short, so the next call tries again. */
+    private fun model(): Tokenizer? = tokenizer ?: synchronized(this) {
+        tokenizer ?: runCatching(load)
+            .onFailure { Logger.getLogger("JishoLens").log(Level.WARNING, "The tokenizer model did not load", it) }
+            .getOrNull()
+            .also { tokenizer = it }
     }
 
     /**
@@ -58,7 +70,7 @@ class JapaneseTokenizer {
      */
     fun tokenize(text: String): List<JapaneseToken> {
         if (text.isEmpty()) return emptyList()
-        val tokenizer = tokenizer ?: return fallbackTokens(text)
+        val tokenizer = model() ?: return fallbackTokens(text)
         val tokens = synchronized(tokenizer) { tokenizer.tokenize(text) }
         val result = ArrayList<JapaneseToken>(tokens.size)
         var offset = 0
