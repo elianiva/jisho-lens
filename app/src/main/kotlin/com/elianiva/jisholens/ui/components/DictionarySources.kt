@@ -46,7 +46,6 @@ fun DictionarySourceList(
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.md)) {
         DictionaryCatalog.groups.forEach { (group, sources) ->
-            if (sources.isEmpty()) return@forEach
             Text(
                 text = group.label,
                 modifier = Modifier.fillMaxWidth().padding(top = Space.md),
@@ -73,7 +72,6 @@ fun DictionarySourceList(
 fun DictionaryStarterCard(
     onDownload: () -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true,
 ) {
     val set = DictionaryCatalog.starterSet
     val palette = MaterialTheme.palette
@@ -108,7 +106,6 @@ fun DictionaryStarterCard(
             onClick = onDownload,
             modifier = Modifier.fillMaxWidth().padding(top = Space.lg),
             main = true,
-            enabled = enabled,
             icon = { Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp)) },
         )
     }
@@ -127,56 +124,49 @@ private fun DictionarySourceCard(
             .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(Radius.lg))
             .padding(Space.card),
     ) {
-        run {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = source.title,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMediumEmphasized,
-                )
-                KindChip(source.kind.label)
-            }
-            FlowRow(
-                modifier = Modifier.padding(top = Space.block),
-                horizontalArrangement = Arrangement.spacedBy(Space.chipGap),
-                verticalArrangement = Arrangement.spacedBy(Space.chipGap),
-            ) {
-                InfoPill(formatBytes(source.sizeBytes), icon = Icons.Rounded.SdStorage)
-                InfoPill(source.license, icon = Icons.Rounded.Copyright)
-            }
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = source.description,
-                modifier = Modifier.padding(top = Space.block, end = Space.sm),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = source.title,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMediumEmphasized,
             )
-            Text(
-                text = source.terms,
-                modifier = Modifier.padding(top = Space.block, end = Space.sm),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            InfoPill(source.kind.label, hue = MaterialTheme.palette.lilac)
+        }
+        FlowRow(
+            modifier = Modifier.padding(top = Space.block),
+            horizontalArrangement = Arrangement.spacedBy(Space.chipGap),
+            verticalArrangement = Arrangement.spacedBy(Space.chipGap),
+        ) {
+            InfoPill(formatBytes(source.sizeBytes), icon = Icons.Rounded.SdStorage)
+            InfoPill(source.license, icon = Icons.Rounded.Copyright)
+        }
+        Text(
+            text = source.description,
+            modifier = Modifier.padding(top = Space.block, end = Space.sm),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = source.terms,
+            modifier = Modifier.padding(top = Space.block, end = Space.sm),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = Space.block),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.xs),
+        ) {
+            PillButton(
+                text = if (source.url != null) "Download ${formatBytes(source.sizeBytes)}" else "Get the file",
+                onClick = { if (source.url != null) onDownload() else onOpenPage(source) },
+                enabled = enabled,
             )
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = Space.block),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.xs),
-            ) {
-                PillButton(
-                    text = if (source.url != null) "Download ${formatBytes(source.sizeBytes)}" else "Get the file",
-                    onClick = { if (source.url != null) onDownload() else onOpenPage(source) },
-                    enabled = enabled,
-                )
-                if (source.url != null) {
-                    TextButton(onClick = { onOpenPage(source) }, enabled = enabled) {
-                        Text("Publisher page")
-                    }
+            if (source.url != null) {
+                TextButton(onClick = { onOpenPage(source) }, enabled = enabled) {
+                    Text("Publisher page")
                 }
             }
         }
     }
-}
-
-@Composable
-private fun KindChip(label: String) {
-    InfoPill(label, hue = MaterialTheme.palette.lilac)
 }

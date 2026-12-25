@@ -8,20 +8,31 @@ package com.elianiva.jisholens.dictionary
  * Parallel arrays keep the values unboxed and let the writer bind straight from
  * the arrays.
  */
-internal interface ColumnBatch {
-    val size: Int
-    val sql: String
+internal abstract class ColumnBatch {
+    var size = 0
+        protected set
+
+    abstract val sql: String
 
     /** Appends the row at [row] to [arguments], in the order of [sql] placeholders. */
-    fun bind(row: Int, arguments: MutableList<Any?>)
+    abstract fun bind(row: Int, arguments: MutableList<Any?>)
 
-    fun clear()
+    fun clear() {
+        size = 0
+    }
+}
+
+/** Writes the rows of [batch] and empties it. */
+internal fun SqliteDatabase.flush(batch: ColumnBatch) {
+    if (batch.size == 0) return
+    executeBatch(batch.sql, batch.size) { row, arguments -> batch.bind(row, arguments) }
+    batch.clear()
 }
 
 internal class TermBatch(
-    private val capacity: Int,
+    capacity: Int,
     private val dictionaryId: Long,
-) : ColumnBatch {
+) : ColumnBatch() {
     private val expressions = arrayOfNulls<String>(capacity)
     private val readings = arrayOfNulls<String>(capacity)
     private val definitionTags = arrayOfNulls<String>(capacity)
@@ -40,9 +51,6 @@ internal class TermBatch(
 
     /** The id of block 0; each row names its block by its place in the bank. */
     var firstBlock = 0L
-
-    override var size = 0
-        private set
 
     override val sql: String = """
         INSERT INTO terms (
@@ -95,13 +103,9 @@ internal class TermBatch(
         arguments.add(termTags[row])
         arguments.add(glossaryPartsOfSpeech[row])
     }
-
-    override fun clear() {
-        size = 0
-    }
 }
 
-internal class TermFtsBatch(private val capacity: Int) : ColumnBatch {
+internal class TermFtsBatch(capacity: Int) : ColumnBatch() {
     private val ids = LongArray(capacity)
     private val expressions = arrayOfNulls<String>(capacity)
     private val readings = arrayOfNulls<String>(capacity)
@@ -109,9 +113,6 @@ internal class TermFtsBatch(private val capacity: Int) : ColumnBatch {
 
     /** Added to every id, for rows numbered from the start of their batch. */
     var firstId = 0L
-
-    override var size = 0
-        private set
 
     override val sql: String = "INSERT INTO terms_fts (rowid, expression, reading, gloss) VALUES (?, ?, ?, ?)"
 
@@ -129,16 +130,12 @@ internal class TermFtsBatch(private val capacity: Int) : ColumnBatch {
         arguments.add(readings[row])
         arguments.add(glosses[row])
     }
-
-    override fun clear() {
-        size = 0
-    }
 }
 
 internal class TermMetaBatch(
-    private val capacity: Int,
+    capacity: Int,
     private val dictionaryId: Long,
-) : ColumnBatch {
+) : ColumnBatch() {
     private val ids = LongArray(capacity)
     private val expressions = arrayOfNulls<String>(capacity)
     private val modes = arrayOfNulls<String>(capacity)
@@ -146,9 +143,6 @@ internal class TermMetaBatch(
     private val frequencies = DoubleArray(capacity)
     private val hasFrequency = BooleanArray(capacity)
     private val readings = arrayOfNulls<String>(capacity)
-
-    override var size = 0
-        private set
 
     override val sql: String =
         "INSERT INTO term_meta (id, dictionaryId, expression, mode, data, frequency, reading) VALUES (?, ?, ?, ?, ?, ?, ?)"
@@ -174,16 +168,12 @@ internal class TermMetaBatch(
         arguments.add(if (hasFrequency[row]) frequencies[row] else null)
         arguments.add(readings[row])
     }
-
-    override fun clear() {
-        size = 0
-    }
 }
 
 internal class KanjiBatch(
-    private val capacity: Int,
+    capacity: Int,
     private val dictionaryId: Long,
-) : ColumnBatch {
+) : ColumnBatch() {
     private val ids = LongArray(capacity)
     private val characters = arrayOfNulls<String>(capacity)
     private val onyomi = arrayOfNulls<String>(capacity)
@@ -191,9 +181,6 @@ internal class KanjiBatch(
     private val tags = arrayOfNulls<String>(capacity)
     private val meanings = arrayOfNulls<String>(capacity)
     private val stats = arrayOfNulls<String>(capacity)
-
-    override var size = 0
-        private set
 
     override val sql: String =
         "INSERT INTO kanji (id, dictionaryId, character, onyomi, kunyomi, tags, meanings, stats) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
@@ -227,19 +214,12 @@ internal class KanjiBatch(
         arguments.add(meanings[row])
         arguments.add(stats[row])
     }
-
-    override fun clear() {
-        size = 0
-    }
 }
 
-internal class KanjiFtsBatch(private val capacity: Int) : ColumnBatch {
+internal class KanjiFtsBatch(capacity: Int) : ColumnBatch() {
     private val ids = LongArray(capacity)
     private val characters = arrayOfNulls<String>(capacity)
     private val meanings = arrayOfNulls<String>(capacity)
-
-    override var size = 0
-        private set
 
     override val sql: String = "INSERT INTO kanji_fts (rowid, character, meanings) VALUES (?, ?, ?)"
 
@@ -255,23 +235,16 @@ internal class KanjiFtsBatch(private val capacity: Int) : ColumnBatch {
         arguments.add(characters[row])
         arguments.add(meanings[row])
     }
-
-    override fun clear() {
-        size = 0
-    }
 }
 
 internal class KanjiMetaBatch(
-    private val capacity: Int,
+    capacity: Int,
     private val dictionaryId: Long,
-) : ColumnBatch {
+) : ColumnBatch() {
     private val ids = LongArray(capacity)
     private val characters = arrayOfNulls<String>(capacity)
     private val modes = arrayOfNulls<String>(capacity)
     private val data = arrayOfNulls<String>(capacity)
-
-    override var size = 0
-        private set
 
     override val sql: String =
         "INSERT INTO kanji_meta (id, dictionaryId, character, mode, data) VALUES (?, ?, ?, ?, ?)"
@@ -291,25 +264,18 @@ internal class KanjiMetaBatch(
         arguments.add(modes[row])
         arguments.add(data[row])
     }
-
-    override fun clear() {
-        size = 0
-    }
 }
 
 internal class TagBatch(
-    private val capacity: Int,
+    capacity: Int,
     private val dictionaryId: Long,
-) : ColumnBatch {
+) : ColumnBatch() {
     private val ids = LongArray(capacity)
     private val names = arrayOfNulls<String>(capacity)
     private val categories = arrayOfNulls<String>(capacity)
     private val orders = IntArray(capacity)
     private val notes = arrayOfNulls<String>(capacity)
     private val scores = DoubleArray(capacity)
-
-    override var size = 0
-        private set
 
     override val sql: String =
         "INSERT INTO tags (id, dictionaryId, name, category, sortOrder, notes, score) VALUES (?, ?, ?, ?, ?, ?, ?)"
@@ -333,23 +299,16 @@ internal class TagBatch(
         arguments.add(notes[row])
         arguments.add(scores[row])
     }
-
-    override fun clear() {
-        size = 0
-    }
 }
 
 internal class MediaBatch(
-    private val capacity: Int,
+    capacity: Int,
     private val dictionaryId: Long,
-) : ColumnBatch {
+) : ColumnBatch() {
     private val ids = LongArray(capacity)
     private val paths = arrayOfNulls<String>(capacity)
     private val mediaTypes = arrayOfNulls<String>(capacity)
     private val data = arrayOfNulls<ByteArray>(capacity)
-
-    override var size = 0
-        private set
 
     override val sql: String =
         "INSERT INTO media (id, dictionaryId, path, mediaType, data) VALUES (?, ?, ?, ?, ?)"
@@ -368,9 +327,5 @@ internal class MediaBatch(
         arguments.add(paths[row])
         arguments.add(mediaTypes[row])
         arguments.add(data[row])
-    }
-
-    override fun clear() {
-        size = 0
     }
 }

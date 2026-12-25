@@ -132,7 +132,7 @@ private fun StampMark(stamp: Stamp, onDone: () -> Unit) {
             },
     ) {
         when (stamp.kind) {
-            StampKind.Paw -> paw(color)
+            StampKind.Paw -> pawAt(color, this.size.width)
             StampKind.Sparkle -> sparkle(color, wash)
             StampKind.Heart -> heart(color)
             StampKind.Flower -> flower(color, wash)
@@ -140,24 +140,11 @@ private fun StampMark(stamp: Stamp, onDone: () -> Unit) {
     }
 }
 
-private fun DrawScope.paw(color: Color) = pawAt(color, size.width)
-
 private fun DrawScope.sparkle(color: Color, wash: Color) {
     val u = size.width / 40f
-    fun star(cx: Float, cy: Float, r: Float, fill: Color) {
-        val path = Path().apply {
-            moveTo(cx * u, (cy - r) * u)
-            quadraticTo(cx * u, cy * u, (cx + r) * u, cy * u)
-            quadraticTo(cx * u, cy * u, cx * u, (cy + r) * u)
-            quadraticTo(cx * u, cy * u, (cx - r) * u, cy * u)
-            quadraticTo(cx * u, cy * u, cx * u, (cy - r) * u)
-            close()
-        }
-        drawPath(path, fill)
-    }
-    star(18f, 21f, 15f, color)
-    star(31f, 9f, 6f, color)
-    star(18f, 21f, 5f, wash)
+    sparkle(Offset(18f * u, 21f * u), 15f * u, color)
+    sparkle(Offset(31f * u, 9f * u), 6f * u, color)
+    sparkle(Offset(18f * u, 21f * u), 5f * u, wash)
 }
 
 private fun DrawScope.heart(color: Color) {
@@ -195,7 +182,6 @@ private fun DrawScope.flower(color: Color, wash: Color) {
 fun PawLoader(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    contentDescription: String = "Loading",
 ) {
     val motion = LocalDecorativeMotion.current
     val walk = if (motion) {
@@ -211,7 +197,7 @@ fun PawLoader(
     Canvas(
         modifier
             .size(76.dp, 36.dp)
-            .semantics { this.contentDescription = contentDescription },
+            .semantics { contentDescription = "Loading" },
     ) {
         val step = size.width / 4f
         for (index in 0 until 4) {

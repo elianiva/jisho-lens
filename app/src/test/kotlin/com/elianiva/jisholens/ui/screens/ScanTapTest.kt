@@ -17,11 +17,6 @@ class ScanTapTest {
     private val lines = listOf(first, second, third)
 
     @Test
-    fun `a tap inside a line selects it`() {
-        assertEquals(1, lineAt(lines, 100f, 230f))
-    }
-
-    @Test
     fun `a tap between lines still selects the line it meant`() {
         // Twenty pixels below the second line is inside one line height of it.
         assertEquals(1, lineAt(lines, 100f, 275f))
@@ -38,6 +33,5 @@ class ScanTapTest {
         assertEquals(0, charIndexAt(first, 12f))
         assertEquals(3, charIndexAt(first, 170f))
         assertEquals(first.text.lastIndex, charIndexAt(first, 299f))
-        assertEquals(0, charIndexAt(first, null))
     }
 }

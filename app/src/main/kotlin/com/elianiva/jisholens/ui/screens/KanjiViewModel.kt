@@ -3,20 +3,16 @@ package com.elianiva.jisholens.ui.screens
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.elianiva.jisholens.data.DictionaryRepository
-import com.elianiva.jisholens.data.NotesRepository
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.KanjiDetail
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class KanjiUiState(
-    val character: String,
     val detail: KanjiDetail? = null,
     val words: List<Entry> = emptyList(),
     val loading: Boolean = true,
@@ -24,22 +20,14 @@ data class KanjiUiState(
 )
 
 class KanjiViewModel(
-    private val repository: DictionaryRepository,
-    private val notes: NotesRepository,
+    repository: DictionaryRepository,
     character: String,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(KanjiUiState(character = character))
+    private val _state = MutableStateFlow(KanjiUiState())
     val state: StateFlow<KanjiUiState> = _state.asStateFlow()
-    val savedNotes: StateFlow<Map<String, String>> = notes.notes
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     init {
-        load(character)
-    }
-
-    fun load(character: String) {
         viewModelScope.launch {
-            _state.update { it.copy(character = character, loading = true, error = null) }
             try {
                 val detail = repository.kanji(character)
                 val words = repository.kanjiWords(character)
@@ -52,9 +40,5 @@ class KanjiViewModel(
                 }
             }
         }
-    }
-
-    fun saveNote(expression: String, note: String) {
-        viewModelScope.launch { notes.setNote(expression, note) }
     }
 }

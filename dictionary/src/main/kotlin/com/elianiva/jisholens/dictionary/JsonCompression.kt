@@ -5,13 +5,11 @@ import java.util.zip.Deflater
 import java.util.zip.Inflater
 
 internal object JsonCompression {
-    fun inflate(bytes: ByteArray): ByteArray = inflate(bytes, 0, bytes.size)
-
-    fun inflate(bytes: ByteArray, offset: Int, length: Int): ByteArray {
+    fun inflate(bytes: ByteArray): ByteArray {
         val inflater = Inflater(false)
         try {
-            inflater.setInput(bytes, offset, length)
-            val output = ByteArrayOutputStream(maxOf(length * 6, 1024))
+            inflater.setInput(bytes)
+            val output = ByteArrayOutputStream(maxOf(bytes.size * 6, 1024))
             val chunk = ByteArray(1 shl 16)
             while (!inflater.finished()) {
                 val read = inflater.inflate(chunk)

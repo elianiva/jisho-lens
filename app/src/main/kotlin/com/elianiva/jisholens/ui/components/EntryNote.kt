@@ -36,11 +36,11 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun EntryNote(
     note: String,
+    expression: String,
     onSave: (String) -> Unit,
     modifier: Modifier = Modifier,
-    expression: String = "",
 ) {
-    var editing by remember { mutableStateOf(false) }
+    val edit = rememberNoteEditor(note, expression, onSave)
     Surface(
         modifier = modifier.padding(top = Space.md).fillMaxWidth(),
         shape = RoundedCornerShape(Radius.nested),
@@ -62,11 +62,17 @@ fun EntryNote(
                 Text("Note", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Text(note, modifier = Modifier.padding(top = Space.xxs), style = MaterialTheme.typography.bodyMedium)
             }
-            IconButton(onClick = { editing = true }) {
+            IconButton(onClick = edit) {
                 Icon(Icons.Rounded.Edit, contentDescription = "Edit the note")
             }
         }
     }
+}
+
+/** An action that opens the editor for the note on [expression]. The editor shows until it is saved or dismissed. */
+@Composable
+fun rememberNoteEditor(note: String, expression: String, onSave: (String) -> Unit): () -> Unit {
+    var editing by remember(expression) { mutableStateOf(false) }
     if (editing) {
         NoteEditorDialog(
             note = note,
@@ -78,22 +84,23 @@ fun EntryNote(
             },
         )
     }
+    return { editing = true }
 }
 
 /** The editor for one note. An empty value removes the note. */
 @Composable
 fun NoteEditorDialog(
     note: String,
+    expression: String,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
-    expression: String? = null,
 ) {
     var draft by remember(note) { mutableStateOf(note) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = if (expression.isNullOrBlank()) "Note" else "Note for $expression",
+                text = "Note for $expression",
                 style = MaterialTheme.typography.titleLargeEmphasized,
             )
         },

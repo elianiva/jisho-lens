@@ -64,7 +64,8 @@ internal class ScanSegmenter {
     }
 
     /**
-     * Every word that could answer a tap at [offset]. This includes the token
+     * Every word that could answer a tap at [offset], which must be a Japanese
+     * character of [text], so that a token covers it. This includes the token
      * under the tap, its conjugation chain, noun compounds that contain the tap,
      * and every dictionary-sized prefix that starts at the tapped character. The
      * caller resolves the surfaces, drops the ones the dictionary does not know,
@@ -76,7 +77,6 @@ internal class ScanSegmenter {
         offset: Int,
         maxLength: Int,
     ): List<TapSpan> {
-        if (offset !in text.indices) return emptyList()
         val spans = LinkedHashMap<Long, TapSpan>()
 
         fun add(candidate: ScanSpan, aligned: Boolean, chain: Boolean) {
@@ -94,27 +94,9 @@ internal class ScanSegmenter {
         }
 
         val tokenIndex = tokens.indexOfFirst { offset >= it.start && offset < it.end }
-        if (tokenIndex >= 0) {
-            val token = tokens[tokenIndex]
-            add(
-                ScanSpan(
-                    start = token.start,
-                    end = token.end,
-                    surface = token.surface,
-                    reading = token.readingOrNull(),
-                    baseForm = token.baseForm.takeIf { it != token.surface },
-                ),
-                aligned = true,
-                chain = token.isInflected,
-            )
-        }
+        add(span(text, tokens, tokenIndex, tokenIndex + 1), aligned = true, chain = tokens[tokenIndex].isInflected)
 
-        val window = if (tokenIndex < 0) {
-            IntRange.EMPTY
-        } else {
-            maxOf(0, tokenIndex - MAX_MERGE_TOKENS)..tokenIndex
-        }
-        for (index in window) {
+        for (index in maxOf(0, tokenIndex - MAX_MERGE_TOKENS)..tokenIndex) {
             val token = tokens[index]
             if (!token.isJapanese()) continue
 
@@ -219,12 +201,7 @@ internal class ScanSegmenter {
     }
 
     private fun group(text: String, tokens: List<JapaneseToken>, start: Int, endToken: Int): TokenGroup =
-        TokenGroup(
-            start = tokens[start].start,
-            end = tokens[endToken - 1].end,
-            endToken = endToken,
-            span = span(text, tokens, start, endToken),
-        )
+        TokenGroup(endToken = endToken, span = span(text, tokens, start, endToken))
 
     private fun span(text: String, tokens: List<JapaneseToken>, start: Int, endToken: Int): ScanSpan {
         val begin = tokens[start].start
@@ -299,14 +276,13 @@ internal class ScanSegmenter {
     }
 
     private fun canMergeNouns(tokens: List<JapaneseToken>, start: Int, end: Int): Boolean {
-        if (end - start > MAX_MERGE_TOKENS) return false
         for (index in start until end) {
             val token = tokens[index]
             if (!token.isJapanese()) return false
             if (index > start && token.start != tokens[index - 1].end) return false
             if (token.partOfSpeech(0) != "名詞" && token.partOfSpeech(0) != "接頭詞") return false
         }
-        return tokens[start].partOfSpeech(0) == "名詞" || tokens[start].partOfSpeech(0) == "接頭詞"
+        return true
     }
 
     private fun isSuru(token: JapaneseToken): Boolean =
@@ -335,12 +311,7 @@ internal class ScanSegmenter {
     )
 
     /** A word of the tiling, with the token index where the next word starts. */
-    data class TokenGroup(
-        val start: Int,
-        val end: Int,
-        val endToken: Int,
-        val span: ScanSpan,
-    )
+    data class TokenGroup(val endToken: Int, val span: ScanSpan)
 
     private companion object {
         /** 東京 + 都, 予算 + 案: at most this many tokens in one compound. */

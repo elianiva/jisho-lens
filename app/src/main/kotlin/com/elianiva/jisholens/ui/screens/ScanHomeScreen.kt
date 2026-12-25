@@ -128,7 +128,7 @@ fun ScanHomeScreen(
     onScan: (String) -> Unit,
     onOpenDictionaries: () -> Unit,
     onSetUpLens: () -> Unit,
-    onOpenWord: (String) -> Unit = {},
+    onOpenWord: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -204,7 +204,7 @@ fun ScanHomeContent(
     val week = remember(words, date, zone) { lookupsPerDay(words, now, zone) }
     val queue = remember(words, known, date, zone) { recallQueue(words, known, now, zone) }
     // The word being asked for would show its own answer in the list under it.
-    val recurring = remember(words, known, queue) { recurringWords(words - queue.toSet(), known, limit = 4) }
+    val recurring = remember(words, known, queue) { recurringWords(words - queue.toSet(), known) }
     val recent = remember(words) { words.map { it.expression }.distinct().take(12) }
     val tilt = rememberTilt()
     TapStamps(modifier.fillMaxSize()) {
@@ -537,7 +537,7 @@ private const val CANDY_MIX = "0123103021320012310213"
  * from the old number.
  */
 @Composable
-private fun RollingNumber(value: Int, modifier: Modifier = Modifier) {
+private fun RollingNumber(value: Int) {
     val motion = LocalDecorativeMotion.current
     val style = MaterialTheme.typography.displaySmallEmphasized.copy(
         fontWeight = FontWeight.ExtraBold,
@@ -545,7 +545,7 @@ private fun RollingNumber(value: Int, modifier: Modifier = Modifier) {
     )
     val text = "%,d".format(value)
     val digits = text.count { it.isDigit() }
-    Row(modifier.shrinkToWidth().clearAndSetSemantics { contentDescription = value.toString() }) {
+    Row(Modifier.shrinkToWidth().clearAndSetSemantics { contentDescription = value.toString() }) {
         var place = digits
         text.forEach { char ->
             if (char.isDigit()) {
@@ -596,7 +596,7 @@ private fun Reel(digit: Int, place: Int, motion: Boolean, style: androidx.compos
         // The zero sets the width and the height of the window.
         Text("0", style = style, color = Color.Transparent)
         // The digits change only once per number passed; the slide between them is read while drawing.
-        val shown by remember { derivedStateOf { ((kotlin.math.floor(reel.value).toInt() % 10) + 10) % 10 } }
+        val shown by remember { derivedStateOf { kotlin.math.floor(reel.value).toInt() % 10 } }
         Text(
             text = shown.toString(),
             style = style,

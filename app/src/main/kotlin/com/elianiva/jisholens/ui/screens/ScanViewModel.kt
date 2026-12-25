@@ -1,13 +1,11 @@
 package com.elianiva.jisholens.ui.screens
 
-import android.content.Context
 import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.elianiva.jisholens.data.DictionaryRepository
 import com.elianiva.jisholens.data.ImageLoader
 import com.elianiva.jisholens.data.HistoryRepository
-import com.elianiva.jisholens.data.NotesRepository
 import com.elianiva.jisholens.data.OcrEngine
 import com.elianiva.jisholens.data.TextLineBox
 import com.elianiva.jisholens.domain.Entry
@@ -17,10 +15,8 @@ import com.elianiva.jisholens.domain.sentenceAround
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -47,28 +43,19 @@ data class ScanUiState(
 }
 
 class ScanViewModel(
-    private val context: Context,
     private val repository: DictionaryRepository,
-    private val notes: NotesRepository,
     private val history: HistoryRepository,
-    private val ocr: OcrEngine,
-    private val imagePath: String,
+    ocr: OcrEngine,
+    imagePath: String,
 ) : ViewModel() {
     private val _state = MutableStateFlow(ScanUiState())
     val state: StateFlow<ScanUiState> = _state.asStateFlow()
-    val savedNotes: StateFlow<Map<String, String>> = notes.notes
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     private var lineJob: Job? = null
 
     init {
-        load()
-    }
-
-    fun load() {
         viewModelScope.launch {
-            _state.update { it.copy(loading = true, error = null) }
             try {
-                val bitmap = withContext(Dispatchers.IO) { ImageLoader.load(context, imagePath) }
+                val bitmap = withContext(Dispatchers.IO) { ImageLoader.load(imagePath) }
                 val lines = ocr.recognize(bitmap)
                 _state.value = ScanUiState(bitmap = bitmap, lines = lines, loading = false)
             } catch (cancelled: CancellationException) {
@@ -88,8 +75,8 @@ class ScanViewModel(
         selectLine(lineIndex, imageX)
     }
 
-    fun selectLine(index: Int, imageX: Float? = null) {
-        val line = _state.value.lines.getOrNull(index) ?: return
+    private fun selectLine(index: Int, imageX: Float) {
+        val line = _state.value.lines[index]
         val charIndex = charIndexAt(line, imageX)
         lineJob?.cancel()
         _state.update {
@@ -129,7 +116,7 @@ class ScanViewModel(
     fun searchLink(text: String) {
         viewModelScope.launch {
             val entries = try {
-                repository.lookup(text).ifEmpty { repository.search(text) }
+                repository.linked(text)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -138,9 +125,5 @@ class ScanViewModel(
             }
             _state.update { it.copy(entries = entries, selectedWord = -1, lookupFailed = false) }
         }
-    }
-
-    fun saveNote(expression: String, note: String) {
-        viewModelScope.launch { notes.setNote(expression, note) }
     }
 }

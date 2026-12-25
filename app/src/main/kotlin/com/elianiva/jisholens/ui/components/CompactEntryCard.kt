@@ -71,7 +71,6 @@ import com.elianiva.jisholens.domain.isHigh
 import com.elianiva.jisholens.domain.label
 import com.elianiva.jisholens.domain.morae
 import com.elianiva.jisholens.domain.shape
-import com.elianiva.jisholens.ui.theme.Hue
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
 import com.elianiva.jisholens.ui.theme.headword
 import com.elianiva.jisholens.ui.theme.palette
@@ -79,7 +78,7 @@ import com.elianiva.jisholens.ui.theme.palette
 /**
  * The card that sits over a frozen screen and under a selection.
  *
- * A mono line on top tells how the word was reached. The headword follows with its reading
+ * Pills on top tell how the word was reached. The headword follows with its reading
  * as pitch beads, small chips, and the first senses. Tapping the
  * card opens the full entry with [onExpand], and a long press runs [onLongPress], such as copying the word.
  */
@@ -96,7 +95,7 @@ fun CompactEntryCard(
     onLongPress: (() -> Unit)? = null,
     longPressLabel: String? = null,
     context: WordContext? = null,
-    actions: (@Composable () -> Unit)? = null,
+    actions: @Composable () -> Unit,
 ) {
     val palette = MaterialTheme.palette
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -168,14 +167,7 @@ fun CompactEntryCard(
         GrammarChips(entry, Modifier.padding(top = Space.sm))
         if (ladder.isNotEmpty()) InflectionLadder(ladder, Modifier.padding(top = Space.lg))
         if (senses.isNotEmpty()) FirstSenses(senses, if (short) 1 else 2, Modifier.padding(top = if (ladder.isEmpty()) Space.md else Space.lg))
-        if (ladder.isEmpty()) phrase?.meaning?.let { meaning ->
-            Text(
-                text = "“$meaning”",
-                modifier = Modifier.padding(top = Space.xxs),
-                style = MaterialTheme.typography.bodyMedium,
-                color = muted,
-            )
-        }
+        if (ladder.isEmpty()) phrase?.meaning?.let { DerivedMeaning(it, Modifier.padding(top = Space.xxs)) }
         if (note.isNotBlank()) {
             Row(
                 modifier = Modifier
@@ -200,8 +192,19 @@ fun CompactEntryCard(
         LocalWordStudy.current?.earlier(entry, context)?.takeIf { !short && it.context != null }?.let { meeting ->
             EarlierMeetingCard(meeting, Modifier.padding(top = Space.md))
         }
-        if (actions != null) Box(Modifier.padding(top = Space.lg)) { actions() }
+        Box(Modifier.padding(top = Space.lg)) { actions() }
     }
+}
+
+/** What the inflected word means, in quotes. */
+@Composable
+internal fun DerivedMeaning(meaning: String, modifier: Modifier = Modifier) {
+    Text(
+        text = "“$meaning”",
+        modifier = modifier,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /** The JLPT level when a dictionary tags it, the pitch pattern, and the frequency rank. */
@@ -211,7 +214,7 @@ internal fun EntryChips(entry: Entry, pitch: PitchAccent?, modifier: Modifier = 
     val jlpt = remember(entry) { entry.tags.firstNotNullOfOrNull { jlptLevel(it.name) } }
     val pattern = pitch?.let { accent ->
         val count = morae(accent.reading.ifBlank { entry.reading }).size
-        if (count == 0) null else accent.label(count).substringBefore(' ') to palette.pitchHue(accent.shape(count))
+        if (count == 0) null else accent.shape(count)
     }
     if (jlpt == null && pattern == null && entry.frequency == null) return
     FlowRow(
@@ -219,8 +222,11 @@ internal fun EntryChips(entry: Entry, pitch: PitchAccent?, modifier: Modifier = 
         horizontalArrangement = Arrangement.spacedBy(Space.sm),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        jlpt?.let { Chip("JLPT N$it", palette.lime) }
-        pattern?.let { (name, hue) -> Chip(name.replaceFirstChar(Char::uppercase), hue) }
+        jlpt?.let { GrammarChip(AnnotatedString("JLPT N$it"), palette.lime.wash, palette.lime.strong) }
+        pattern?.let { shape ->
+            val hue = palette.pitchHue(shape)
+            GrammarChip(AnnotatedString(shape.name), hue.wash, hue.strong)
+        }
         entry.frequency?.let { rank ->
             InfoPill(
                 "%,d".format(rank.toLong()),
@@ -231,25 +237,10 @@ internal fun EntryChips(entry: Entry, pitch: PitchAccent?, modifier: Modifier = 
     }
 }
 
-@Composable
-private fun Chip(text: String, hue: Hue) {
-    Text(
-        text = text,
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(hue.wash)
-            .heightIn(min = Sizes.chip)
-            .wrapContentHeight()
-            .padding(horizontal = Space.md),
-        style = MaterialTheme.typography.labelMediumEmphasized,
-        color = hue.strong,
-    )
-}
-
 /**
  * The word's grammar as the reader meets it: the kana a verb's ending moves through, the
- * する and の a noun takes, and を or が for its object. Every chip is mint, the part-of-speech
- * hue of the full entry.
+ * する and の a noun takes, and を or が for its object. Every chip but the noun is mint, the
+ * part-of-speech hue of the full entry.
  */
 @Composable
 internal fun GrammarChips(entry: Entry, modifier: Modifier = Modifier) {

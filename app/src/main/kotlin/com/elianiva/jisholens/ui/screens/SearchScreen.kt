@@ -117,7 +117,6 @@ fun SearchScreen(
                 SearchViewModel(
                     repository = container.repository,
                     settings = container.settings,
-                    notes = container.notes,
                     history = container.history,
                     savedStateHandle = createSavedStateHandle(),
                     initialQuery = initialQuery,
@@ -130,7 +129,7 @@ fun SearchScreen(
     val scope = rememberCoroutineScope()
     val recents by viewModel.recents.collectAsStateWithLifecycle()
     val common by container.commonWords.collectAsStateWithLifecycle()
-    val notes by viewModel.savedNotes.collectAsStateWithLifecycle()
+    val notes by container.savedNotes.collectAsStateWithLifecycle()
     val dictionaries = container.dictionaries.collectAsStateWithLifecycle().value
     val speaker = rememberTextSpeaker()
     val status = when {
@@ -150,14 +149,14 @@ fun SearchScreen(
         loadMedia = container.repository::media,
         onQueryChange = viewModel::onQueryChange,
         onSubmit = viewModel::submit,
-        onClear = viewModel::clear,
+        onClear = { viewModel.onQueryChange("") },
         onPickQuery = viewModel::searchLink,
         onClearRecents = viewModel::clearRecents,
         onOpenDictionaries = onOpenDictionaries,
         modifier = modifier,
         onClose = onClose,
         notes = notes,
-        onSaveNote = viewModel::saveNote,
+        onSaveNote = container::saveNote,
         onOpenKanji = onOpenKanji,
         onSpeak = speaker?.let { voice -> { word: String -> voice.speak(word) } },
         // Offered only when turning the setting on would change what this query searches.
@@ -186,10 +185,10 @@ fun SearchContent(
     onPickQuery: (String) -> Unit,
     onClearRecents: () -> Unit,
     onOpenDictionaries: (() -> Unit)?,
+    onSaveNote: (String, String) -> Unit,
     modifier: Modifier = Modifier,
     onClose: (() -> Unit)? = null,
     notes: Map<String, String> = emptyMap(),
-    onSaveNote: ((String, String) -> Unit)? = null,
     onOpenKanji: ((String) -> Unit)? = null,
     onSpeak: ((String) -> Unit)? = null,
     onSearchDefinitions: (() -> Unit)? = null,
@@ -335,7 +334,7 @@ private fun SearchBody(
     onClearRecents: () -> Unit,
     onOpenDictionaries: (() -> Unit)?,
     notes: Map<String, String>,
-    onSaveNote: ((String, String) -> Unit)?,
+    onSaveNote: (String, String) -> Unit,
     onOpenKanji: ((String) -> Unit)?,
     onSpeak: ((String) -> Unit)?,
     onClear: () -> Unit,
@@ -360,7 +359,7 @@ private fun SearchBody(
                     onQuery = onPickQuery,
                     onKanji = onOpenKanji,
                     note = notes[entry.expression].orEmpty(),
-                    onSaveNote = onSaveNote?.let { save -> { value -> save(entry.expression, value) } },
+                    onSaveNote = { value -> onSaveNote(entry.expression, value) },
                     onSpeak = onSpeak?.let { speak -> { speak(entry.expression) } },
                     titled = !first,
                 )

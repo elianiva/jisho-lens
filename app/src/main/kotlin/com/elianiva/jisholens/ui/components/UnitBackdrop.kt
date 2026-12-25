@@ -15,10 +15,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import com.elianiva.jisholens.data.UnitColor
-import com.elianiva.jisholens.ui.theme.Hue
-import com.elianiva.jisholens.ui.theme.JishoPalette
 import com.elianiva.jisholens.ui.theme.LocalUnitColor
-import com.elianiva.jisholens.ui.theme.palette
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -34,16 +31,15 @@ import kotlin.random.Random
 @Composable
 fun UnitBackdrop(modifier: Modifier = Modifier) {
     val unit = LocalUnitColor.current
-    val mark = MaterialTheme.colorScheme.surface.let { Hue(it, it) }
-    val palette = MaterialTheme.palette.copy(sky = mark, mint = mark, lime = mark, sun = mark, berry = mark, lilac = mark)
+    val mark = MaterialTheme.colorScheme.surface
     Canvas(modifier.clipToBounds()) {
         when (unit) {
             UnitColor.VIRTUAL_SINGER -> Unit
-            UnitColor.LEO_NEED -> strings(palette)
-            UnitColor.MORE_MORE_JUMP -> stage(palette)
-            UnitColor.VIVID_BAD_SQUAD -> street(palette)
-            UnitColor.WONDERLANDS_SHOWTIME -> circus(palette)
-            UnitColor.NIGHTCORD -> nightSky(palette)
+            UnitColor.LEO_NEED -> strings(mark)
+            UnitColor.MORE_MORE_JUMP -> stage(mark)
+            UnitColor.VIVID_BAD_SQUAD -> street(mark)
+            UnitColor.WONDERLANDS_SHOWTIME -> circus(mark)
+            UnitColor.NIGHTCORD -> nightSky(mark)
         }
     }
 }
@@ -51,13 +47,12 @@ fun UnitBackdrop(modifier: Modifier = Modifier) {
 /** One dp, in pixels. */
 private val DrawScope.u: Float get() = density
 
-private fun DrawScope.strings(palette: JishoPalette) {
-    val accent = palette.mint.strong
+private fun DrawScope.strings(mark: Color) {
     // Six strings fanning out from beyond the top right, the way a neck leaves the frame.
     val from = Offset(size.width * 1.15f, -40 * u)
     for (i in 0 until 6) {
         val to = Offset(-20 * u, (40 + i * 26) * u + i * i * 4 * u)
-        drawLine(accent.copy(alpha = 0.1f + i * 0.025f), from, to, (0.8f + i * 0.35f) * u)
+        drawLine(mark.copy(alpha = 0.1f + i * 0.025f), from, to, (0.8f + i * 0.35f) * u)
     }
     // A big pick hanging off the corner.
     val c = Offset(size.width - 34 * u, 62 * u)
@@ -69,15 +64,14 @@ private fun DrawScope.strings(palette: JishoPalette) {
         close()
     }
     rotate(18f, c) {
-        drawPath(pick, accent.copy(alpha = 0.1f))
-        drawPath(pick, accent.copy(alpha = 0.28f), style = Stroke(2 * u))
+        drawPath(pick, mark.copy(alpha = 0.1f))
+        drawPath(pick, mark.copy(alpha = 0.28f), style = Stroke(2 * u))
     }
 }
 
-private fun DrawScope.stage(palette: JishoPalette) {
+private fun DrawScope.stage(mark: Color) {
     // Three spotlights from the rig above the screen.
-    val beams = listOf(palette.mint, palette.berry, palette.sky)
-    beams.forEachIndexed { i, hue ->
+    for (i in 0 until 3) {
         val origin = Offset(size.width * (0.2f + i * 0.3f), -10 * u)
         val spread = size.width * 0.22f
         val lean = (i - 1) * size.width * 0.18f
@@ -89,18 +83,17 @@ private fun DrawScope.stage(palette: JishoPalette) {
             lineTo(origin.x + lean - spread, floor)
             close()
         }
-        drawPath(beam, Brush.verticalGradient(listOf(hue.strong.copy(alpha = 0.2f), hue.strong.copy(alpha = 0f)), 0f, floor))
+        drawPath(beam, Brush.verticalGradient(listOf(mark.copy(alpha = 0.2f), mark.copy(alpha = 0f)), 0f, floor))
     }
     val random = Random(7)
-    val hues = listOf(palette.sun.strong, palette.berry.strong, palette.mint.strong, palette.sky.strong)
-    repeat(14) { i ->
+    repeat(14) {
         val at = Offset(size.width * random.nextFloat(), 16 * u + random.nextFloat() * 260 * u)
-        sparkle(at, (4 + random.nextFloat() * 7) * u, hues[i % hues.size].copy(alpha = 0.55f))
+        sparkle(at, (4 + random.nextFloat() * 7) * u, mark.copy(alpha = 0.55f))
     }
 }
 
 /** A four-pointed idol sparkle at [at]. */
-private fun DrawScope.sparkle(at: Offset, r: Float, color: Color) {
+internal fun DrawScope.sparkle(at: Offset, r: Float, color: Color) {
     val path = Path().apply {
         moveTo(at.x, at.y - r)
         quadraticTo(at.x, at.y, at.x + r, at.y)
@@ -112,8 +105,7 @@ private fun DrawScope.sparkle(at: Offset, r: Float, color: Color) {
     drawPath(path, color)
 }
 
-private fun DrawScope.street(palette: JishoPalette) {
-    val accent = palette.mint.strong
+private fun DrawScope.street(mark: Color) {
     // Halftone: dots that shrink away from the top right corner.
     val corner = Offset(size.width, 0f)
     val step = 13 * u
@@ -123,26 +115,24 @@ private fun DrawScope.street(palette: JishoPalette) {
         var x = size.width - step / 2 + if ((y / step).toInt() % 2 == 0) 0f else -step / 2
         while (x > size.width - reach) {
             val fall = 1f - hypot(x - corner.x, y - corner.y) / reach
-            if (fall > 0f) drawCircle(accent.copy(alpha = 0.3f), radius = step * 0.46f * fall, center = Offset(x, y))
+            if (fall > 0f) drawCircle(mark.copy(alpha = 0.3f), radius = step * 0.46f * fall, center = Offset(x, y))
             x -= step
         }
         y += step * 0.87f
     }
     // Spray paint drips from the top edge.
     val random = Random(11)
-    val drips = listOf(palette.sky.strong, accent, palette.sun.strong)
+    val color = mark.copy(alpha = 0.2f)
     repeat(5) { i ->
         val x = size.width * (0.06f + i * 0.13f + random.nextFloat() * 0.05f)
         val length = (30 + random.nextFloat() * 70) * u
-        val color = drips[i % drips.size].copy(alpha = 0.2f)
         drawLine(color, Offset(x, 0f), Offset(x, length), 5 * u, StrokeCap.Round)
         drawCircle(color, 4.5f * u, Offset(x, length + 2 * u))
     }
-    drawRect(Brush.verticalGradient(listOf(accent.copy(alpha = 0.16f), Color.Transparent), 0f, 18 * u), size = Size(size.width, 18 * u))
+    drawRect(Brush.verticalGradient(listOf(mark.copy(alpha = 0.16f), Color.Transparent), 0f, 18 * u), size = Size(size.width, 18 * u))
 }
 
-private fun DrawScope.circus(palette: JishoPalette) {
-    val flags = listOf(palette.mint, palette.berry, palette.lime, palette.lilac, palette.sky)
+private fun DrawScope.circus(mark: Color) {
     // Two strings of pennants that sag across the top.
     for (row in 0..1) {
         val y0 = (14 + row * 64) * u
@@ -153,34 +143,33 @@ private fun DrawScope.circus(palette: JishoPalette) {
             moveTo(along(0f).x, along(0f).y)
             for (k in 1..40) along(k / 40f).let { lineTo(it.x, it.y) }
         }
-        drawPath(line, palette.mint.strong.copy(alpha = 0.3f), style = Stroke(1.5f * u))
+        drawPath(line, mark.copy(alpha = 0.3f), style = Stroke(1.5f * u))
         for (k in 0 until count) {
             val a = along((k + 0.15f) / count)
             val b = along((k + 0.75f) / count)
             val mid = Offset((a.x + b.x) / 2, (a.y + b.y) / 2 + 24 * u)
             val flag = Path().apply { moveTo(a.x, a.y); lineTo(b.x, b.y); lineTo(mid.x, mid.y); close() }
-            drawPath(flag, flags[(k + row * 2) % flags.size].strong.copy(alpha = 0.3f))
+            drawPath(flag, mark.copy(alpha = 0.3f))
         }
     }
     val random = Random(5)
-    repeat(22) { i ->
+    repeat(22) {
         val at = Offset(size.width * random.nextFloat(), 110 * u + random.nextFloat() * 200 * u)
         rotate(random.nextFloat() * 180f, at) {
-            drawRect(flags[i % flags.size].strong.copy(alpha = 0.4f), at, Size(7 * u, 3.5f * u))
+            drawRect(mark.copy(alpha = 0.4f), at, Size(7 * u, 3.5f * u))
         }
     }
 }
 
-private fun DrawScope.nightSky(palette: JishoPalette) {
-    val accent = palette.mint.strong
-    drawRect(Brush.verticalGradient(listOf(accent.copy(alpha = 0.14f), Color.Transparent), 0f, 320 * u), size = Size(size.width, 320 * u))
+private fun DrawScope.nightSky(mark: Color) {
+    drawRect(Brush.verticalGradient(listOf(mark.copy(alpha = 0.14f), Color.Transparent), 0f, 320 * u), size = Size(size.width, 320 * u))
     val random = Random(25)
     repeat(40) {
         val at = Offset(size.width * random.nextFloat(), random.nextFloat() * 300 * u)
         val r = (0.8f + random.nextFloat() * 1.6f) * u
-        drawCircle(accent.copy(alpha = 0.25f + random.nextFloat() * 0.35f), r, at)
+        drawCircle(mark.copy(alpha = 0.25f + random.nextFloat() * 0.35f), r, at)
     }
-    repeat(3) { sparkle(Offset(size.width * random.nextFloat(), 20 * u + random.nextFloat() * 240 * u), 6 * u, accent.copy(alpha = 0.45f)) }
+    repeat(3) { sparkle(Offset(size.width * random.nextFloat(), 20 * u + random.nextFloat() * 240 * u), 6 * u, mark.copy(alpha = 0.45f)) }
     // A crescent moon: a disc with a smaller disc bitten out of it.
     val moon = Offset(size.width - 52 * u, 58 * u)
     val r = 26 * u
@@ -199,5 +188,5 @@ private fun DrawScope.nightSky(palette: JishoPalette) {
         }
         close()
     }
-    drawPath(crescent, accent.copy(alpha = 0.32f))
+    drawPath(crescent, mark.copy(alpha = 0.32f))
 }

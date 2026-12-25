@@ -12,8 +12,7 @@ package com.elianiva.jisholens.dictionary
 class MetadataBackfill(private val database: SqliteDatabase) {
     private var afterTerm = Long.MIN_VALUE
     private var afterMeta = Long.MIN_VALUE
-    private var blockId = Long.MIN_VALUE
-    private var block: ByteArray? = null
+    private val glossaries = GlossaryReader(database)
 
     /** True when the database still has rows to fill. */
     fun needed(): Boolean = database.userVersion() < DictionarySchema.VERSION
@@ -38,11 +37,12 @@ class MetadataBackfill(private val database: SqliteDatabase) {
         val values = Array(rows.size) { index ->
             val row = rows[index]
             glossaryPartsOfSpeech(row[1] as String, row[2] as String) {
-                val data = block((row[3] as Number).toLong()) ?: return@glossaryPartsOfSpeech emptySet()
-                val offset = (row[4] as Number).toInt()
-                val length = (row[5] as Number).toInt()
-                if (offset < 0 || offset + length > data.size) return@glossaryPartsOfSpeech emptySet()
-                Glossary.partOfSpeechTags(String(data, offset, length, Charsets.UTF_8))
+                val location = GlossaryLocation(
+                    block = (row[3] as Number).toLong(),
+                    offset = (row[4] as Number).toInt(),
+                    length = (row[5] as Number).toInt(),
+                )
+                glossaries.text(location)?.let(Glossary::partOfSpeechTags).orEmpty()
             }
         }
         database.executeBatch("UPDATE terms SET glossaryPartsOfSpeech = ? WHERE id = ?", rows.size) { index, arguments ->
@@ -69,16 +69,6 @@ class MetadataBackfill(private val database: SqliteDatabase) {
         }
         afterMeta = rows.last()[0] as Long
         return true
-    }
-
-    /** Terms are stored in block order, so one inflated block serves a run of rows. */
-    private fun block(id: Long): ByteArray? {
-        if (id != blockId) {
-            blockId = id
-            block = (database.query("SELECT data FROM glossary_blocks WHERE id = ?", listOf(id))
-                .firstOrNull()?.get(0) as? ByteArray)?.let(JsonCompression::inflate)
-        }
-        return block
     }
 
     private companion object {

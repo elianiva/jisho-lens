@@ -1,23 +1,19 @@
 package com.elianiva.jisholens.ui.screens
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,18 +26,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.elianiva.jisholens.data.AppContainer
 import com.elianiva.jisholens.data.DictionaryCatalog
 import com.elianiva.jisholens.data.DictionarySource
 import com.elianiva.jisholens.data.ImportState
+import com.elianiva.jisholens.ui.components.BigCatHeader
 import com.elianiva.jisholens.ui.components.DictionarySourceList
 import com.elianiva.jisholens.ui.components.DictionaryStarterCard
-import com.elianiva.jisholens.ui.components.FieldHeader
 import com.elianiva.jisholens.ui.components.ImportProgressCard
 import com.elianiva.jisholens.ui.components.MascotMood
-import com.elianiva.jisholens.ui.components.RisingCat
 import com.elianiva.jisholens.ui.components.SectionHeader
 import com.elianiva.jisholens.ui.components.StatusField
 import com.elianiva.jisholens.ui.components.openLink
@@ -107,35 +101,20 @@ fun OnboardingContent(
     onOpenPage: (DictionarySource) -> Unit = {},
     onCancelImport: () -> Unit = {},
 ) {
-    val busy = importState is ImportState.Downloading ||
-        importState is ImportState.Copying ||
-        importState is ImportState.Importing
+    val busy = importState.running
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            FieldHeader {
-                Spacer(Modifier.statusBarsPadding().height(218.dp))
-                RisingCat(236.dp, MascotMood.Happy)
-                TextButton(
-                    onClick = onSkip,
-                    modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(Space.sm),
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                ) { Text("Skip") }
-            }
+            BigCatHeader(MascotMood.Happy, onSkip)
             Column(
                 modifier = Modifier.offset(y = -Space.md).padding(horizontal = Space.screen).navigationBarsPadding(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Column(
+                Text(
+                    text = "Read Japanese\non any screen",
                     modifier = Modifier.padding(bottom = Space.xxl),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        text = "Read Japanese\non any screen",
-                        style = MaterialTheme.typography.displaySmallEmphasized,
-                        textAlign = TextAlign.Center,
-                    )
-                }
+                    style = MaterialTheme.typography.displaySmallEmphasized,
+                    textAlign = TextAlign.Center,
+                )
                 if (busy) {
                     ImportProgressCard(
                         state = importState,

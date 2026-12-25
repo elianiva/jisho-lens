@@ -39,13 +39,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -88,8 +86,8 @@ import com.elianiva.jisholens.lens.StatusPill
 import com.elianiva.jisholens.lens.VeilBrush
 import com.elianiva.jisholens.lens.isLensAssistant
 import com.elianiva.jisholens.lens.openAssistantSettings
+import com.elianiva.jisholens.ui.components.BigCatHeader
 import com.elianiva.jisholens.ui.components.CompactEntryCard
-import com.elianiva.jisholens.ui.components.FieldHeader
 import com.elianiva.jisholens.ui.components.LocalCardLift
 import com.elianiva.jisholens.ui.components.LocalDecorativeMotion
 import com.elianiva.jisholens.ui.components.LocalWordStudy
@@ -98,7 +96,6 @@ import com.elianiva.jisholens.ui.components.MascotMood
 import com.elianiva.jisholens.ui.components.PageDots
 import com.elianiva.jisholens.ui.components.PeekingMascot
 import com.elianiva.jisholens.ui.components.PillButton
-import com.elianiva.jisholens.ui.components.RisingCat
 import com.elianiva.jisholens.ui.components.StatusField
 import com.elianiva.jisholens.ui.theme.Radius
 import com.elianiva.jisholens.ui.theme.ScanColors
@@ -205,11 +202,7 @@ private fun TryPage(open: Boolean, onTapWord: () -> Unit, onUseAnywhere: () -> U
         ) { entry ->
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
                 if (entry) {
-                    PeekingMascot(
-                        key = Taberu.expression,
-                        mood = MascotMood.Happy,
-                        modifier = Modifier.align(Alignment.TopEnd).offset(x = (-26).dp, y = (-31).dp),
-                    )
+                    PeekingMascot(key = Taberu.expression, mood = MascotMood.Happy)
                     CompactEntryCard(Taberu, onExpand = null) {
                         PillButton("Use it in any app", onClick = onUseAnywhere, modifier = Modifier.fillMaxWidth(), main = true)
                     }
@@ -227,15 +220,7 @@ private fun ChoosePage(missed: Boolean, onOpenSettings: () -> Unit, onSkip: () -
         Column(Modifier.fillMaxSize().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             // Only this part scrolls, so the button is in sight on a short screen too.
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                FieldHeader {
-                    Spacer(Modifier.statusBarsPadding().height(218.dp))
-                    RisingCat(236.dp, if (missed) MascotMood.Oops else MascotMood.Idle)
-                    TextButton(
-                        onClick = onSkip,
-                        modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(Space.sm),
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                    ) { Text("Skip") }
-                }
+                BigCatHeader(if (missed) MascotMood.Oops else MascotMood.Idle, onSkip)
                 Column(
                     Modifier.offset(y = -Space.md).padding(horizontal = Space.screen),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -384,7 +369,7 @@ private fun MessagePage(onTapWord: (() -> Unit)?, onSkip: () -> Unit, content: @
                     .padding(Space.lg),
                 verticalArrangement = Arrangement.spacedBy(Space.md),
             ) {
-                Message.forEach { line -> FlowRow { line.forEach { Word(it, lens, onTapWord) } } }
+                Message.forEach { line -> FlowRow { line.forEach { Word(it, onTapWord) } } }
             }
             PillButton(
                 "Skip",
@@ -397,9 +382,9 @@ private fun MessagePage(onTapWord: (() -> Unit)?, onSkip: () -> Unit, content: @
     }
 }
 
-/** A piece of the message, with the lens's wash behind it when it is a word. */
+/** A piece of the message. Under the lens, which passes [onTap], a word has the lens's wash behind it. */
 @Composable
-private fun Word(text: String, lens: Boolean, onTap: (() -> Unit)?) {
+private fun Word(text: String, onTap: (() -> Unit)?) {
     val palette = MaterialTheme.palette
     val style = MaterialTheme.typography.headlineSmallEmphasized.headword
     val shape = RoundedCornerShape(Radius.xs)
@@ -422,7 +407,7 @@ private fun Word(text: String, lens: Boolean, onTap: (() -> Unit)?) {
                 color = palette.onCandy,
             )
         }
-        lens && text.length > 1 -> Text(text, Modifier.clip(shape).background(palette.sky.strong.copy(alpha = 0.12f)), style = style)
+        onTap != null && text.length > 1 -> Text(text, Modifier.clip(shape).background(palette.sky.strong.copy(alpha = 0.12f)), style = style)
         else -> Text(text, style = style)
     }
 }

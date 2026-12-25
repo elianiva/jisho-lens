@@ -8,12 +8,12 @@ import kotlin.math.abs
  * box under the finger wins; without boxes the position is estimated from the tap
  * ratio across the line.
  */
-internal fun charIndexAt(line: TextLineBox, x: Float?): Int {
-    if (x == null || line.rect.width() <= 0) return 0
+internal fun charIndexAt(line: TextLineBox, x: Float): Int {
+    if (line.rect.width() <= 0) return 0
     val element = line.elements.indexOfFirst { x >= it.left && x <= it.right }
-    if (element >= 0) return element.coerceAtMost(line.text.lastIndex.coerceAtLeast(0))
+    if (element >= 0) return element
     val ratio = ((x - line.rect.left) / line.rect.width()).coerceIn(0f, 0.999f)
-    return (ratio * line.text.length).toInt().coerceIn(0, line.text.lastIndex.coerceAtLeast(0))
+    return (ratio * line.text.length).toInt()
 }
 
 /**

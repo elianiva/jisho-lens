@@ -11,8 +11,4 @@ internal fun rankEntries(entries: List<Entry>): List<Entry> = entries
     // A word must not list one entry twice: the full entry keys its list by term and
     // dictionary, and a repeat crashes it. The lookup's first copy carries its best reading.
     .distinctBy { it.termId to it.dictionaryId }
-    .sortedWith(
-        compareBy<Entry> { it.frequency == null }
-            .thenBy { it.frequency ?: Double.MAX_VALUE }
-            .thenByDescending { it.score },
-    )
+    .sortedWith(compareBy<Entry, Double?>(nullsLast()) { it.frequency }.thenByDescending { it.score })

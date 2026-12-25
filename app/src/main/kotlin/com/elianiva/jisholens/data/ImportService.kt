@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -33,6 +34,17 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
 
+/** The name and size of the file at [uri], each null when its provider does not say. */
+internal fun ContentResolver.nameAndSize(uri: Uri): Pair<String?, Long?> = runCatching {
+    query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+        // A provider can leave out a column that it does not have.
+        val name = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+        val size = cursor.getColumnIndex(OpenableColumns.SIZE)
+        if (!cursor.moveToFirst()) return@use null
+        Pair(if (name < 0) null else cursor.getString(name), if (size < 0 || cursor.isNull(size)) null else cursor.getLong(size))
+    }
+}.getOrNull() ?: Pair(null, null)
+
 class ImportService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val container by lazy { (application as JishoLensApp).container }
@@ -48,21 +60,13 @@ class ImportService : Service() {
         when (intent?.action) {
             ACTION_CANCEL -> container.importController.requestCancel()
             ACTION_START -> {
-                val uri = intent.getStringExtra(EXTRA_URI)?.let(Uri::parse)
-                if (uri == null) {
-                    stopSelf()
-                    return START_NOT_STICKY
-                }
+                val uri = Uri.parse(intent.getStringExtra(EXTRA_URI)!!)
                 startForegroundWithNotification("Preparing import", null)
                 scope.launch { runImport(uri) }
             }
             ACTION_DOWNLOAD -> {
-                val urls = intent.getStringArrayListExtra(EXTRA_URLS)
-                val titles = intent.getStringArrayListExtra(EXTRA_TITLES)
-                if (urls.isNullOrEmpty() || titles == null || titles.size != urls.size) {
-                    stopSelf()
-                    return START_NOT_STICKY
-                }
+                val urls = intent.getStringArrayListExtra(EXTRA_URLS)!!
+                val titles = intent.getStringArrayListExtra(EXTRA_TITLES)!!
                 val downloads = urls.indices.map { DictionaryDownload(urls[it], titles[it]) }
                 startForegroundWithNotification("Preparing download", downloads.first().title)
                 scope.launch { runDownloads(downloads) }
@@ -77,8 +81,8 @@ class ImportService : Service() {
         controller.reset()
         var cachedFile: File? = null
         try {
-            val name = displayName(uri) ?: "dictionary.zip"
-            val total = displaySize(uri)
+            val (displayName, total) = contentResolver.nameAndSize(uri)
+            val name = displayName ?: "dictionary.zip"
             controller.update(ImportState.Copying(name, 0, total))
             cachedFile = copyToCache(uri, name, total)
             val summary = importArchive(cachedFile, name)
@@ -134,13 +138,11 @@ class ImportService : Service() {
 
     private suspend fun downloadAndImport(download: DictionaryDownload, label: String): ImportSummary {
         val controller = container.importController
-        val directory = File(cacheDir, "downloads").apply { mkdirs() }
-        val target = File(directory, "${System.currentTimeMillis()}-${download.title.replace(' ', '-')}.zip")
-        var downloaded: File? = null
+        val target = File(cacheDir, "downloads/${System.currentTimeMillis()}-${download.title.replace(' ', '-')}.zip")
         try {
             notify("Downloading $label", "Starting")
             var notifiedStep = -1L
-            downloaded = DictionaryDownloader.download(
+            DictionaryDownloader.download(
                 url = download.url,
                 target = target,
                 onProgress = { bytes, total ->
@@ -154,9 +156,9 @@ class ImportService : Service() {
                 },
                 shouldContinue = { !controller.cancelRequested },
             )
-            return importArchive(downloaded, label)
+            return importArchive(target, label)
         } finally {
-            downloaded?.delete()
+            target.delete()
         }
     }
 
@@ -214,18 +216,6 @@ class ImportService : Service() {
         return target
     }
 
-    private fun displayName(uri: Uri): String? = runCatching {
-        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) cursor.getString(0) else null
-        }
-    }.getOrNull()
-
-    private fun displaySize(uri: Uri): Long? = runCatching {
-        contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else null
-        }
-    }.getOrNull()
-
     private fun createChannel() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
@@ -241,14 +231,13 @@ class ImportService : Service() {
     }
 
     private fun startForegroundWithNotification(message: String, detail: String?) {
-        val notification = notification(message, detail)
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-        } else {
-            0
-        }
         NotificationManagerCompat.from(this).cancel(RESULT_NOTIFICATION_ID)
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+        ServiceCompat.startForeground(
+            this,
+            NOTIFICATION_ID,
+            notification(message, detail),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+        )
     }
 
     private fun notify(message: String, detail: String?) = post(NOTIFICATION_ID, notification(message, detail))
@@ -269,9 +258,7 @@ class ImportService : Service() {
         ) {
             return
         }
-        runCatching {
-            NotificationManagerCompat.from(this).notify(id, notification)
-        }
+        NotificationManagerCompat.from(this).notify(id, notification)
     }
 
     private fun baseNotification(message: String, detail: String?) = NotificationCompat.Builder(this, CHANNEL_ID)
@@ -327,7 +314,6 @@ class ImportService : Service() {
 
         /** Downloads each archive and imports it in the same foreground session, in order. */
         fun download(context: Context, downloads: List<DictionaryDownload>) {
-            if (downloads.isEmpty()) return
             val intent = Intent(context, ImportService::class.java)
                 .setAction(ACTION_DOWNLOAD)
                 .putStringArrayListExtra(EXTRA_URLS, ArrayList(downloads.map { it.url }))

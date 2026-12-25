@@ -2,12 +2,11 @@ package com.elianiva.jisholens.ui.screens
 
 import android.content.Context
 import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.elianiva.jisholens.data.DictionaryRepository
 import com.elianiva.jisholens.data.HistoryRepository
-import com.elianiva.jisholens.data.NotesRepository
+import com.elianiva.jisholens.data.nameAndSize
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.ScanWord
 import com.elianiva.jisholens.domain.WordContext
@@ -19,10 +18,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -57,21 +54,18 @@ data class ReaderUiState(
 class ReaderViewModel(
     context: Context,
     private val repository: DictionaryRepository,
-    private val notes: NotesRepository,
     private val history: HistoryRepository,
 ) : ViewModel() {
     private val context = context.applicationContext
     private val _state = MutableStateFlow(ReaderUiState())
     val state: StateFlow<ReaderUiState> = _state.asStateFlow()
-    val savedNotes: StateFlow<Map<String, String>> = notes.notes
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     private var selectionJob: Job? = null
 
     fun import(uri: Uri) {
         viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null) }
             try {
-                val name = displayName(uri) ?: "Untitled"
+                val name = context.contentResolver.nameAndSize(uri).first ?: "Untitled"
                 val format = readerFormat(name)
                     ?: error("Choose a .txt, .srt, or .vtt file.")
                 // Decoding and splitting a whole novel takes long enough to freeze the screen.
@@ -142,15 +136,4 @@ class ReaderViewModel(
     fun collapse() {
         _state.update { it.copy(expanded = false) }
     }
-
-    fun saveNote(expression: String, note: String) {
-        viewModelScope.launch { notes.setNote(expression, note) }
-    }
-
-    private fun displayName(uri: Uri): String? = runCatching {
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            ?.use { cursor ->
-                if (cursor.moveToFirst()) cursor.getString(0) else null
-            }
-    }.getOrNull()
 }

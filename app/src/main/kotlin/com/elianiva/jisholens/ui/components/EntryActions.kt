@@ -40,15 +40,14 @@ import com.elianiva.jisholens.ui.theme.palette
 @Composable
 fun EntryActions(
     entry: Entry,
+    onEditNote: () -> Unit,
     modifier: Modifier = Modifier,
     context: WordContext? = null,
     note: String = "",
-    onEditNote: (() -> Unit)? = null,
     onSpeak: (() -> Unit)? = null,
     onSpeakSentence: (() -> Unit)? = null,
 ) {
     val study = LocalWordStudy.current
-    if (study == null && onEditNote == null && onSpeak == null) return
     val word = entry.expression
     Row(
         modifier.fillMaxWidth(),
@@ -66,14 +65,12 @@ fun EntryActions(
             }
         }
         if (study != null) AnkiButton(study, entry, context, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
-        if (onEditNote != null) {
-            SoftCircleButton(
-                onClick = onEditNote,
-                contentDescription = if (note.isBlank()) "Add a note for $word" else "Edit the note for $word",
-                tint = if (note.isBlank()) MaterialTheme.colorScheme.onSurface else MaterialTheme.palette.sun.strong,
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.StickyNote2, null, Modifier.size(Sizes.icon))
-            }
+        SoftCircleButton(
+            onClick = onEditNote,
+            contentDescription = if (note.isBlank()) "Add a note for $word" else "Edit the note for $word",
+            tint = if (note.isBlank()) MaterialTheme.colorScheme.onSurface else MaterialTheme.palette.sun.strong,
+        ) {
+            Icon(Icons.AutoMirrored.Rounded.StickyNote2, null, Modifier.size(Sizes.icon))
         }
         if (study != null) {
             val known = study.isKnown(word)

@@ -45,7 +45,6 @@ fun RubyText(
     readingColor: Color = MaterialTheme.colorScheme.primary,
     onKanji: ((String) -> Unit)? = null,
 ) {
-    if (segments.isEmpty()) return
     val read = segments.any { it.reading != null }
     val description = segments.joinToString("") { it.text } +
         segments.mapNotNull { it.reading }.joinToString("", prefix = "、")

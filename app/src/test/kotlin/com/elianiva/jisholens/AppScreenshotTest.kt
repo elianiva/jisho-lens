@@ -1,5 +1,6 @@
 package com.elianiva.jisholens
 
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -13,6 +14,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
+/** Waits up to 10 seconds until [text] is on screen. */
+internal fun ComposeTestRule.waitFor(text: String) = waitUntil(10_000) {
+    onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+}
+
 /** The real app on first launch, with no dictionary: onboarding, then the home screen and two tabs. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -21,25 +27,21 @@ class AppScreenshotTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
 
-    private fun waitFor(text: String) = compose.waitUntil(10_000) {
-        compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
-    }
-
     @Test
     fun firstRun() {
-        waitFor("Skip")
+        compose.waitFor("Skip")
         compose.onRoot().captureRoboImage("build/screenshots/app/1-first-run.png")
 
         compose.onNodeWithText("Skip").performClick()
-        waitFor("No dictionary yet")
+        compose.waitFor("No dictionary yet")
         compose.onRoot().captureRoboImage("build/screenshots/app/2-home.png")
 
         compose.onNodeWithText("Look up").performClick()
-        waitFor("Add a dictionary first")
+        compose.waitFor("Add a dictionary first")
         compose.onRoot().captureRoboImage("build/screenshots/app/3-lookup.png")
 
         compose.onNodeWithText("Settings").performClick()
-        waitFor("Dictionaries")
+        compose.waitFor("Dictionaries")
         compose.onRoot().captureRoboImage("build/screenshots/app/4-settings.png")
     }
 }
@@ -62,9 +64,7 @@ class WideAppScreenshotTest {
         if (compose.onAllNodesWithText("Skip").fetchSemanticsNodes().isNotEmpty()) {
             compose.onNodeWithText("Skip").performClick()
         }
-        compose.waitUntil(10_000) {
-            compose.onAllNodesWithText("No dictionary yet").fetchSemanticsNodes().isNotEmpty()
-        }
+        compose.waitFor("No dictionary yet")
         compose.onRoot().captureRoboImage("build/screenshots/app/5-wide.png")
     }
 }

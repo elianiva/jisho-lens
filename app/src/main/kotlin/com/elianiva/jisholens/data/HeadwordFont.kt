@@ -19,7 +19,6 @@ import java.security.MessageDigest
  */
 class HeadwordFont(context: Context) : Component {
     override val id = "zen-maru-gothic"
-    override val kind = ComponentKind.FONT
     override val title = "Zen Maru Gothic"
 
     private val file = File(context.filesDir, "fonts/ZenMaruGothic-Bold.ttf")
@@ -49,18 +48,8 @@ class HeadwordFont(context: Context) : Component {
         .onSuccess { _typeface.value = it }
         .isSuccess
 
-    private fun sha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val read = input.read(buffer)
-                if (read < 0) break
-                digest.update(buffer, 0, read)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
+    private fun sha256(file: File): String =
+        MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
 
     private companion object {
         const val URL = "https://raw.githubusercontent.com/google/fonts/" +

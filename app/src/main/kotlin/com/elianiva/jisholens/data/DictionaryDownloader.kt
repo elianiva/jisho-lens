@@ -36,7 +36,6 @@ object DictionaryDownloader {
         var connection: HttpURLConnection? = null
         try {
             connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = true
                 connectTimeout = CONNECT_TIMEOUT_MILLIS
                 readTimeout = READ_TIMEOUT_MILLIS
                 setRequestProperty("User-Agent", "Jisho Lens")
@@ -53,7 +52,6 @@ object DictionaryDownloader {
                     onProgress(copied, total ?: copied)
                 }
             }
-            if (target.exists()) target.delete()
             if (!temporary.renameTo(target)) throw IOException("The downloaded dictionary could not be saved")
             target
         } catch (error: Throwable) {

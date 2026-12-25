@@ -71,7 +71,7 @@ fun SectionHeader(
 
 /** A number on a small pill. */
 @Composable
-fun CountBubble(count: Int, hue: Hue = MaterialTheme.palette.mint) {
+fun CountBubble(count: Int, hue: Hue) {
     Text(
         text = "%,d".format(count),
         modifier = Modifier
@@ -119,7 +119,7 @@ fun InfoPill(
  * everywhere, picked from its name, so its cards are easy to tell apart.
  */
 @Composable
-fun DictionaryTag(title: String, modifier: Modifier = Modifier, selected: Boolean = true) {
+fun DictionaryTag(title: String, modifier: Modifier = Modifier) {
     val name = dictionaryName(title)
     val hue = dictionaryHue(title)
     val shapes = DictionaryShapes
@@ -130,13 +130,13 @@ fun DictionaryTag(title: String, modifier: Modifier = Modifier, selected: Boolea
     ) {
         ShapeBadge(
             polygon = shapes[Math.floorMod(name.hashCode(), shapes.size)],
-            containerColor = if (selected) hue.strong else MaterialTheme.colorScheme.outlineVariant,
+            containerColor = hue.strong,
             size = 14.dp,
         )
         Text(
             name,
             style = MaterialTheme.typography.labelLargeEmphasized,
-            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

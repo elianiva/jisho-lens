@@ -36,8 +36,8 @@ class BitmapProtectionTest {
     fun `a page with edges is not protected`() {
         val page = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(page)
-        canvas.drawColor(Color.WHITE)
-        canvas.drawRect(8f, 8f, 40f, 24f, Paint().apply { color = Color.BLACK })
+        canvas.drawColor(Color.BLACK)
+        canvas.drawRect(8f, 8f, 40f, 24f, Paint().apply { color = Color.WHITE })
         assertFalse(page.isProtected())
     }
 

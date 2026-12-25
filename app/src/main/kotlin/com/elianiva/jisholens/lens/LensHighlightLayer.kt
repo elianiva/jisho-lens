@@ -74,7 +74,7 @@ import com.elianiva.jisholens.ui.theme.palette
 internal fun HighlightLayer(
     state: LensUiState,
     screenSize: IntSize,
-    frozen: ImageBitmap?,
+    frozen: ImageBitmap,
     onTap: (Float, Float) -> Unit,
     onScrub: (Float, Float) -> Unit,
     onScrubEnd: () -> Unit,
@@ -92,15 +92,12 @@ internal fun HighlightLayer(
     var canvas by remember { mutableStateOf(IntSize.Zero) }
     // Where a sliding finger is, for the magnifier; null while no finger slides.
     var finger by remember { mutableStateOf<Offset?>(null) }
-    val ready = canvas.width > 0 && canvas.height > 0 && screenSize.width > 0 && screenSize.height > 0
+    val ready = canvas.width > 0 && canvas.height > 0
     val hairline = if (ready) border / fitScale(canvas, screenSize.width, screenSize.height) else border
     val loupe = remember { Path() }
+    val page = remember(frozen) { frozen.asAndroidBitmap() }
     // Furigana are laid out once per page and per known-word change, not on every frame
     // that a sliding finger or an animation redraws.
-    // A hardware screenshot cannot be read pixel by pixel, so the furigana read a copy.
-    val page = remember(frozen) {
-        frozen?.asAndroidBitmap()?.let { if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }
-    }
     val studyMarks = remember(state.study, state.lines, state.lineWords, state.knownWords, density, textMeasurer, page) {
         if (state.study) studyMarks(state, textMeasurer, density, page) else emptyList()
     }
@@ -115,7 +112,7 @@ internal fun HighlightLayer(
     if (target != null) last = target
     val shown = last
     val box by animateRectAsState(
-        targetValue = target ?: shown ?: Rect.Zero,
+        targetValue = shown ?: Rect.Zero,
         animationSpec = if (motion) spring(dampingRatio = 0.68f, stiffness = 520f) else spring(stiffness = 1e6f),
         label = "word-box",
     )
@@ -232,8 +229,7 @@ internal fun HighlightLayer(
                 )
             }
             // Furigana print over the kanji they read, dark on a light page and white on a dark
-            // one whatever the app theme is. A page that cannot be read is taken as light, the
-            // usual case, never as the app theme.
+            // one whatever the app theme is.
             studyMarks.forEach { mark ->
                 mark.ruby.forEach { ruby ->
                     val reading = ruby.reading
@@ -241,7 +237,7 @@ internal fun HighlightLayer(
                         ruby.over.left + (ruby.over.width() - reading.size.width) / 2f,
                         (ruby.over.top - reading.size.height - 2 * unit).coerceAtLeast(0f),
                     )
-                    val ink = if (ruby.lightPage == false) Color.White else oklch(0.227f, 0.00999f, 303.7f)
+                    val ink = if (ruby.lightPage) oklch(0.227f, 0.00999f, 303.7f) else Color.White
                     drawText(reading, color = ink, topLeft = at)
                 }
             }
@@ -264,7 +260,7 @@ internal fun HighlightLayer(
         // The magnifier: the finger covers the text it slides over, so the text under it,
         // and the selection, show enlarged above it.
         val touch = finger
-        if (touch != null && frozen != null) {
+        if (touch != null) {
             val radius = with(density) { 54.dp.toPx() }
             val lift = with(density) { 40.dp.toPx() }
             val zoom = 1.6f
@@ -323,7 +319,7 @@ internal fun HighlightLayer(
 private fun LineSemantics(lines: List<LensLine>, canvas: IntSize, screenSize: IntSize, onTap: (Float, Float) -> Unit) {
     val density = LocalDensity.current
     Box(Modifier.fillMaxSize()) {
-        if (canvas.width > 0 && screenSize.width > 0 && screenSize.height > 0) {
+        if (canvas.width > 0 && canvas.height > 0) {
             val base = fitScale(canvas, screenSize.width, screenSize.height)
             val origin = fitOrigin(canvas, screenSize.width, screenSize.height, base)
             lines.forEach { line ->
@@ -352,8 +348,8 @@ private fun LineSemantics(lines: List<LensLine>, canvas: IntSize, screenSize: In
 /** One word's study marks: its box, whether it is known, and the furigana over its kanji runs. */
 private class StudyMark(val rect: android.graphics.Rect, val known: Boolean, val ruby: List<Ruby>)
 
-/** A reading over the kanji run in [over]; [lightPage] is null when the page cannot be read. */
-private class Ruby(val over: android.graphics.Rect, val reading: TextLayoutResult, val lightPage: Boolean?)
+/** A reading over the kanji run in [over]; [lightPage] is true where the page under it is light. */
+private class Ruby(val over: android.graphics.Rect, val reading: TextLayoutResult, val lightPage: Boolean)
 
 /** Whether the page is light where a reading of this size sits over [over]. */
 private fun lightAbove(page: Bitmap, over: android.graphics.Rect, height: Int): Boolean {
@@ -369,7 +365,7 @@ private fun lightAbove(page: Bitmap, over: android.graphics.Rect, height: Int): 
     return sum / count > 140f
 }
 
-private fun studyMarks(state: LensUiState, textMeasurer: TextMeasurer, density: Density, page: Bitmap?): List<StudyMark> = buildList {
+private fun studyMarks(state: LensUiState, textMeasurer: TextMeasurer, density: Density, page: Bitmap): List<StudyMark> = buildList {
     state.lineWords.forEach { (index, words) ->
         val line = state.lines.getOrNull(index) ?: return@forEach
         words.forEach { word ->
@@ -394,7 +390,7 @@ private fun studyMarks(state: LensUiState, textMeasurer: TextMeasurer, density: 
                 val measured = textMeasurer.measure(AnnotatedString(text), style = style, maxLines = 1)
                 // A reading far wider than its kanji would cover its neighbors' readings.
                 measured.takeIf { over.width() > 0 && it.size.width <= over.width() * 2.2f + 8f }
-                    ?.let { Ruby(over, it, page?.let { bitmap -> lightAbove(bitmap, over, it.size.height) }) }
+                    ?.let { Ruby(over, it, lightAbove(page, over, it.size.height)) }
             }
             add(StudyMark(rect, word.isKnown(state.knownWords), ruby))
         }

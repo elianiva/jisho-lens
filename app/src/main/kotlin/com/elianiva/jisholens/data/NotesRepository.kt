@@ -24,13 +24,7 @@ class NotesRepository(context: Context) {
     val notes: Flow<Map<String, String>> = dataStore.data
         .catch { emit(emptyPreferences()) }
         .map { preferences ->
-            preferences.asMap()
-                .mapNotNull { (key, value) ->
-                    val expression = key.name.removePrefix(PREFIX)
-                    val note = value as? String
-                    if (key.name.startsWith(PREFIX) && !note.isNullOrBlank()) expression to note else null
-                }
-                .toMap()
+            preferences.asMap().entries.associate { (key, value) -> key.name.removePrefix(PREFIX) to value as String }
         }
 
     suspend fun setNote(expression: String, note: String) {

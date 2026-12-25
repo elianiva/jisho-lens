@@ -2,7 +2,6 @@ package com.elianiva.jisholens.dictionary
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -19,7 +18,7 @@ internal object YomitanParsing {
         return YomitanIndex(
             title = title,
             formatVersion = objectValue.int("format") ?: 1,
-            revision = objectValue["revision"]?.let { primitiveText(it) }.orEmpty(),
+            revision = objectValue.string("revision").orEmpty(),
             sequenced = objectValue.boolean("sequenced") ?: false,
             prefixWildcardsSupported = objectValue.boolean("prefixWildcardsSupported") ?: false,
             frequencyMode = objectValue.string("frequencyMode"),
@@ -72,22 +71,19 @@ internal object YomitanParsing {
             }
         }
     }
-
-    fun primitiveText(element: JsonElement): String? =
-        (element as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content
 }
 
 private fun JsonArray.string(index: Int): String? =
-    (getOrNull(index) as? JsonPrimitive)?.takeUnless { it is JsonNull }?.contentOrNull
+    (getOrNull(index) as? JsonPrimitive)?.contentOrNull
 
 private fun JsonArray.number(index: Int): Double? =
-    (getOrNull(index) as? JsonPrimitive)?.takeUnless { it is JsonNull }?.doubleOrNull
+    (getOrNull(index) as? JsonPrimitive)?.doubleOrNull
 
 private fun JsonArray.int(index: Int): Int? =
-    (getOrNull(index) as? JsonPrimitive)?.takeUnless { it is JsonNull }?.intOrNull
+    (getOrNull(index) as? JsonPrimitive)?.intOrNull
 
 private fun JsonObject.string(name: String): String? =
-    (get(name) as? JsonPrimitive)?.takeUnless { it is JsonNull }?.contentOrNull
+    (get(name) as? JsonPrimitive)?.contentOrNull
 
 private fun JsonObject.number(name: String): Double? = (get(name) as? JsonPrimitive)?.doubleOrNull
 

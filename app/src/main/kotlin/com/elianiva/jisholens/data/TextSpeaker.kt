@@ -19,32 +19,26 @@ class TextSpeaker(context: Context) : TextToSpeech.OnInitListener {
     private val engine = TextToSpeech(context.applicationContext, this)
     private val _available = MutableStateFlow(false)
     val available: StateFlow<Boolean> = _available.asStateFlow()
-    private var ready = false
     private var closed = false
 
     override fun onInit(status: Int) {
         if (closed || status != TextToSpeech.SUCCESS) return
-        ready = runCatching {
-            engine.language = Locale.JAPANESE
+        _available.value = runCatching {
             val result = engine.setLanguage(Locale.JAPANESE)
             if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) return@runCatching false
             engine.voices.orEmpty().any(::isJapaneseVoice)
         }.getOrDefault(false)
-        _available.value = ready
     }
 
-    /** Speaks [text] now, replacing whatever is being spoken. Returns false when no voice is ready. */
-    fun speak(text: String): Boolean {
-        val value = text.trim()
-        if (!ready || value.isEmpty()) return false
-        return runCatching {
-            engine.speak(value, TextToSpeech.QUEUE_FLUSH, null, "jisho-lens-speech")
-        }.getOrDefault(false) == TextToSpeech.SUCCESS
+    /** Speaks [text] now, replacing whatever is being spoken. Does nothing when no voice is ready. */
+    fun speak(text: String) {
+        if (_available.value && text.isNotBlank()) {
+            engine.speak(text.trim(), TextToSpeech.QUEUE_FLUSH, null, "jisho-lens-speech")
+        }
     }
 
     fun close() {
         closed = true
-        ready = false
         _available.value = false
         runCatching {
             engine.stop()

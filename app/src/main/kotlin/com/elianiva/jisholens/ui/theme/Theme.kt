@@ -17,6 +17,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import com.elianiva.jisholens.data.Settings as AppSettings
 import com.elianiva.jisholens.data.UnitColor
 import com.elianiva.jisholens.ui.components.LocalDecorativeMotion
 
@@ -78,6 +79,18 @@ fun JishoLensTheme(
     }
 }
 
+/** The theme that [settings] ask for. */
+@Composable
+fun JishoLensTheme(settings: AppSettings, headwordTypeface: Typeface?, content: @Composable () -> Unit) {
+    JishoLensTheme(
+        darkTheme = settings.theme.isDark(isSystemInDarkTheme()),
+        dynamicColor = settings.dynamicColor,
+        unitColor = settings.unitColor,
+        headwordTypeface = headwordTypeface,
+        content = content,
+    )
+}
+
 /** White cards, gray at night, for the lens and the photo scan. Wallpaper colors stay as they are. */
 @Composable
 fun ScanColors(content: @Composable () -> Unit) {
@@ -101,7 +114,6 @@ val MaterialTheme.palette: JishoPalette
 /** The unit the reader picked, for drawings that dress up for it, such as the cat's costume. */
 val LocalUnitColor = staticCompositionLocalOf { UnitColor.VIRTUAL_SINGER }
 
-/** The colors of this unit. */
 val UnitColor.theme: UnitTheme
     get() = when (this) {
         UnitColor.VIRTUAL_SINGER -> VirtualSingerTheme

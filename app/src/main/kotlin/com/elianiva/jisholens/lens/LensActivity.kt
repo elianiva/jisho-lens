@@ -12,7 +12,6 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,14 +73,9 @@ class LensActivity : ComponentActivity() {
             val frozen = page
             // The live page shows through until the settings give the lens its colors.
             val settings = loaded ?: return@setContent
-            if (frozen == null || frozen.isRecycled) return@setContent
+            if (frozen == null) return@setContent
             val image = remember(frozen) { frozen.asImageBitmap() }
-            JishoLensTheme(
-                darkTheme = settings.theme.isDark(isSystemInDarkTheme()),
-                dynamicColor = settings.dynamicColor,
-                unitColor = settings.unitColor,
-                headwordTypeface = headwordTypeface,
-            ) {
+            JishoLensTheme(settings, headwordTypeface) {
                 CompositionLocalProvider(LocalWordStudy provides rememberWordStudy(container)) {
                     LensOverlayContent(
                         state = state,
@@ -116,7 +110,7 @@ class LensActivity : ComponentActivity() {
             finish()
             return
         }
-        lifecycleScope.launch { open(handoff) }
+        lifecycleScope.launch { open(handoff, lens) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -125,10 +119,9 @@ class LensActivity : ComponentActivity() {
         takeHandOff()?.page?.recycle()
     }
 
-    private suspend fun open(handoff: HandOff) {
+    private suspend fun open(handoff: HandOff, lens: LensPresenter) {
         // The lens shows before it asks the database. In a cold process that answer can wait
         // behind the tokenizer, and a gesture that shows nothing looks like one that did not work.
-        val lens = presenter ?: return
         val frame = handoff.page
         val shown = SystemClock.uptimeMillis()
         if (frame == null) {
@@ -162,14 +155,12 @@ class LensActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         // The lens is a glance: leaving it for another app closes it.
-        if (!isChangingConfigurations && page != null) finish()
+        if (!isChangingConfigurations) finish()
     }
 
     override fun onDestroy() {
         presenter?.close()
-        presenter = null
         speaker?.close()
-        speaker = null
         page?.recycle()
         page = null
         super.onDestroy()

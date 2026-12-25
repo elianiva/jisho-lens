@@ -269,12 +269,10 @@ private fun printTerms(results: List<TermResult>, json: Boolean) {
             term.definitionTags.takeIf { it.isNotBlank() },
             term.rules.takeIf { it.isNotBlank() },
         ).joinToString(" · ")
-        println(if (details.isEmpty()) head else "$head  ($details)")
+        println("$head  ($details)")
         println("  ${term.glossaryText}")
         term.deinflection?.let { deinflection ->
-            val reasons = deinflection.reasons.filter { it.isNotBlank() }
-            val chain = if (reasons.isEmpty()) "" else ": ${reasons.joinToString(" → ")}"
-            println("  deinflected from ${deinflection.originalText}$chain")
+            println("  deinflected from ${deinflection.originalText}: ${deinflection.reasons.joinToString(" → ")}")
         }
     }
 }

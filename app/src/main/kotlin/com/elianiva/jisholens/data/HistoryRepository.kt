@@ -72,8 +72,8 @@ class HistoryRepository(context: Context, private val settings: SettingsReposito
         if (error is IOException) emit(emptyList()) else throw error
     }
 
-    suspend fun record(entry: Entry, context: WordContext?, now: Long = System.currentTimeMillis()) {
-        dataStore.updateData { it.lookedUp(entry, context, now) }
+    suspend fun record(entry: Entry, context: WordContext?) {
+        dataStore.updateData { it.lookedUp(entry, context, System.currentTimeMillis()) }
     }
 
     /** Files a recall. A word recalled across every gap becomes a known word. */

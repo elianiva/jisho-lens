@@ -21,17 +21,11 @@ class ComponentManager(
     private val scope: CoroutineScope,
 ) {
     private val _statuses = MutableStateFlow(
-        components.map { ComponentStatus(it.id, it.kind, it.title, ComponentState.Checking) },
+        components.map { ComponentStatus(it.id, it.title, ComponentState.Checking) },
     )
     val statuses: StateFlow<List<ComponentStatus>> = _statuses.asStateFlow()
 
-    private var started = false
-
-    fun start() {
-        if (started) return
-        started = true
-        components.forEach(::download)
-    }
+    fun start() = components.forEach(::download)
 
     /** Tries a failed component again. */
     fun retry(id: String) {
@@ -45,7 +39,6 @@ class ComponentManager(
         scope.launch {
             val state = try {
                 when {
-                    !component.isSupported() -> ComponentState.Unavailable
                     component.isInstalled() -> ComponentState.Ready
                     component.install { percent ->
                         set(component.id, ComponentState.Downloading(percent))

@@ -3,10 +3,10 @@ package com.elianiva.jisholens.domain
 import com.elianiva.jisholens.dictionary.FtsText
 
 /** The three file formats the reader accepts. */
-enum class ReaderFormat(val label: String, val extension: String) {
-    TEXT("Plain text", "txt"),
-    SUBRIP("SubRip subtitles", "srt"),
-    WEBVTT("WebVTT subtitles", "vtt"),
+enum class ReaderFormat(val extension: String) {
+    TEXT("txt"),
+    SUBRIP("srt"),
+    WEBVTT("vtt"),
 }
 
 /** The format of [fileName], or null when the reader does not open it. */
@@ -62,10 +62,7 @@ private fun subtitleLines(text: String, webVtt: Boolean): List<String> {
             inNote = false
             continue
         }
-        if (inHeader) {
-            if (line.startsWith("WEBVTT")) inHeader = true
-            continue
-        }
+        if (inHeader) continue
         if (webVtt && (line == "NOTE" || line.startsWith("NOTE "))) {
             inNote = true
             continue
@@ -92,7 +89,7 @@ private fun needsSpace(previous: Char, next: Char): Boolean =
     !FtsText.isJapanese(previous.code) && !FtsText.isJapanese(next.code)
 
 /** A SubRip cue index: digits alone on a line. */
-private fun isCueNumber(line: String): Boolean = line.isNotEmpty() && line.all(Char::isDigit)
+private fun isCueNumber(line: String): Boolean = line.all(Char::isDigit)
 
 /** Removes the inline markup that subtitle files use for italics, positioning, and styling. */
 private fun cleanSubtitle(line: String): String =

@@ -35,11 +35,7 @@ The database mirrors Yomitan's object stores: `dictionaries`, `terms`, `term_met
 
 ## Downloaded components
 
-A component is a part of the app that lives outside the APK. Each one has a kind:
-
-- `Engine` runs a feature. No engine is a component today: the Japanese text model ships in the APK.
-- `Entries` holds dictionary data that lookups read from.
-- `Font` is a typeface too large for the APK. Zen Maru Gothic Bold (3.8 MB) comes from a pinned Google Fonts commit and is checked against its SHA-256. Headwords use the system font until it arrives.
+A component is a part of the app that lives outside the APK. The only one today is the headword typeface, which is too large for the APK. Zen Maru Gothic Bold (3.8 MB) comes from a pinned Google Fonts commit and is checked against its SHA-256. Headwords use the system font until it arrives.
 
 `ComponentManager` checks every component when the app opens and downloads what is missing in the background. A pill above the navigation bar shows each download with its percentage, offers Retry when one fails, and disappears once the parts are ready. Dictionaries keep their own flow, because the reader chooses which ones to add.
 

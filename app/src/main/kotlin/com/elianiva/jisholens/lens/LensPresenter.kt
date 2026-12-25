@@ -7,6 +7,7 @@ import com.elianiva.jisholens.data.OcrBoxes
 import com.elianiva.jisholens.data.HistoryRepository
 import com.elianiva.jisholens.data.NotesRepository
 import com.elianiva.jisholens.data.SettingsRepository
+import com.elianiva.jisholens.data.orEmptyList
 import com.elianiva.jisholens.domain.Coverage
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.ScanWord
@@ -98,7 +99,6 @@ class LensPresenter(
     private val _state = MutableStateFlow(LensUiState())
     val state: StateFlow<LensUiState> = _state.asStateFlow()
 
-    private var readJob: Job? = null
     private var selectionJob: Job? = null
     private var studyJob: Job? = null
     private var warmJob: Job? = null
@@ -131,21 +131,13 @@ class LensPresenter(
 
     /** There is no page to read, for the reason [message] gives. */
     fun unavailable(message: LensMessage) {
-        readJob?.cancel()
-        _state.update { it.copy(lines = emptyList(), scanning = false, message = message) }
+        _state.update { it.copy(scanning = false, message = message) }
     }
 
-    fun close() {
-        readJob?.cancel()
-        selectionJob?.cancel()
-        studyJob?.cancel()
-        warmJob?.cancel()
-        idleJob?.cancel()
-        scope.cancel()
-    }
+    fun close() = scope.cancel()
 
     /**
-     * Turns furigana and the unknown-word tint on or off. The screen has already been
+     * Turns furigana and the unknown-word underline on or off. The screen has already been
      * read, so this only looks up the words in the lines it has; it never recognises text again.
      */
     fun toggleStudy() {
@@ -226,13 +218,7 @@ class LensPresenter(
                 waitingLines?.let(::showLines)
                 return
             }
-            val words = try {
-                repository.scanAt(line.text, pendingOffset)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                emptyList()
-            }
+            val words = orEmptyList { repository.scanAt(line.text, pendingOffset) }
             val settled = token == selectionToken
             _state.update {
                 it.copy(selectedLine = index, candidates = words, selectedCandidate = 0, expanded = false, lookingUp = !settled)
@@ -301,7 +287,7 @@ class LensPresenter(
      */
     fun read(page: Bitmap) {
         touch()
-        readJob = scope.launch {
+        scope.launch {
             val reads = this
             var done = false
             // The reader calls back from its own threads; each call hops to this one in order.
@@ -386,16 +372,10 @@ class LensPresenter(
         studyJob = scope.launch {
             val words = HashMap<Int, List<ScanWord>>()
             lines.forEachIndexed { index, line ->
-                val found = try {
-                    repository.scan(line.text, glossaries = false)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    emptyList()
-                }
+                val found = orEmptyList { repository.scan(line.text, glossaries = false) }
                 if (found.isNotEmpty()) words[index] = found
             }
-            if (_state.value.study) _state.update { it.copy(lineWords = words) }
+            _state.update { it.copy(lineWords = words) }
         }
     }
 
@@ -405,7 +385,7 @@ class LensPresenter(
      * rows, and entries cached. Only the tap reads glossaries.
      */
     private fun warm(lines: List<LensLine>) {
-        val fresh = lines.map { it.text }.filter { it.isNotBlank() && warmed.add(it) }
+        val fresh = lines.map { it.text }.filter { warmed.add(it) }
         if (fresh.isEmpty()) return
         val previous = warmJob
         warmJob = scope.launch {

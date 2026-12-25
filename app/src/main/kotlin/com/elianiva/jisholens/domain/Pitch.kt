@@ -8,7 +8,6 @@ data class PitchAccent(
     val reading: String,
     /** The mora after which the pitch drops; 0 means there is no drop (heiban). */
     val position: Int,
-    val tags: List<String> = emptyList(),
 )
 
 /** The four accent patterns, named the way Japanese dictionaries name them. */
@@ -70,4 +69,4 @@ fun PitchAccent.label(moraCount: Int): String {
     return "$name [$position]"
 }
 
-private const val SMALL_KANA = "ゃゅょぁぃぅぇぉゎャュョァィゥェォヮ"
+private const val SMALL_KANA = "ゃゅょぁぃぅぇぉゎ"

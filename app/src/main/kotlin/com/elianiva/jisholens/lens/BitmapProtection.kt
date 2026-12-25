@@ -11,7 +11,6 @@ import android.graphics.Bitmap
  * so only the band between them is sampled.
  */
 internal fun Bitmap.isProtected(): Boolean {
-    if (width <= 0 || height <= 0) return true
     val stepX = (width / SAMPLE_COLUMNS).coerceAtLeast(1)
     val top = (height * BAR_SHARE).toInt()
     val bottom = height - top

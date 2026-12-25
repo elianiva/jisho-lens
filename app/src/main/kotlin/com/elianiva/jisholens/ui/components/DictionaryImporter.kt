@@ -2,7 +2,6 @@ package com.elianiva.jisholens.ui.components
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,72 +18,57 @@ import com.elianiva.jisholens.data.ImportService
 
 /**
  * Returns an action that opens the file picker and starts the import service for the chosen
- * archive. On Android 13 and later it asks for the notification permission first, so the
- * foreground notification can show progress.
+ * archive, once the notification permission is asked.
  */
 @Composable
 fun rememberDictionaryImporter(): () -> Unit {
     val context = LocalContext.current
-    var pendingUri by remember { mutableStateOf<Uri?>(null) }
-
-    val notificationPermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) {
-        pendingUri?.let { uri ->
-            ImportService.start(context, uri)
-            pendingUri = null
-        }
-    }
+    val afterAsking = rememberNotificationRequest()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-                PackageManager.PERMISSION_GRANTED
-            if (needsPermission) {
-                pendingUri = uri
-                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-            } else {
-                ImportService.start(context, uri)
-            }
-        }
+        if (uri != null) afterAsking { ImportService.start(context, uri) }
     }
     return remember(picker) { { picker.launch(arrayOf("*/*")) } }
 }
 
 /**
  * Returns an action that downloads the given catalogue entries and imports them in one
- * foreground session, in order. The notification permission is asked first on Android 13
- * and later, so progress is visible outside the app. Entries without a publisher URL are
- * never passed here; their card opens the page instead.
+ * foreground session, in order, once the notification permission is asked. Entries without
+ * a publisher URL are never passed here; their card opens the page instead.
  */
 @Composable
 fun rememberDictionaryDownloader(): (List<DictionarySource>) -> Unit {
     val context = LocalContext.current
-    var pending by remember { mutableStateOf<List<DictionaryDownload>>(emptyList()) }
-
-    val notificationPermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) {
-        if (pending.isNotEmpty()) {
-            ImportService.download(context, pending)
-            pending = emptyList()
-        }
-    }
-    val start: (List<DictionarySource>) -> Unit = { sources ->
+    val afterAsking = rememberNotificationRequest()
+    return { sources ->
         val downloads = sources.mapNotNull { source ->
             source.url?.let { DictionaryDownload(it, source.title) }
         }
-        if (downloads.isNotEmpty()) {
-            val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-                PackageManager.PERMISSION_GRANTED
-            if (needsPermission) {
-                pending = downloads
-                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-            } else {
-                ImportService.download(context, downloads)
-            }
+        afterAsking { ImportService.download(context, downloads) }
+    }
+}
+
+/**
+ * Returns a function that runs the work it is given. On Android 13 and later it asks for the
+ * notification permission first, so the foreground notification can show progress outside the
+ * app, and runs the work whatever the answer.
+ */
+@Composable
+private fun rememberNotificationRequest(): (work: () -> Unit) -> Unit {
+    val context = LocalContext.current
+    var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        pending?.invoke()
+        pending = null
+    }
+    return { work ->
+        val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        if (needsPermission) {
+            pending = work
+            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            work()
         }
     }
-    return start
 }

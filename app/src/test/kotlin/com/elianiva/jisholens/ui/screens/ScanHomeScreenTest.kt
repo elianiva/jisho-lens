@@ -14,7 +14,7 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import com.elianiva.jisholens.JishoLensApp
 import com.elianiva.jisholens.dictionary.DictionaryRecord
-import com.elianiva.jisholens.ui.components.WithoutDecorativeMotion
+import com.elianiva.jisholens.ui.components.LocalDecorativeMotion
 import com.elianiva.jisholens.ui.theme.JishoLensTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -52,7 +52,7 @@ class ScanHomeScreenTest {
         val app = ApplicationProvider.getApplicationContext<JishoLensApp>()
         runBlocking { app.container.dictionaries.first { it != null } }
         app.container.dictionaries.value = listOf(
-            DictionaryRecord(1, "Jitendex", "1", 3, true, true, 0, null, 0L, true, true, mapOf("terms" to 1)),
+            DictionaryRecord(1, "Jitendex", "1", 3, true, 0, null, 0L, mapOf("terms" to 1)),
         )
         // A cloud photo while the phone is offline.
         val photo = Uri.parse("content://photos/1")
@@ -61,7 +61,7 @@ class ScanHomeScreenTest {
         compose.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides Picker(photo)) {
                 JishoLensTheme(dynamicColor = false) {
-                    ScanHomeScreen(app.container, onScan = scanned::add, onOpenDictionaries = {}, onSetUpLens = {})
+                    ScanHomeScreen(app.container, onScan = scanned::add, onOpenDictionaries = {}, onSetUpLens = {}, onOpenWord = {})
                 }
             }
         }
@@ -78,7 +78,7 @@ class ScanHomeScreenTest {
     fun `the counts show their own digits where the phone writes Persian ones`() {
         compose.setContent {
             JishoLensTheme(dynamicColor = false) {
-                WithoutDecorativeMotion {
+                CompositionLocalProvider(LocalDecorativeMotion provides false) {
                     ScanHomeContent(
                         hasDictionary = true,
                         onOpenDictionaries = {},

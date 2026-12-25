@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,10 +17,12 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
@@ -64,6 +67,22 @@ fun BoxScope.RisingCat(width: Dp, mood: MascotMood, modifier: Modifier = Modifie
         color = MaterialTheme.colorScheme.surface,
         peek = true,
     )
+}
+
+/** A tall [FieldHeader] with a big cat, and a Skip button in its corner when there is an [onSkip]. */
+@Composable
+fun BigCatHeader(mood: MascotMood, onSkip: (() -> Unit)? = null) {
+    FieldHeader {
+        Spacer(Modifier.statusBarsPadding().height(218.dp))
+        RisingCat(236.dp, mood)
+        if (onSkip != null) {
+            TextButton(
+                onClick = onSkip,
+                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(Space.sm),
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+            ) { Text("Skip") }
+        }
+    }
 }
 
 /** Keeps the clock on the field once the sheet scrolls under it. */

@@ -2,7 +2,6 @@ package com.elianiva.jisholens
 
 import android.app.role.RoleManager
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
@@ -32,12 +31,8 @@ class LensSetupFlowTest {
 
     private val app get() = ApplicationProvider.getApplicationContext<JishoLensApp>()
 
-    private fun waitFor(text: String) = compose.waitUntil(10_000) {
-        compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
-    }
-
     private fun tap(text: String) {
-        waitFor(text)
+        compose.waitFor(text)
         compose.onNodeWithText(text).performClick()
     }
 
@@ -49,10 +44,10 @@ class LensSetupFlowTest {
             container.dictionaries.first { it != null }
         }
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
-            waitFor("Read Japanese\non any screen")
+            compose.waitFor("Read Japanese\non any screen")
             container.importController.update(ImportState.Importing("KANJIDIC (2 of 4)", "Reading"))
             container.dictionaries.value = listOf(
-                DictionaryRecord(1, "Jitendex", "1", 3, true, true, 0, null, 0L, true, true, mapOf("terms" to 1)),
+                DictionaryRecord(1, "Jitendex", "1", 3, true, 0, null, 0L, mapOf("terms" to 1)),
             )
             compose.waitForIdle()
             compose.onNodeWithText("Read Japanese\non any screen").assertExists()
@@ -62,20 +57,20 @@ class LensSetupFlowTest {
             tap("Use it in any app")
             tap("Open settings")
             activity.moveToState(Lifecycle.State.STARTED).moveToState(Lifecycle.State.RESUMED)
-            waitFor("Jisho Lens is\nnot chosen yet")
+            compose.waitFor("Jisho Lens is\nnot chosen yet")
 
             shadowOf(app.getSystemService(RoleManager::class.java)).addHeldRole(RoleManager.ROLE_ASSISTANT)
             tap("Open settings")
             activity.moveToState(Lifecycle.State.STARTED).moveToState(Lifecycle.State.RESUMED)
-            waitFor("Swipe up\nfrom a corner")
+            compose.waitFor("Swipe up\nfrom a corner")
             tap("Skip")
-            waitFor("Ready")
+            compose.waitFor("Ready")
 
             // The tabs still return to the home screen, so Back from it leaves the app.
             tap("Settings")
-            waitFor("Digital assistant")
+            compose.waitFor("Digital assistant")
             activity.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-            waitFor("Ready")
+            compose.waitFor("Ready")
             activity.onActivity { assertFalse(it.onBackPressedDispatcher.hasEnabledCallbacks()) }
         }
     }
@@ -88,14 +83,14 @@ class LensSetupFlowTest {
             container.dictionaries.first { it != null }
         }
         container.dictionaries.value = listOf(
-            DictionaryRecord(1, "Jitendex", "1", 3, true, true, 0, null, 0L, true, true, mapOf("terms" to 1)),
+            DictionaryRecord(1, "Jitendex", "1", 3, true, 0, null, 0L, mapOf("terms" to 1)),
         )
         ActivityScenario.launch(MainActivity::class.java).use {
-            waitFor("The lens is off")
+            compose.waitFor("The lens is off")
             tap("Try it")
-            waitFor("Tap 食べた")
+            compose.waitFor("Tap 食べた")
             tap("Skip")
-            waitFor("The lens is off")
+            compose.waitFor("The lens is off")
         }
     }
 }

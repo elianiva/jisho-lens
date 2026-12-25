@@ -125,6 +125,6 @@ class JapaneseTokenizer(private val load: () -> Tokenizer = ::Tokenizer) {
     }
 
     companion object {
-        val shared: JapaneseTokenizer by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { JapaneseTokenizer() }
+        val shared: JapaneseTokenizer by lazy { JapaneseTokenizer() }
     }
 }

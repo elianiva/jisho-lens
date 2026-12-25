@@ -51,15 +51,11 @@ object Furigana {
             val readingEnd = if (kanaTail.isEmpty()) {
                 reading.length
             } else {
-                val lastPossible = reading.length - kanaTail.length
-                if (lastPossible < readingIndex) return fallback(expression, reading)
-                val at = reading.lastIndexOf(kanaTail, lastPossible)
+                val at = reading.lastIndexOf(kanaTail)
                 if (at < readingIndex) return fallback(expression, reading)
                 at
             }
-            if (readingEnd < readingIndex || readingEnd == readingIndex) {
-                return fallback(expression, reading)
-            }
+            if (readingEnd == readingIndex) return fallback(expression, reading)
             segments.add(RubySegment(kanjiRun, reading.substring(readingIndex, readingEnd)))
             readingIndex = readingEnd
         }

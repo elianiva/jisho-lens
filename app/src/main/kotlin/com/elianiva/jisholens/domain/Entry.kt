@@ -35,8 +35,6 @@ data class ScanWord(
     val start: Int,
     val end: Int,
     val entries: List<Entry>,
-    /** True when the surface itself is a headword, not a conjugated form. */
-    val exact: Boolean = true,
     /** Order of the tap candidate list; lower is a better answer for the tap. */
     val priority: Int = 0,
 ) {

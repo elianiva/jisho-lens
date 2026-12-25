@@ -88,18 +88,15 @@ class OcrEngine(private val context: Context, private val settings: SettingsRepo
     /** Loads the models with a blank image, so the first real page does not pay for it. */
     suspend fun warmUp() {
         val blank = Bitmap.createBitmap(64, 32, Bitmap.Config.ARGB_8888)
-        try {
-            runCatching { recognize(blank) }
-        } finally {
-            blank.recycle()
-        }
+        runCatching { recognize(blank) }
+        blank.recycle()
     }
 
     private fun load(): PaddleOcr {
         val assets = context.assets
         fun bytes(name: String) = assets.open("ocr/$name").use { it.readBytes() }
         val dictionary = assets.open("ocr/dict.txt").bufferedReader().useLines { it.toList() }
-        val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
+        val threads = Runtime.getRuntime().availableProcessors().coerceAtMost(4)
         return PaddleOcr(bytes("det.onnx"), bytes("rec.onnx"), bytes("line.onnx"), dictionary, threads)
     }
 

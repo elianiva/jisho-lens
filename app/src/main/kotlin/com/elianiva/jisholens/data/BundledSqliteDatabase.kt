@@ -17,7 +17,7 @@ import kotlin.concurrent.withLock
  */
 class BundledSqliteDatabase(private val connection: SQLiteConnection) : SqliteDatabase {
     private val lock = ReentrantLock()
-    private var transactionDepth = 0
+    private var inTransaction = false
 
     override fun execute(sql: String, arguments: List<Any?>) = lock.withLock {
         executeLocked(sql, arguments)
@@ -28,7 +28,6 @@ class BundledSqliteDatabase(private val connection: SQLiteConnection) : SqliteDa
         rowCount: Int,
         bind: (row: Int, arguments: MutableList<Any?>) -> Unit,
     ) = lock.withLock {
-        if (rowCount == 0) return@withLock
         connection.prepare(sql).use { statement ->
             val arguments = ArrayList<Any?>(16)
             for (row in 0 until rowCount) {
@@ -49,16 +48,12 @@ class BundledSqliteDatabase(private val connection: SQLiteConnection) : SqliteDa
                 while (statement.step()) {
                     add(
                         (0 until statement.getColumnCount()).map { index ->
-                            if (statement.isNull(index)) {
-                                null
-                            } else {
-                                when (statement.getColumnType(index)) {
-                                    SQLITE_DATA_INTEGER -> statement.getLong(index)
-                                    SQLITE_DATA_FLOAT -> statement.getDouble(index)
-                                    SQLITE_DATA_TEXT -> statement.getText(index)
-                                    SQLITE_DATA_BLOB -> statement.getBlob(index)
-                                    else -> null
-                                }
+                            when (statement.getColumnType(index)) {
+                                SQLITE_DATA_INTEGER -> statement.getLong(index)
+                                SQLITE_DATA_FLOAT -> statement.getDouble(index)
+                                SQLITE_DATA_TEXT -> statement.getText(index)
+                                SQLITE_DATA_BLOB -> statement.getBlob(index)
+                                else -> null
                             }
                         },
                     )
@@ -70,16 +65,9 @@ class BundledSqliteDatabase(private val connection: SQLiteConnection) : SqliteDa
     override fun <T> transaction(block: () -> T): T {
         lock.lock()
         try {
-            if (transactionDepth > 0) {
-                transactionDepth++
-                try {
-                    return block()
-                } finally {
-                    transactionDepth--
-                }
-            }
+            if (inTransaction) return block()
             executeLocked("BEGIN IMMEDIATE")
-            transactionDepth = 1
+            inTransaction = true
             return try {
                 val result = block()
                 executeLocked("COMMIT")
@@ -88,7 +76,7 @@ class BundledSqliteDatabase(private val connection: SQLiteConnection) : SqliteDa
                 runCatching { executeLocked("ROLLBACK") }
                 throw error
             } finally {
-                transactionDepth = 0
+                inTransaction = false
             }
         } finally {
             lock.unlock()
@@ -108,13 +96,11 @@ class BundledSqliteDatabase(private val connection: SQLiteConnection) : SqliteDa
             when (value) {
                 null -> statement.bindNull(position)
                 is ByteArray -> statement.bindBlob(position, value)
-                is Boolean -> statement.bindLong(position, if (value) 1 else 0)
                 is Int -> statement.bindLong(position, value.toLong())
                 is Long -> statement.bindLong(position, value)
-                is Float -> statement.bindDouble(position, value.toDouble())
                 is Double -> statement.bindDouble(position, value)
                 is String -> statement.bindText(position, value)
-                else -> statement.bindText(position, value.toString())
+                else -> error("SQLite cannot bind a ${value::class}")
             }
         }
     }

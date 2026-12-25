@@ -39,10 +39,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.elianiva.jisholens.domain.PitchShape
@@ -109,7 +105,7 @@ fun Modifier.pressScale(source: InteractionSource, pressed: Float = 0.95f): Modi
 /**
  * The 済 mark for a known word, inked like a hanko. Marking a word brings the seal down tall
  * and thin, squashes it flat on impact with a heavy tick, and springs it back while a ring of
- * ink and a few specks and candies spray out. An unknown word waits in lemon; a known one is pink.
+ * ink and a few specks and candies spray out. An unknown word waits in sun; a known one is pink.
  * Unmarking it lifts the seal off with a small quiet wobble.
  */
 @Composable
@@ -239,9 +235,6 @@ fun KnownMark(
                 .clearAndSetSemantics {
                     this.contentDescription = contentDescription
                     stateDescription = if (known) "Known" else "Not known"
-                    toggleableState = ToggleableState(known)
-                    role = Role.Checkbox
-                    onClick { onToggle(); true }
                 },
             contentAlignment = Alignment.Center,
         ) {

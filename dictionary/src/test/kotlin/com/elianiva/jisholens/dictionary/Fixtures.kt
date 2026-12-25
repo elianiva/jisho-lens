@@ -5,9 +5,6 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 internal object Fixtures {
-    fun archive(vararg files: Pair<String, String>): YomitanArchive =
-        archive(files.associate { (name, content) -> name to content.toByteArray(Charsets.UTF_8) })
-
     fun archive(files: Map<String, ByteArray>): YomitanArchive {
         val file = Files.createTempFile("dictionary", ".zip").toFile()
         file.deleteOnExit()

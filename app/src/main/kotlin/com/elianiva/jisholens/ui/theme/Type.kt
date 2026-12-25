@@ -19,14 +19,14 @@ import com.elianiva.jisholens.R
  * optical size. Android does not pick the optical size on its own, so each family sets
  * it for the sizes it is used at. Japanese falls through to the system CJK font.
  */
-private fun allo(roundness: Float, opticalSize: Float): FontFamily = FontFamily(
+private fun allo(opticalSize: Float): FontFamily = FontFamily(
     listOf(300, 400, 500, 600, 700, 800, 900).map { weight ->
         Font(
             resId = R.font.allo,
             weight = FontWeight(weight),
             variationSettings = FontVariation.Settings(
                 FontVariation.weight(weight),
-                FontVariation.Setting("ROND", roundness),
+                FontVariation.Setting("ROND", 100f),
                 FontVariation.Setting("opsz", opticalSize),
             ),
         )
@@ -34,10 +34,10 @@ private fun allo(roundness: Float, opticalSize: Float): FontFamily = FontFamily(
 )
 
 /** Display, headline, and title styles, and the big numbers: fully round, cut for large sizes. */
-val BrandFamily = allo(roundness = 100f, opticalSize = 32f)
+val BrandFamily = allo(opticalSize = 32f)
 
 /** Body and label styles: fully round too, cut for reading at small sizes. */
-val PlainFamily = allo(roundness = 100f, opticalSize = 14f)
+val PlainFamily = allo(opticalSize = 14f)
 
 /**
  * Pins Han unification to Japanese. Without it a phone set to another language picks that
@@ -103,10 +103,6 @@ val AppTypography = Typography(
     titleLargeEmphasized = Base.titleLargeEmphasized.brand(FontWeight.Bold, -0.015f),
     titleMediumEmphasized = Base.titleMediumEmphasized.brand(FontWeight.Bold),
     titleSmallEmphasized = Base.titleSmallEmphasized.brand(FontWeight.Bold),
-    bodyLargeEmphasized = Base.bodyLargeEmphasized.plain(FontWeight.SemiBold),
-    bodyMediumEmphasized = Base.bodyMediumEmphasized.plain(FontWeight.SemiBold),
-    bodySmallEmphasized = Base.bodySmallEmphasized.plain(FontWeight.SemiBold),
     labelLargeEmphasized = Base.labelLargeEmphasized.plain(FontWeight.Bold),
     labelMediumEmphasized = Base.labelMediumEmphasized.plain(FontWeight.Bold),
-    labelSmallEmphasized = Base.labelSmallEmphasized.plain(FontWeight.Bold),
 )

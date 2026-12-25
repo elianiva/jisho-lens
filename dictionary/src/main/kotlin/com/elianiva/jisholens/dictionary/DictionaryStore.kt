@@ -39,13 +39,10 @@ data class DictionaryRecord(
     val title: String,
     val revision: String,
     val formatVersion: Int,
-    val sequenced: Boolean,
     val enabled: Boolean,
     val priority: Int,
     val alias: String?,
     val importDate: Long,
-    val importSuccess: Boolean,
-    val prefixWildcardsSupported: Boolean,
     val counts: Map<String, Int>,
     /** Set by the archive's index for frequency dictionaries, null for every other kind. */
     val frequencyMode: String? = null,
@@ -59,8 +56,7 @@ class DictionaryStore(private val database: SqliteDatabase) {
         val modes = termMetaModes()
         return database.query(
             """
-            SELECT id, title, revision, formatVersion, sequenced, enabled, priority, alias, importDate,
-                   importSuccess, prefixWildcardsSupported, countsJson, frequencyMode
+            SELECT id, title, revision, formatVersion, enabled, priority, alias, importDate, countsJson, frequencyMode
             FROM dictionaries
             ORDER BY priority ASC, title ASC
             """,
@@ -70,15 +66,12 @@ class DictionaryStore(private val database: SqliteDatabase) {
                 title = row[1] as String,
                 revision = row[2] as String,
                 formatVersion = (row[3] as Number).toInt(),
-                sequenced = (row[4] as Number).toInt() != 0,
-                enabled = (row[5] as Number).toInt() != 0,
-                priority = (row[6] as Number).toInt(),
-                alias = row[7] as String?,
-                importDate = row[8] as Long,
-                importSuccess = (row[9] as Number).toInt() != 0,
-                prefixWildcardsSupported = (row[10] as Number).toInt() != 0,
-                counts = parseCounts(row[11] as String?),
-                frequencyMode = row[12] as String?,
+                enabled = (row[4] as Number).toInt() != 0,
+                priority = (row[5] as Number).toInt(),
+                alias = row[6] as String?,
+                importDate = row[7] as Long,
+                counts = parseCounts(row[8] as String?),
+                frequencyMode = row[9] as String?,
                 termMetaModes = modes[row[0] as Long].orEmpty(),
             )
         }
@@ -134,32 +127,17 @@ class DictionaryStore(private val database: SqliteDatabase) {
         return true
     }
 
-    fun styles(id: Long): String? {
-        val rows = database.query("SELECT styles FROM dictionaries WHERE id = ?", listOf(id))
-        return rows.firstOrNull()?.firstOrNull() as String?
-    }
-
-    fun tags(dictionaryId: Long? = null): List<TagRecord> {
-        val rows = if (dictionaryId == null) {
-            database.query(
-                "SELECT dictionaryId, name, category, sortOrder, notes, score FROM tags ORDER BY dictionaryId, sortOrder, name",
-            )
-        } else {
-            database.query(
-                "SELECT dictionaryId, name, category, sortOrder, notes, score FROM tags WHERE dictionaryId = ? ORDER BY sortOrder, name",
-                listOf(dictionaryId),
-            )
-        }
-        return rows.map { row ->
-            TagRecord(
-                dictionaryId = (row[0] as Number).toLong(),
-                name = row[1] as String,
-                category = row[2] as String,
-                sortOrder = (row[3] as Number).toInt(),
-                notes = row[4] as String,
-                score = (row[5] as Number).toDouble(),
-            )
-        }
+    fun tags(): List<TagRecord> = database.query(
+        "SELECT dictionaryId, name, category, sortOrder, notes, score FROM tags ORDER BY dictionaryId, sortOrder, name",
+    ).map { row ->
+        TagRecord(
+            dictionaryId = (row[0] as Number).toLong(),
+            name = row[1] as String,
+            category = row[2] as String,
+            sortOrder = (row[3] as Number).toInt(),
+            notes = row[4] as String,
+            score = (row[5] as Number).toDouble(),
+        )
     }
 
     /**

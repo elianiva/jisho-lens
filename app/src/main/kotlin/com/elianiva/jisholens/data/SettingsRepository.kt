@@ -1,6 +1,7 @@
 package com.elianiva.jisholens.data
 
 import android.content.Context
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
@@ -12,24 +13,18 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 
-enum class AppTheme {
-    SYSTEM,
-    LIGHT,
-    DARK;
+enum class AppTheme(val label: String) {
+    SYSTEM("System"),
+    LIGHT("Light"),
+    DARK("Dark");
 
     fun isDark(systemDark: Boolean): Boolean = when (this) {
         SYSTEM -> systemDark
         LIGHT -> false
         DARK -> true
     }
-
-    val label: String
-        get() = when (this) {
-            SYSTEM -> "System"
-            LIGHT -> "Light"
-            DARK -> "Dark"
-        }
 }
 
 /** The app's color, after a Project Sekai unit. The app shows only the color: [label] names it for screen readers. */
@@ -64,22 +59,19 @@ private val Context.settingsDataStore by preferencesDataStore(name = "settings")
 class SettingsRepository(context: Context) {
     private val dataStore = context.applicationContext.settingsDataStore
 
-    val settings: Flow<Settings> = dataStore.data
-        .catch { emit(emptyPreferences()) }
+    private val stored: Flow<Preferences> = dataStore.data.catch { error ->
+        if (error is IOException) emit(emptyPreferences()) else throw error
+    }
+
+    val settings: Flow<Settings> = stored
         .map { preferences ->
             Settings(
-                theme = runCatching {
-                    AppTheme.valueOf(preferences[THEME].orEmpty())
-                }.getOrDefault(AppTheme.SYSTEM),
+                theme = preferences.choice(THEME, AppTheme.SYSTEM),
                 fullTextSearch = preferences[FULL_TEXT] ?: false,
                 dynamicColor = preferences[DYNAMIC_COLOR] ?: false,
-                unitColor = runCatching {
-                    UnitColor.valueOf(preferences[UNIT_COLOR].orEmpty())
-                }.getOrDefault(UnitColor.VIRTUAL_SINGER),
+                unitColor = preferences.choice(UNIT_COLOR, UnitColor.VIRTUAL_SINGER),
                 onboardingComplete = preferences[ONBOARDING] ?: false,
-                textDetection = runCatching {
-                    TextDetection.valueOf(preferences[TEXT_DETECTION].orEmpty())
-                }.getOrDefault(TextDetection.HALF),
+                textDetection = preferences.choice(TEXT_DETECTION, TextDetection.HALF),
                 ankiDeck = preferences[ANKI_DECK],
             )
         }
@@ -94,41 +86,26 @@ class SettingsRepository(context: Context) {
      * Headwords the reader marked as known. Stored as one newline-joined string:
      * the set stays small, and one preferences key needs no migration.
      */
-    val knownWords: Flow<Set<String>> = dataStore.data
-        .catch { emit(emptyPreferences()) }
-        .map { preferences ->
-            preferences[KNOWN_WORDS].orEmpty()
-                .split('\n')
-                .filter { it.isNotBlank() }
-                .toSet()
-        }
-        .distinctUntilChanged()
+    val knownWords: Flow<Set<String>> = stored.map { it.lines(KNOWN_WORDS).toSet() }.distinctUntilChanged()
 
     suspend fun setKnown(word: String, known: Boolean) {
         val clean = word.trim().replace('\n', ' ')
         if (clean.isEmpty()) return
         dataStore.edit { preferences ->
-            val current = preferences[KNOWN_WORDS].orEmpty()
-                .split('\n')
-                .filter { it.isNotBlank() }
-                .toMutableSet()
+            val current = preferences.lines(KNOWN_WORDS).toMutableSet()
             if (known) current.add(clean) else current.remove(clean)
             preferences[KNOWN_WORDS] = current.joinToString("\n")
         }
     }
 
     /** Latest lookups first, without duplicates. */
-    val recentSearches: Flow<List<String>> = dataStore.data
-        .catch { emit(emptyPreferences()) }
-        .map { preferences -> preferences[RECENTS].orEmpty().split('\n').filter { it.isNotBlank() } }
-        .distinctUntilChanged()
+    val recentSearches: Flow<List<String>> = stored.map { it.lines(RECENTS) }.distinctUntilChanged()
 
     suspend fun addRecentSearch(query: String) {
         val clean = query.trim().replace('\n', ' ')
         if (clean.isEmpty()) return
         dataStore.edit { preferences ->
-            val current = preferences[RECENTS].orEmpty().split('\n').filter { it.isNotBlank() }
-            preferences[RECENTS] = (listOf(clean) + current.filter { it != clean })
+            preferences[RECENTS] = (listOf(clean) + preferences.lines(RECENTS).filter { it != clean })
                 .take(MAX_RECENTS)
                 .joinToString("\n")
         }
@@ -179,6 +156,14 @@ class SettingsRepository(context: Context) {
         val TEXT_DETECTION = stringPreferencesKey("text_detection")
     }
 }
+
+/** The entry saved under [key], or [default] when there is none or its name is unknown. */
+private inline fun <reified T : Enum<T>> Preferences.choice(key: Preferences.Key<String>, default: T): T =
+    enumValues<T>().firstOrNull { it.name == this[key] } ?: default
+
+/** The entries of a newline-joined list. */
+private fun Preferences.lines(key: Preferences.Key<String>): List<String> =
+    this[key].orEmpty().split('\n').filter { it.isNotBlank() }
 
 private val LEGACY_LOOKUPS = stringPreferencesKey("lookups")
 

@@ -6,7 +6,7 @@ import kotlin.math.min
 
 /** The scale that fits an image of [width] x [height] inside [canvas], never cropping it. */
 fun fitScale(canvas: IntSize, width: Int, height: Int): Float {
-    if (canvas.width == 0 || canvas.height == 0 || width == 0 || height == 0) return 1f
+    if (canvas.width == 0 || canvas.height == 0) return 1f
     return min(canvas.width.toFloat() / width, canvas.height.toFloat() / height)
 }
 

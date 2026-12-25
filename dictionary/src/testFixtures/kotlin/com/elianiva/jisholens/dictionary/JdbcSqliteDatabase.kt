@@ -7,7 +7,7 @@ import java.sql.PreparedStatement
 
 /** [SqliteDatabase] backed by xerial's JDBC driver, for the tests and the desktop CLI. */
 class JdbcSqliteDatabase private constructor(private val connection: Connection) : SqliteDatabase, AutoCloseable {
-    private var transactionDepth = 0
+    private var inTransaction = false
 
     override fun execute(sql: String, arguments: List<Any?>) {
         connection.prepareStatement(sql).use { statement ->
@@ -45,16 +45,9 @@ class JdbcSqliteDatabase private constructor(private val connection: Connection)
     }
 
     override fun <T> transaction(block: () -> T): T {
-        if (transactionDepth > 0) {
-            transactionDepth++
-            try {
-                return block()
-            } finally {
-                transactionDepth--
-            }
-        }
+        if (inTransaction) return block()
         connection.autoCommit = false
-        transactionDepth = 1
+        inTransaction = true
         try {
             val result = block()
             connection.commit()
@@ -63,7 +56,7 @@ class JdbcSqliteDatabase private constructor(private val connection: Connection)
             connection.rollback()
             throw error
         } finally {
-            transactionDepth = 0
+            inTransaction = false
             connection.autoCommit = true
         }
     }
@@ -90,23 +83,15 @@ class JdbcSqliteDatabase private constructor(private val connection: Connection)
             when (argument) {
                 null -> statement.setObject(index + 1, null)
                 is ByteArray -> statement.setBytes(index + 1, argument)
-                is Boolean -> statement.setInt(index + 1, if (argument) 1 else 0)
                 else -> statement.setObject(index + 1, argument)
             }
         }
     }
 
-    private fun normalize(value: Any?): Any? = when (value) {
-        is Int -> value.toLong()
-        is Short -> value.toLong()
-        is Float -> value.toDouble()
-        else -> value
-    }
+    private fun normalize(value: Any?): Any? = if (value is Int) value.toLong() else value
 
     companion object {
-        fun open(file: File): JdbcSqliteDatabase {
-            Class.forName("org.sqlite.JDBC")
-            return JdbcSqliteDatabase(DriverManager.getConnection("jdbc:sqlite:${file.absolutePath}"))
-        }
+        fun open(file: File): JdbcSqliteDatabase =
+            JdbcSqliteDatabase(DriverManager.getConnection("jdbc:sqlite:${file.absolutePath}"))
     }
 }

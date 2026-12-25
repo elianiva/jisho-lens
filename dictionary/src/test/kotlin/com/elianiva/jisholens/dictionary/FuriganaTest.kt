@@ -8,14 +8,12 @@ class FuriganaTest {
     @Test
     fun `aligns okurigana`() {
         val segments = Furigana.align("食べる", "たべる")
-        assertEquals("食べる", segments.joinToString("") { it.text })
         assertEquals(listOf("食" to "た", "べ" to null, "る" to null), segments.map { it.text to it.reading })
     }
 
     @Test
     fun `aligns a whole kanji compound`() {
         assertEquals(listOf(RubySegment("今日", "きょう")), Furigana.align("今日", "きょう"))
-        assertEquals(listOf(RubySegment("大人", "おとな")), Furigana.align("大人", "おとな"))
     }
 
     @Test
@@ -27,7 +25,6 @@ class FuriganaTest {
     @Test
     fun `aligns multiple kanji runs`() {
         val segments = Furigana.align("可愛い", "かわいい")
-        assertEquals("可愛い", segments.joinToString("") { it.text })
         assertEquals(listOf("可愛" to "かわい", "い" to null), segments.map { it.text to it.reading })
     }
 

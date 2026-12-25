@@ -10,8 +10,6 @@ import java.util.zip.ZipFile
  * nothing here depends on Yomitan's internal IndexedDB files.
  */
 class YomitanArchive private constructor(private val zipFile: ZipFile) : Closeable {
-    private val json = Json
-
     private val entries: List<String> by lazy {
         zipFile.entries().asSequence().filterNot { it.isDirectory }.map { it.name }.toList()
     }
@@ -19,7 +17,7 @@ class YomitanArchive private constructor(private val zipFile: ZipFile) : Closeab
     fun readIndex(): YomitanIndex {
         val indexJson = readText("index.json")
             ?: throw YomitanFormatException("index.json is missing")
-        return YomitanParsing.index(json.parseToJsonElement(indexJson), stylesCss())
+        return YomitanParsing.index(Json.parseToJsonElement(indexJson), stylesCss())
     }
 
     /** Bank files for a prefix such as `term_bank_`, ordered by their numeric suffix. */
@@ -37,16 +35,13 @@ class YomitanArchive private constructor(private val zipFile: ZipFile) : Closeab
      * a few tens of megabytes.
      */
     fun forEachBankRow(name: String, action: (JsonRow) -> Unit) {
-        val entry = zipFile.getEntry(name) ?: throw YomitanFormatException("$name is missing")
-        val text = zipFile.getInputStream(entry).use { it.readBytes().toString(Charsets.UTF_8) }
+        val text = readBytes(name).toString(Charsets.UTF_8)
         JsonArrays.forEachElement(text, JsonRow(text)) { action(it) }
     }
 
     fun stylesCss(): String? = readText("styles.css")
 
-    fun mediaNames(): List<String> = entries.filter { name ->
-        name.substringAfterLast('.', "").lowercase() in mediaExtensions
-    }
+    fun mediaNames(): List<String> = entries.filter { extension(it) in mediaTypes }
 
     fun readBytes(name: String): ByteArray {
         val entry = zipFile.getEntry(name) ?: throw YomitanFormatException("$name is missing")
@@ -63,9 +58,27 @@ class YomitanArchive private constructor(private val zipFile: ZipFile) : Closeab
     }
 
     companion object {
-        private val mediaExtensions = setOf(
-            "apng", "avif", "bmp", "gif", "ico", "jpeg", "jpg", "png", "svg", "tga", "tif", "tiff", "webp",
+        /** The file extensions that count as media, each with its MIME type. */
+        private val mediaTypes = mapOf(
+            "apng" to "image/png",
+            "avif" to "image/avif",
+            "bmp" to "image/bmp",
+            "gif" to "image/gif",
+            "ico" to "image/x-icon",
+            "jpeg" to "image/jpeg",
+            "jpg" to "image/jpeg",
+            "png" to "image/png",
+            "svg" to "image/svg+xml",
+            "tga" to "image/x-tga",
+            "tif" to "image/tiff",
+            "tiff" to "image/tiff",
+            "webp" to "image/webp",
         )
+
+        private fun extension(name: String) = name.substringAfterLast('.', "").lowercase()
+
+        /** The MIME type of [name], one of [mediaNames]. */
+        internal fun mediaType(name: String): String = mediaTypes.getValue(extension(name))
 
         fun open(file: File): YomitanArchive = YomitanArchive(ZipFile(file))
     }

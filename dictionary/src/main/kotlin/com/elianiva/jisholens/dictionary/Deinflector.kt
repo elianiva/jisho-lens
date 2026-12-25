@@ -31,7 +31,7 @@ data class Deinflection(
  * are not dictionary entries. Callers use the tag chain to keep only entries
  * whose part of speech matches, and to skip intermediate stems.
  */
-class Deinflector private constructor(private val rules: List<Rule>) {
+class Deinflector private constructor(rules: List<Rule>) {
     private val rulesByEnding: Map<String, List<Rule>>
     private val longestEnding: Int
 
@@ -180,30 +180,25 @@ class Deinflector private constructor(private val rules: List<Rule>) {
         /** The rules shipped with this library. They are parsed on first use. */
         val default: Deinflector by lazy { load() }
 
-        private fun RuleJson.expand(): List<Rule> {
-            if (decEnd.isEmpty() || conEnd.isEmpty()) return emptyList()
-            return decEnd.indices.map { index ->
-                Rule(
-                    mode = when (type) {
-                        "onlyfinalrule" -> RuleMode.OnlyFinal
-                        "neverfinalrule" -> RuleMode.NeverFinal
-                        "contextrule" -> RuleMode.Context
-                        "rewriterule" -> RuleMode.Rewrite
-                        else -> RuleMode.Standard
-                    },
-                    context = contextrule,
-                    decEnd = decEnd[index],
-                    conEnd = conEnd.pick(index),
-                    decTag = decTag.pickOrNull(index),
-                    conTag = conTag.pickOrNull(index),
-                    detail = detail,
-                )
-            }
+        private fun RuleJson.expand(): List<Rule> = decEnd.indices.map { index ->
+            Rule(
+                mode = when (type) {
+                    "onlyfinalrule" -> RuleMode.OnlyFinal
+                    "neverfinalrule" -> RuleMode.NeverFinal
+                    "contextrule" -> RuleMode.Context
+                    "rewriterule" -> RuleMode.Rewrite
+                    else -> RuleMode.Standard
+                },
+                context = contextrule,
+                decEnd = decEnd[index],
+                conEnd = conEnd[index],
+                decTag = decTag.pickOrNull(index),
+                conTag = conTag.pickOrNull(index),
+                detail = detail,
+            )
         }
 
         /** Short arrays apply their first value to every ending, as in Jiten. */
-        private fun List<String>.pick(index: Int): String = if (index < size) this[index] else first()
-
         private fun List<String>?.pickOrNull(index: Int): String? = when {
             this == null || isEmpty() -> null
             index < size -> this[index]
@@ -233,11 +228,6 @@ internal object DeinflectionTags {
         "v5aru", "v5b", "v5g", "v5k", "v5k-s", "v5m", "v5n", "v5r", "v5r-i", "v5s",
         "v5t", "v5u", "v5u-s", "v5uru", "vz", "vk", "vs", "vs-i", "vs-s", "vs-c",
         "vn", "vr", "aux", "aux-v", "adj-i", "adj-ix", "adj-na",
-    )
-
-    private val stems = setOf(
-        "stem-past", "stem-te", "stem-te-defective", "stem-te-verbal",
-        "stem-ren", "stem-ren-less", "stem-ren-less-v",
     )
 
     private val directVerbs = setOf(
@@ -275,12 +265,10 @@ internal object DeinflectionTags {
     private val compatible = mapOf(
         "v1" to setOf("v1", "v1-s"),
         "v1-s" to setOf("v1-s", "v1"),
-        "vs" to setOf("vs", "vs-i", "vs-s", "vs-c"),
         "vs-i" to setOf("vs-i", "vs", "vs-s"),
         "vs-s" to setOf("vs-s", "vs", "vs-i"),
         "vs-c" to setOf("vs-c", "vs"),
         "adj-i" to setOf("adj-i", "exp"),
-        "adj-ix" to setOf("adj-ix", "adj-i"),
         "v5k" to setOf("v5k", "v5k-s"),
         "v5k-s" to setOf("v5k-s", "v5k"),
         "v5r" to setOf("v5r", "v5r-i", "v4r"),
@@ -292,25 +280,16 @@ internal object DeinflectionTags {
     )
 
     /** True when [tag] names a part of speech this matcher understands. */
-    fun isPartOfSpeechTag(tag: String): Boolean = tag in classes || tag in stems
+    fun isPartOfSpeechTag(tag: String): Boolean = tag in classes || tag in stemMatches
 
     fun matches(partsOfSpeech: Set<String>, tags: List<String>): Boolean {
-        val last = tags.lastOrNull { it in classes || it in stems } ?: return true
-        val rules = partsOfSpeech.filter { it.isNotEmpty() }.toSet()
-        if (rules.isEmpty()) return false
-
-        if (last in stems) {
-            val allowed = stemMatches[last] ?: return true
-            return rules.any { rule ->
-                rule in allowed || (last.startsWith("v5") && rule == "v5")
-            }
-        }
+        val last = tags.lastOrNull(::isPartOfSpeechTag) ?: return true
+        stemMatches[last]?.let { allowed -> return partsOfSpeech.any { it in allowed } }
         val alternatives = compatible[last]
-        return rules.any { rule ->
+        return partsOfSpeech.any { rule ->
             rule == last ||
                 alternatives?.contains(rule) == true ||
-                (last.startsWith("v5") && rule == "v5") ||
-                (last.startsWith("v1") && rule == "v1")
+                (last.startsWith("v5") && rule == "v5")
         }
     }
 }

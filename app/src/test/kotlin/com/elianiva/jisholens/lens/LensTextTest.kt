@@ -3,7 +3,6 @@ package com.elianiva.jisholens.lens
 import android.graphics.Rect
 import com.elianiva.jisholens.domain.sentenceAround
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,20 +33,10 @@ class LensTextTest {
     }
 
     @Test
-    fun `a line without character boxes maps a tap across its width`() {
-        val line = LensLine("あ".repeat(10), Rect(0, 0, 400, 40))
-        assertEquals(0, line.characterAt(1f, 20f))
-        assertEquals(9, line.characterAt(399f, 20f))
-        val word = line.wordRect(2, 4)
-        assertEquals(80, word.left)
-        assertEquals(160, word.right)
-    }
-
-    @Test
     fun `a tap between lines still picks the nearest line and a far tap picks none`() {
         val lines = listOf(
-            LensLine("日本語を読む", Rect(0, 100, 500, 160)),
-            LensLine("楽しいですね", Rect(0, 300, 500, 360)),
+            row("日本語を読む", 0, 100, size = 60),
+            row("楽しいですね", 0, 300, size = 60),
         )
         assertEquals(0, lensLineAt(lines, 100f, 150f))
         assertEquals(0, lensLineAt(lines, 100f, 190f))
@@ -57,9 +46,8 @@ class LensTextTest {
 
     @Test
     fun `a tap on a space moves to the nearest word character`() {
-        val line = LensLine("食べた ラーメン", Rect(0, 0, 140, 20))
+        val line = row("食べた ラーメン", 0, 0, size = 20)
         val space = line.text.indexOf(' ')
-        assertNotEquals(space, line.nearestWordOffset(space))
         assertTrue(!line.text[line.nearestWordOffset(space)].isWhitespace())
     }
 
@@ -139,18 +127,9 @@ class LensTextTest {
 
     @Test
     fun `the sentence around a word stops at the sentence ends and keeps its closing quote`() {
-        val line = LensLine("雨だった。彼は「もう帰る」と言った。また明日。", Rect(0, 0, 100, 10))
-        val word = line.text.indexOf("帰る")
-        assertEquals("彼は「もう帰る」と言った。", sentenceAround(line.text, word, word + 2).text)
-        assertEquals("また明日。", sentenceAround(line.text, line.text.indexOf("明日"), line.text.indexOf("明日") + 2).text)
-    }
-
-    @Test
-    fun `a line is the same line after others are added above it`() {
-        val before = LensLine("日本語", Rect(40, 700, 300, 760))
-        val after = LensLine("日本語", Rect(42, 702, 301, 758))
-        val other = LensLine("日本語", Rect(40, 1200, 300, 1260))
-        assertTrue(before.sameAs(after))
-        assertTrue(!before.sameAs(other))
+        val text = "雨だった。彼は「もう帰る」と言った。また明日。"
+        val word = text.indexOf("帰る")
+        assertEquals("彼は「もう帰る」と言った。", sentenceAround(text, word, word + 2).text)
+        assertEquals("また明日。", sentenceAround(text, text.indexOf("明日"), text.indexOf("明日") + 2).text)
     }
 }

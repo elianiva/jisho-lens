@@ -83,8 +83,8 @@ import kotlinx.coroutines.flow.filterNotNull
 /**
  * The lens over a frozen copy of the page.
  *
- * The page flashes once as it freezes, a beam sweeps it while it is read, and then its lines
- * fade in from the top. A tapped word gets a mint wash that springs from word to word, and its
+ * The page flashes once as it freezes, a beam sweeps it, and its line boxes show as soon as
+ * they are found. A tapped word gets a mint wash that springs from word to word, and its
  * entry slides up from the bottom with the cat peeking over it.
  *
  * [screenSize] is the size of the frame the line boxes are in. It normally equals the
@@ -94,6 +94,8 @@ import kotlinx.coroutines.flow.filterNotNull
 fun LensOverlayContent(
     state: LensUiState,
     screenSize: IntSize,
+    // The screen as it was when the lens opened.
+    frozen: ImageBitmap,
     loadMedia: suspend (Long, String) -> ByteArray?,
     lookUp: suspend (String) -> List<Entry>,
     onTap: (imageX: Float, imageY: Float) -> Unit,
@@ -103,22 +105,20 @@ fun LensOverlayContent(
     onClearSelection: () -> Unit,
     onCopy: (String) -> Unit,
     onClose: () -> Unit,
+    onSaveNote: (String, String) -> Unit,
     modifier: Modifier = Modifier,
-    onSaveNote: ((String, String) -> Unit)? = null,
     onSpeak: ((String) -> Unit)? = null,
     onToggleStudy: () -> Unit = {},
     onAllowScreen: () -> Unit = {},
     onScrub: (imageX: Float, imageY: Float) -> Unit = { _, _ -> },
     onScrubEnd: () -> Unit = {},
-    insets: WindowInsets = WindowInsets.systemBars,
-    // The screen as it was when the lens opened. Without it the lens draws over the live page.
-    frozen: ImageBitmap? = null,
 ) = ScanColors {
+    val insets = WindowInsets.systemBars
+
     // Back clears a selection before it closes the lens. The entry sheet and the full entry
     // register their own predictive handlers on top of this one while they show.
     BackHandler(enabled = state.selectedLine >= 0 && !state.expanded, onBack = onClearSelection)
 
-    var sheetTop by remember { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
     var topBarBottom by remember { mutableFloatStateOf(0f) }
     // Where the card, with the capsule over it, starts in the lens, measured on layout.
     var cardTop by remember { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
@@ -141,7 +141,7 @@ fun LensOverlayContent(
     val dim = animateFloatAsState(if (kind == SheetKind.Hint) 0f else 0.14f, label = "lens-dim")
     val motion = LocalDecorativeMotion.current
     // The page flashes once as it freezes, like a shutter.
-    val flash = remember(frozen) { Animatable(if (motion && frozen != null) 0.32f else 0f) }
+    val flash = remember(frozen) { Animatable(if (motion) 0.32f else 0f) }
     LaunchedEffect(frozen) { flash.animateTo(0f, tween(360, easing = FastOutSlowInEasing)) }
     // The page darkens as it is read, most at the top and bottom where the chrome sits and
     // least in the middle where the text is, then eases off a little once the lines are in.
@@ -152,8 +152,7 @@ fun LensOverlayContent(
         if (motion) veil.animateTo(target, tween(if (state.scanning) 1200 else 500, easing = FastOutSlowInEasing)) else veil.snapTo(target)
     }
     // A tapped word low on the page would sit under its card, so the frozen page and its
-    // highlights slide up until the word's box clears the card by a block's space. A live
-    // page cannot move, so without a frozen one the highlights stay where its words are.
+    // highlights slide up until the word's box clears the card by a block's space.
     val pageShift = remember { Animatable(0f) }
     val shiftSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val gap = with(LocalDensity.current) { Space.block.toPx() }
@@ -162,7 +161,7 @@ fun LensOverlayContent(
         snapshotFlow {
             val word = current.wordBox
             when {
-                frozen == null || word == null || stage.height == 0 -> 0f
+                word == null || stage.height == 0 -> 0f
                 // Held while a finger slides, so the page does not move under it, and while
                 // the full entry covers it, so it is where it was on the way back.
                 scrubbing || current.expanded -> null
@@ -198,31 +197,29 @@ fun LensOverlayContent(
                     .fillMaxSize()
                     .onSizeChanged { stage = it },
             ) {
-                if (frozen != null) {
-                    Image(
-                        bitmap = frozen,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize().graphicsLayer { translationY = pageShift.value },
-                        contentScale = ContentScale.FillBounds,
-                    )
-                    // A raised page leaves a strip at the bottom. The last row above the page's
-                    // navigation bar fills it and covers that bar, so it reads as more page.
-                    Box(
-                        Modifier.fillMaxSize().drawBehind {
-                            val shift = pageShift.value
-                            if (shift >= 0f) return@drawBehind
-                            val end = size.height - insets.getBottom(this)
-                            val row = (end * frozen.height / size.height).toInt() - 1
-                            drawImage(
-                                frozen,
-                                srcOffset = IntOffset(0, row.coerceIn(0, frozen.height - 1)),
-                                srcSize = IntSize(frozen.width, 1),
-                                dstOffset = IntOffset(0, (end + shift).toInt() - 1),
-                                dstSize = IntSize(size.width.toInt(), ceil(size.height - end - shift).toInt() + 1),
-                            )
-                        },
-                    )
-                }
+                Image(
+                    bitmap = frozen,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { translationY = pageShift.value },
+                    contentScale = ContentScale.FillBounds,
+                )
+                // A raised page leaves a strip at the bottom. The last row above the page's
+                // navigation bar fills it and covers that bar, so it reads as more page.
+                Box(
+                    Modifier.fillMaxSize().drawBehind {
+                        val shift = pageShift.value
+                        if (shift >= 0f) return@drawBehind
+                        val end = size.height - insets.getBottom(this)
+                        val row = (end * frozen.height / size.height).toInt() - 1
+                        drawImage(
+                            frozen,
+                            srcOffset = IntOffset(0, row.coerceIn(0, frozen.height - 1)),
+                            srcSize = IntSize(frozen.width, 1),
+                            dstOffset = IntOffset(0, (end + shift).toInt() - 1),
+                            dstSize = IntSize(size.width.toInt(), ceil(size.height - end - shift).toInt() + 1),
+                        )
+                    },
+                )
                 Box(
                     Modifier.fillMaxSize().drawBehind {
                         drawRect(VeilBrush, alpha = veil.value)
@@ -237,10 +234,7 @@ fun LensOverlayContent(
                         state = state,
                         screenSize = screenSize,
                         frozen = frozen,
-                        onTap = { x, y ->
-                            scrubbing = false
-                            onTap(x, y)
-                        },
+                        onTap = onTap,
                         onScrub = { x, y ->
                             scrubbing = true
                             onScrub(x, y)
@@ -249,7 +243,7 @@ fun LensOverlayContent(
                             scrubbing = false
                             onScrubEnd()
                         },
-                        sheetTop = { sheetTop - pageShift.value },
+                        sheetTop = { cardTop - pageShift.value },
                         topBarBottom = { topBarBottom - pageShift.value },
                     )
                 }
@@ -274,7 +268,6 @@ fun LensOverlayContent(
                         .fillMaxWidth()
                         .windowInsetsPadding(insets.only(WindowInsetsSides.Bottom))
                         .padding(start = Space.lg, end = Space.lg, bottom = Space.lg, top = Space.sm)
-                        .onGloballyPositioned { sheetTop = it.positionInWindow().y }
                         .onPlaced { cardTop = it.positionInParent().y },
                     // Centers the short pills; full-width cards fill the row on their own.
                     contentAlignment = Alignment.BottomCenter,
@@ -314,9 +307,6 @@ fun LensOverlayContent(
                                         onCopy = onCopy,
                                         context = state.context,
                                         onSpeak = onSpeak,
-                                        onSpeakSentence = state.context
-                                            ?.takeIf { onSpeak != null }
-                                            ?.let { sentence -> { onSpeak?.invoke(sentence.text) } },
                                         onSaveNote = onSaveNote,
                                     )
                                     SheetKind.NoEntry -> NoEntryCard(

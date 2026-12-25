@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -33,30 +34,52 @@ class LensOverlayTest {
     @get:Rule
     val compose = createComposeRule()
 
-    @Test
-    fun `a swipe over the frozen page is not a tap, and a tap reports its page position`() {
-        var tapped: Pair<Float, Float>? = null
+    /** A page of one line, 100 to 900 across and 600 to 900 down, with 6 characters of about the same width. */
+    private val oneLine = LensUiState(
+        lines = listOf(
+            LensLine(
+                "日本語を読む",
+                Rect(100, 600, 900, 900),
+                List(6) { Rect(100 + it * 800 / 6, 600, 100 + (it + 1) * 800 / 6, 900) },
+            ),
+        ),
+        scanning = false,
+    )
+
+    private fun showLens(
+        state: () -> LensUiState = { oneLine },
+        onTap: (Float, Float) -> Unit,
+        onScrub: (Float, Float) -> Unit = { _, _ -> },
+        onScrubEnd: () -> Unit = {},
+    ) {
+        val page = ImageBitmap(1000, 2000)
         compose.setContent {
             JishoLensTheme(dynamicColor = false) {
                 LensOverlayContent(
-                    state = LensUiState(
-                        lines = listOf(LensLine("日本語を読む", Rect(100, 600, 900, 900))),
-                        scanning = false,
-                    ),
+                    state = state(),
                     screenSize = IntSize(1000, 2000),
+                    frozen = page,
                     loadMedia = { _, _ -> null },
                     lookUp = { emptyList() },
-                    onTap = { x, y -> tapped = x to y },
+                    onTap = onTap,
                     onSelectCandidate = {},
                     onExpand = {},
                     onCollapse = {},
                     onClearSelection = {},
                     onCopy = {},
-                    onToggleStudy = {},
                     onClose = {},
+                    onSaveNote = { _, _ -> },
+                    onScrub = onScrub,
+                    onScrubEnd = onScrubEnd,
                 )
             }
         }
+    }
+
+    @Test
+    fun `a swipe over the frozen page is not a tap, and a tap reports its page position`() {
+        var tapped: Pair<Float, Float>? = null
+        showLens(onTap = { x, y -> tapped = x to y })
         compose.waitForIdle()
 
         compose.onRoot().performTouchInput {
@@ -79,32 +102,17 @@ class LensOverlayTest {
         var tapped = 0
         val scrubbed = ArrayList<Pair<Float, Float>>()
         var ended = 0
-        var state by mutableStateOf(
-            LensUiState(lines = listOf(LensLine("日本語を読む", Rect(100, 600, 900, 900))), scanning = false),
+        var state by mutableStateOf(oneLine)
+        showLens(
+            state = { state },
+            onTap = { _, _ -> tapped++ },
+            onScrub = { x, y ->
+                scrubbed.add(x to y)
+                // The first word found opens the card, which must not cut the slide short.
+                state = state.copy(selectedLine = 0)
+            },
+            onScrubEnd = { ended++ },
         )
-        compose.setContent {
-            JishoLensTheme(dynamicColor = false) {
-                LensOverlayContent(
-                    state = state,
-                    screenSize = IntSize(1000, 2000),
-                    loadMedia = { _, _ -> null },
-                    lookUp = { emptyList() },
-                    onTap = { _, _ -> tapped++ },
-                    onSelectCandidate = {},
-                    onExpand = {},
-                    onCollapse = {},
-                    onClearSelection = {},
-                    onCopy = {},
-                    onClose = {},
-                    onScrub = { x, y ->
-                        scrubbed.add(x to y)
-                        // The first word found opens the card, which must not cut the slide short.
-                        state = state.copy(selectedLine = 0)
-                    },
-                    onScrubEnd = { ended++ },
-                )
-            }
-        }
         compose.waitForIdle()
 
         // Frames run between the moves, as on a phone, so the card opens in the middle of the slide.
@@ -142,26 +150,7 @@ class LensOverlayTest {
     @Test
     fun `TalkBack can activate a line, which looks up the word at its middle`() {
         var tapped: Pair<Float, Float>? = null
-        compose.setContent {
-            JishoLensTheme(dynamicColor = false) {
-                LensOverlayContent(
-                    state = LensUiState(
-                        lines = listOf(LensLine("日本語を読む", Rect(100, 600, 900, 900))),
-                        scanning = false,
-                    ),
-                    screenSize = IntSize(1000, 2000),
-                    loadMedia = { _, _ -> null },
-                    lookUp = { emptyList() },
-                    onTap = { x, y -> tapped = x to y },
-                    onSelectCandidate = {},
-                    onExpand = {},
-                    onCollapse = {},
-                    onClearSelection = {},
-                    onCopy = {},
-                    onClose = {},
-                )
-            }
-        }
+        showLens(onTap = { x, y -> tapped = x to y })
         compose.onNodeWithContentDescription("日本語を読む").performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         assertEquals(500f to 750f, tapped)

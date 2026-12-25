@@ -1,6 +1,5 @@
 package com.elianiva.jisholens.data
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -87,10 +86,7 @@ private fun furigana(entry: Entry): String {
 
 /** The sentence with the met word in bold. */
 private fun sentenceHtml(context: WordContext): String {
-    val text = context.text
-    val start = context.start.coerceIn(0, text.length)
-    val end = context.end.coerceIn(start, text.length)
-    if (start == end) return escapeHtml(text.trim())
+    val (text, start, end) = context
     return (
         escapeHtml(text.substring(0, start)) +
             "<b>" + escapeHtml(text.substring(start, end)) + "</b>" +
@@ -158,10 +154,7 @@ fun Context.openAnkiEditor(entry: Entry, context: WordContext?) {
             .putExtra(Intent.EXTRA_TEXT, "$front\n\n$back")
         Intent.createChooser(share, null)
     }
-    // The reader calls this from an activity; anything else needs its own task.
-    if (this !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     startActivity(intent)
 }
 
-/** Package name of AnkiDroid, the only deck that this action talks to. */
 const val ANKI_PACKAGE = "com.ichi2.anki"

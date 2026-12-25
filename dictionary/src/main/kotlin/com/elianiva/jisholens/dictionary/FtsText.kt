@@ -10,8 +10,8 @@ import java.text.Normalizer
  * characters into one token per character, so a phrase query matches any
  * substring. Latin text keeps normal word tokenization and supports prefixes.
  *
- * The tokenizer is `unicode61`, which Android's bundled SQLite provides. FTS5 is
- * not available there, so the schema sticks to FTS4.
+ * The tokenizer is `unicode61`. The schema stays on FTS4 because every existing
+ * database already holds FTS4 tables.
  */
 object FtsText {
     private val whitespace = Regex("\\s+")

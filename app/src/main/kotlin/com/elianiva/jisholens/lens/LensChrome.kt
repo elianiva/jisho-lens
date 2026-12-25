@@ -61,7 +61,7 @@ import com.elianiva.jisholens.ui.theme.JapaneseLocale
 import com.elianiva.jisholens.ui.theme.Sizes
 import com.elianiva.jisholens.ui.theme.palette
 
-/** Round buttons and the meta pill. A hairline and a shadow keep them apart from a white page. */
+/** Round buttons and the meta pill. A shadow keeps them apart from a white page. */
 @Composable
 internal fun LensTopBar(
     state: LensUiState,
@@ -80,8 +80,10 @@ internal fun LensTopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.md),
     ) {
-        GlassButton(onClick = onClose, description = "Close the lens", container = card) {
-            Icon(Icons.Rounded.Close, null, Modifier.size(20.dp))
+        Box(Modifier.size(48.dp).sheetCard(card, shape = CircleShape, lift = LocalCardLift.current), contentAlignment = Alignment.Center) {
+            SoftCircleButton(onClick = onClose, contentDescription = "Close the lens", container = Color.Transparent) {
+                Icon(Icons.Rounded.Close, null, Modifier.size(20.dp))
+            }
         }
         StudyToggle(on = state.study, onToggle = onToggleStudy, card = card)
         // The pill wraps its words and sits at the end, so a longer count keeps the same gap.
@@ -175,23 +177,6 @@ private fun StudyToggle(on: Boolean, onToggle: () -> Unit, card: Color) {
     ) {
         Text("読", style = MaterialTheme.typography.titleMediumEmphasized.copy(localeList = JapaneseLocale), color = content)
         if (on) Text("Study", style = MaterialTheme.typography.labelLargeEmphasized, color = content)
-    }
-}
-
-@Composable
-private fun GlassButton(
-    onClick: () -> Unit,
-    description: String,
-    container: Color,
-    content: @Composable () -> Unit,
-) {
-    Box(Modifier.size(48.dp).sheetCard(container, shape = CircleShape, lift = LocalCardLift.current), contentAlignment = Alignment.Center) {
-        SoftCircleButton(
-            onClick = onClick,
-            contentDescription = description,
-            container = Color.Transparent,
-            content = content,
-        )
     }
 }
 

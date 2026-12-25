@@ -4,8 +4,8 @@ package com.elianiva.jisholens.dictionary
  * The subset of SQLite that the dictionary code needs.
  *
  * The importer and lookup own all SQL so that every platform runs the same
- * statements. The CLI implements this with JDBC; the app can implement it with
- * `androidx.sqlite` (or Room's support database) without changing this module.
+ * statements. The CLI implements this with JDBC, and the app with the SQLite that
+ * `androidx.sqlite` bundles.
  */
 interface SqliteDatabase {
     fun execute(sql: String, arguments: List<Any?> = emptyList())

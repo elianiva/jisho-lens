@@ -102,7 +102,6 @@ fun DictionariesScreen(
     LaunchedEffect(importState) {
         when (val state = importState) {
             is ImportState.Done -> {
-                container.refreshDictionaries()
                 container.settings.setOnboardingComplete(true)
                 snackbar.showSnackbar(
                     if (state.count > 1) {
@@ -122,7 +121,7 @@ fun DictionariesScreen(
         dictionaries = dictionaries,
         importState = importState,
         // Read when the list changes, not on every import progress update.
-        storedBytes = remember(dictionaries) { container.fileSize() },
+        storedBytes = remember(dictionaries) { container.database.fileSize() },
         snackbar = snackbar,
         onBack = onBack,
         onImport = importDictionary,
@@ -195,10 +194,8 @@ fun DictionariesContent(
 ) {
     var addMenu by remember { mutableStateOf(false) }
     var catalogue by remember { mutableStateOf(false) }
-    val importing = importState is ImportState.Copying ||
-        importState is ImportState.Downloading ||
-        importState is ImportState.Importing
-    val showCatalogue = (dictionaries.isEmpty() || catalogue) && !importing
+    val importing = importState.running
+    val showCatalogue = catalogue && !importing
     Scaffold(
         topBar = { PageHeader("Dictionaries", onBack) },
         floatingActionButton = {
@@ -287,7 +284,6 @@ fun DictionariesContent(
                                 onDownload = onDownloadSource,
                                 onOpenPage = onOpenSource,
                                 modifier = Modifier.padding(bottom = Space.lg),
-                                enabled = !importing,
                             )
                         }
                     }

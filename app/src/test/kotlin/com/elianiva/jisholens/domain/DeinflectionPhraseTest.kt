@@ -28,11 +28,6 @@ class DeinflectionPhraseTest {
     }
 
     @Test
-    fun `a past is one English verb`() {
-        assertEquals("ate", deinflectionPhrase(listOf("past"), "to eat")?.meaning)
-    }
-
-    @Test
     fun `a negative past is did not eat`() {
         assertEquals("did not eat", deinflectionPhrase(listOf("past", "negative"), "to eat")?.meaning)
     }

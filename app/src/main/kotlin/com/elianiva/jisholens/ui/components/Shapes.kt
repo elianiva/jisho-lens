@@ -7,7 +7,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.draw.dropShadow
@@ -46,11 +45,6 @@ val DictionaryShapes: List<RoundedPolygon>
         MaterialShapes.SoftBurst,
         MaterialShapes.Pentagon,
     )
-
-@Composable
-fun WithoutDecorativeMotion(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalDecorativeMotion provides false, content = content)
-}
 
 /** How far cards float off what is under them. Flat in the app; the lens lifts its cards off another app's page. */
 val LocalCardLift = staticCompositionLocalOf { 0.dp }

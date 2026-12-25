@@ -22,13 +22,8 @@ data class TermResult(
     val glossaryText: String get() = Glossary.text(glossary)
 
     /**
-     * Every part-of-speech tag this entry carries.
-     *
-     * The `rules` and `definitionTags` columns hold them for JMdict, but
-     * Jitendex keeps the tags in the glossary's structured content instead, so
-     * a suru noun such as 開催 had no verb class and never matched 開催される.
-     * Reading the codes from the glossary fixes imported Jitendex databases
-     * without a re-import.
+     * Every part-of-speech tag this entry carries. JMdict keeps them in the `rules` and
+     * `definitionTags` columns, and Jitendex in the glossary's structured content.
      */
     val partsOfSpeech: Set<String> by lazy(LazyThreadSafetyMode.NONE) {
         partsOfSpeech(rules, definitionTags) { Glossary.partOfSpeechTags(glossary.toString()) }

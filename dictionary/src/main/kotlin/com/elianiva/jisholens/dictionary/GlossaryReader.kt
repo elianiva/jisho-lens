@@ -5,17 +5,14 @@ import kotlinx.serialization.json.JsonArray
 
 /**
  * Reads glossary JSON out of the compressed blocks, keeping recently inflated blocks
- * up to [budgetBytes].
+ * up to [BUDGET_BYTES].
  *
  * Neighbouring words of a line often share a block, and a tap on the same line reads
  * the same blocks again, so the cache answers most reads without inflating anything.
  * The budget bounds memory: a database from before [GlossaryCompactor] still has
  * 4 MiB blocks, and a scan used to inflate dozens of them at once.
  */
-internal class GlossaryReader(
-    private val database: SqliteDatabase,
-    private val budgetBytes: Int = 4 * 1024 * 1024,
-) {
+internal class GlossaryReader(private val database: SqliteDatabase) {
     private val blocks = LinkedHashMap<Long, ByteArray>(64, 0.75f, true)
     private var cachedBytes = 0
 
@@ -54,9 +51,10 @@ internal class GlossaryReader(
             .associate { (it[0] as Number).toLong() to it[1] as ByteArray }
     }
 
-    /** The raw JSON text of [location], for indexing. */
+    /** The raw JSON text of [location], or null when its block is missing or too short. */
     fun text(location: GlossaryLocation): String? {
         val data = block(location.block) ?: return null
+        if (location.offset < 0 || location.offset + location.length > data.size) return null
         return String(data, location.offset, location.length, Charsets.UTF_8)
     }
 
@@ -86,7 +84,7 @@ internal class GlossaryReader(
         cachedBytes += data.size
         // The newest block stays even when it alone is over budget; the caller is about to read it.
         val iterator = blocks.entries.iterator()
-        while (cachedBytes > budgetBytes && blocks.size > 1) {
+        while (cachedBytes > BUDGET_BYTES && blocks.size > 1) {
             val eldest = iterator.next()
             cachedBytes -= eldest.value.size
             iterator.remove()
@@ -95,6 +93,7 @@ internal class GlossaryReader(
 
     private companion object {
         val EMPTY = JsonArray(emptyList())
+        const val BUDGET_BYTES = 4 * 1024 * 1024
 
         /** A full tap shows up to 64 entries; a few taps' worth stay parsed. */
         const val PARSED_ENTRIES = 512

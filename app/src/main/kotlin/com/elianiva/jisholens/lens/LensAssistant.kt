@@ -24,8 +24,7 @@ import com.elianiva.jisholens.JishoLensApp
 /**
  * The way in while another app is on screen. With Jisho Lens set as the digital assistant,
  * the assistant gesture makes Android take a screenshot before anything else draws, and
- * [LensSession] hands it to [LensActivity]. There is no consent dialog, no running session,
- * and no wait for the screen to settle.
+ * [LensSession] hands it to [LensActivity].
  */
 class LensInteractionService : VoiceInteractionService() {
     override fun onReady() {

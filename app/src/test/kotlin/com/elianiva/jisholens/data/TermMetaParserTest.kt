@@ -13,15 +13,6 @@ class TermMetaParserTest {
         val accent = accents.single()
         assertEquals("たべる", accent.reading)
         assertEquals(2, accent.position)
-        assertEquals(listOf("devoice"), accent.tags)
-    }
-
-    @Test
-    fun `reads a bare pitch array`() {
-        val accent = TermMetaParser.pitch("""[{"position":0}]""").single()
-        assertEquals("", accent.reading)
-        assertEquals(0, accent.position)
-        assertTrue(accent.tags.isEmpty())
     }
 
     @Test

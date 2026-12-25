@@ -2,9 +2,21 @@ package com.elianiva.jisholens.dictionary
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+
+/** What Jitendex and the yomidevs JMdict say an element is, such as `example-sentence`. */
+fun roleOf(element: JsonObject): String? =
+    ((element["data"] as? JsonObject)?.get("content") as? JsonPrimitive)?.contentOrNull
+
+/** Structured content lets `content` be one element instead of an array, so list and table code reads both. */
+fun childrenOf(content: JsonElement?): List<JsonElement> = when (content) {
+    null, JsonNull -> emptyList()
+    is JsonArray -> content
+    else -> listOf(content)
+}
 
 /**
  * Turns Yomitan glossary and meaning JSON into readable text in one pass.
@@ -30,7 +42,6 @@ object Glossary {
             is JsonArray -> glossary.forEach { senseItems(it, out) }
             is JsonPrimitive -> if (glossary.isString) out.add(glossary.content)
             is JsonObject -> collectGlossaryLists(glossary, out)
-            else -> Unit
         }
     }
 
@@ -47,22 +58,18 @@ object Glossary {
         when (element) {
             is JsonArray -> element.forEach { collectGlossaryLists(it, out, joined) }
             is JsonObject -> {
-                val marker = ((element["data"] as? JsonObject)?.get("content") as? JsonPrimitive)?.contentOrNull
+                val marker = roleOf(element)
                 val content = element["content"]
                 when {
                     marker == "glossary" -> {
-                        val items = when (content) {
-                            is JsonArray -> content.map { text(it) }
-                            null -> emptyList()
-                            else -> listOf(text(content))
-                        }.filter(String::isNotBlank)
+                        val items = childrenOf(content).map { text(it) }.filter(String::isNotBlank)
                         if (joined) {
                             if (items.isNotEmpty()) out.add(items.joinToString(", "))
                         } else {
                             out.addAll(items)
                         }
                     }
-                    marker == "extra-info" || marker == "attribution" -> Unit
+                    marker in droppedSections -> Unit
                     content != null -> collectGlossaryLists(content, out, joined)
                 }
             }
@@ -260,8 +267,8 @@ object Glossary {
         return true
     }
 
-    /** Decoded value of a string span. */
-    private fun decode(json: CharSequence, start: Int, end: Int): String {
+    /** Decoded value of the string at [start, end), including its quotes. */
+    internal fun decode(json: CharSequence, start: Int, end: Int): String {
         val builder = StringBuilder(end - start)
         decodeInto(json, start, end, builder)
         return builder.toString()

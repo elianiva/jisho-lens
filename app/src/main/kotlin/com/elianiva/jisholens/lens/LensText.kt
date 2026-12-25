@@ -4,40 +4,30 @@ import android.graphics.Rect
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 
 /**
- * One run of Japanese text, with the box of every character when the source knows it.
+ * One run of Japanese text, with the box of every character.
  *
  * A run is one visual row, or several rows when the text wraps from one into the next,
  * so a word or sentence cut by the wrap reads as one. [rows] holds each visual row with
  * the index of its first character; [rect] covers them all.
  *
- * [characters] is either empty or exactly [text].length long. A non-empty list is what
- * makes a tap land on the character under the finger; the fallback maps the tap across
- * the whole line.
+ * [characters] is exactly [text].length long.
  */
 data class LensLine(
     val text: String,
     val rect: Rect,
-    val characters: List<Rect> = emptyList(),
+    val characters: List<Rect>,
     val rows: List<LensRow> = listOf(LensRow(0, rect)),
 ) {
     /** True for a column of vertical text, read top to bottom. */
     val vertical: Boolean get() = rows.first().rect.let { it.height() > it.width() * 3 / 2 && text.length > 1 }
 
-    /** The text of [row]. */
     fun rowText(row: Int): String = text.substring(rows[row].start, rows.getOrNull(row + 1)?.start ?: text.length)
 }
 
 /** One visual row of a [LensLine], starting at character [start]. */
 data class LensRow(val start: Int, val rect: Rect)
-
-/** True when [other] is this same line of text, allowing a few pixels of drift between reads. */
-internal fun LensLine.sameAs(other: LensLine): Boolean =
-    text == other.text &&
-        abs(rect.centerX() - other.rect.centerX()) <= 8 &&
-        abs(rect.centerY() - other.rect.centerY()) <= 8
 
 /** The line with the row nearest ([x], [y]): the one under the finger, or the closest within one row height. */
 internal fun lensLineAt(lines: List<LensLine>, x: Float, y: Float): Int {
@@ -67,34 +57,25 @@ private fun outside(value: Float, from: Int, to: Int): Float = when {
     else -> 0f
 }
 
-/**
- * The character of this line under [x]. When the source gave character boxes, the box
- * under the finger wins; otherwise the position is proportional across the line.
- */
+/** The character of this line at ([x], [y]), or the nearest one when no box holds the point. */
 internal fun LensLine.characterAt(x: Float, y: Float): Int {
-    if (text.isEmpty()) return 0
-    if (characters.size == text.length) {
-        val inside = characters.indexOfFirst { x >= it.left && x <= it.right && y >= it.top && y <= it.bottom }
-        if (inside >= 0) return inside
-        // The nearest row first, then the nearest character along it.
-        val row = rows.indices.minBy { index ->
-            val r = rows[index].rect
-            if (vertical) abs(r.exactCenterX() - x) else abs(r.exactCenterY() - y)
-        }
-        val from = rows[row].start
-        val to = rows.getOrNull(row + 1)?.start ?: text.length
-        return (from until to).minBy { index ->
-            if (vertical) abs(characters[index].exactCenterY() - y) else abs(characters[index].exactCenterX() - x)
-        }
+    val inside = characters.indexOfFirst { x >= it.left && x <= it.right && y >= it.top && y <= it.bottom }
+    if (inside >= 0) return inside
+    // The nearest row first, then the nearest character along it.
+    val row = rows.indices.minBy { index ->
+        val r = rows[index].rect
+        if (vertical) abs(r.exactCenterX() - x) else abs(r.exactCenterY() - y)
     }
-    if (rect.width() <= 0) return 0
-    val ratio = ((x - rect.left) / rect.width()).coerceIn(0f, 0.999f)
-    return (ratio * text.length).toInt().coerceIn(0, text.lastIndex)
+    val from = rows[row].start
+    val to = rows.getOrNull(row + 1)?.start ?: text.length
+    return (from until to).minBy { index ->
+        if (vertical) abs(characters[index].exactCenterY() - y) else abs(characters[index].exactCenterX() - x)
+    }
 }
 
 /** The nearest non-space character, so a tap in the gap between words still finds one. */
 internal fun LensLine.nearestWordOffset(offset: Int): Int {
-    if (text.isEmpty() || !text[offset].isWhitespace()) return offset
+    if (!text[offset].isWhitespace()) return offset
     for (distance in 1..text.length) {
         val left = offset - distance
         if (left >= 0 && !text[left].isWhitespace()) return left
@@ -114,19 +95,13 @@ internal fun LensLine.wordRect(start: Int, end: Int): Rect {
     if (from == to) return rect
     val row = rows.indexOfLast { it.start <= from }
     rows.getOrNull(row + 1)?.let { next -> to = min(to, next.start) }
-    if (characters.size == text.length) {
-        val selected = characters.subList(from, to)
-        return Rect(
-            selected.minOf { it.left },
-            selected.minOf { it.top },
-            selected.maxOf { it.right },
-            selected.maxOf { it.bottom },
-        )
-    }
-    if (text.isEmpty() || rect.width() <= 0) return rect
-    val left = rect.left + (rect.width() * from / text.length.toFloat()).roundToInt()
-    val right = rect.left + (rect.width() * to / text.length.toFloat()).roundToInt()
-    return Rect(left, rect.top, max(left + 1, right), rect.bottom)
+    val selected = characters.subList(from, to)
+    return Rect(
+        selected.minOf { it.left },
+        selected.minOf { it.top },
+        selected.maxOf { it.right },
+        selected.maxOf { it.bottom },
+    )
 }
 
 /**
@@ -182,7 +157,7 @@ internal fun mergeWrappedLines(lines: List<LensLine>): List<LensLine> {
  * own readings, and a finger aimed at the word should not land on its reading.
  */
 private fun LensLine.isFuriganaOf(base: LensLine): Boolean {
-    if (this === base || text.isEmpty() || text.any { it.code !in 0x3041..0x30FF }) return false
+    if (this === base || text.any { it.code !in 0x3041..0x30FF }) return false
     val a = rect
     val b = base.rect
     return if (base.vertical) {
@@ -263,7 +238,6 @@ private fun LensLine.thickness(): Float = (if (vertical) rect.width() else rect.
  * of one character has no advance.
  */
 private fun LensLine.advance(): Float? {
-    if (characters.size != text.length) return null
     val advances = (1 until text.length)
         .filter { fullWidth(text[it - 1]) && fullWidth(text[it]) }
         .map { (if (vertical) characters[it].top - characters[it - 1].top else characters[it].left - characters[it - 1].left).toFloat() }
@@ -292,14 +266,13 @@ private fun gap(row: Rect, next: Rect, vertical: Boolean): Float =
 
 private fun LensLine.join(next: LensLine, newRow: Boolean): LensLine {
     val bounds = Rect(rect).apply { union(next.rect) }
-    val boxes = if (characters.size == text.length && next.characters.size == next.text.length) characters + next.characters else emptyList()
     val rows = if (newRow) {
         rows + next.rows.map { it.copy(start = it.start + text.length) }
     } else {
         // One row: the last row of this piece grows to cover the next piece.
         rows.dropLast(1) + rows.last().copy(rect = Rect(rows.last().rect).apply { union(next.rect) })
     }
-    return LensLine(text = text + next.text, rect = bounds, characters = boxes, rows = rows)
+    return LensLine(text = text + next.text, rect = bounds, characters = characters + next.characters, rows = rows)
 }
 
 /** Rows top to bottom, columns of vertical text right to left. */

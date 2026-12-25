@@ -55,7 +55,6 @@ import com.elianiva.jisholens.ui.components.LocalDecorativeMotion
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import com.elianiva.jisholens.ui.theme.palette
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -129,7 +128,7 @@ private const val EXPANDED_BREAKPOINT_DP = 840
 fun AppRoot(
     container: AppContainer,
     pendingScanPath: String?,
-    onScanConsumed: () -> Unit = {},
+    onScanConsumed: () -> Unit,
 ) {
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
     val stored by container.dictionaries.collectAsStateWithLifecycle()
@@ -140,12 +139,7 @@ fun AppRoot(
     val loaded = settings ?: return
     val dictionaries = stored ?: return
 
-    JishoLensTheme(
-        darkTheme = loaded.theme.isDark(isSystemInDarkTheme()),
-        dynamicColor = loaded.dynamicColor,
-        unitColor = loaded.unitColor,
-        headwordTypeface = headwordTypeface,
-    ) {
+    JishoLensTheme(loaded, headwordTypeface) {
         val navController = rememberNavController()
         val context = LocalContext.current
         // Decided once: a new start destination resets the graph, which would close onboarding

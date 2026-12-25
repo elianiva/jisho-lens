@@ -6,6 +6,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 sealed interface ImportState {
+    /** True while an archive is on its way in. */
+    val running: Boolean get() = this is Copying || this is Downloading || this is Importing
+
     data object Idle : ImportState
     data class Copying(val name: String, val bytes: Long, val total: Long?) : ImportState
     data class Downloading(val name: String, val bytes: Long, val total: Long?) : ImportState

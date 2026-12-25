@@ -9,7 +9,7 @@ kotlin {
 }
 
 // Pure JVM module: no Android imports, so the importer and lookup run in unit
-// tests and in a desktop CLI, and can be reused by the future Compose app.
+// tests and in a desktop CLI.
 dependencies {
     api(libs.kotlinx.serialization.json)
     // Morphological segmentation. The IPADIC model ships in the artifact.

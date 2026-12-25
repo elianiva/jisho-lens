@@ -36,7 +36,7 @@ class CandidateRankingTest {
     }
 
     @Test
-    fun `an unranked entry loses to a ranked one with the same score`() {
+    fun `an unranked entry loses to a ranked one, even with a higher score`() {
         val ranked = rankEntries(listOf(entry(1, null, score = 9.0), entry(2, 900.0, score = 1.0)))
         assertEquals(listOf(2L, 1L), ranked.map { it.termId })
     }

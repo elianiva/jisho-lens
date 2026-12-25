@@ -68,32 +68,27 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
         onReader { changed() }
     }
 
-    suspend fun dictionaries(): List<DictionaryRecord> = onDb { store.list() }
+    suspend fun dictionaries(): List<DictionaryRecord> = onReader { store.list() }
 
-    suspend fun lookup(text: String): List<Entry> = onDb { entries(lookup.lookup(text.trim())) }
+    suspend fun lookup(text: String): List<Entry> = onReader { entries(lookup.lookup(text.trim())) }
 
-    suspend fun search(text: String): List<Entry> = onDb { entries(lookup.search(text.trim())) }
+    suspend fun search(text: String): List<Entry> = onReader { entries(lookup.search(text.trim())) }
 
     /** The word a glossary link points at: its exact entries, or the best search hits. */
     suspend fun linked(text: String): List<Entry> = lookup(text).ifEmpty { search(text) }
 
     /** The first dictionary's row for [character]. The others fill the statistics it leaves out. */
-    suspend fun kanji(character: String): KanjiDetail? = onDb {
+    suspend fun kanji(character: String): KanjiDetail? = onReader {
         lookup.kanji(character.trim())
             .map { row -> row.toDetail { name -> tagNote(row.dictionaryId, name) } }
             .reduceOrNull { first, next -> first.copy(stats = first.stats.orElse(next.stats)) }
     }
 
     /** A short list of words whose expression contains [character], most common first. */
-    suspend fun kanjiWords(character: String, limit: Int = 8): List<Entry> = onDb {
-        if (limit <= 0) return@onDb emptyList()
+    suspend fun kanjiWords(character: String): List<Entry> = onReader {
         entries(lookup.termsContaining(character.trim(), limit = 40))
-            .sortedWith(
-                compareBy<Entry> { it.frequency == null }
-                    .thenBy { it.frequency ?: Double.MAX_VALUE }
-                    .thenBy { it.expression.length },
-            )
-            .take(limit)
+            .sortedWith(compareBy<Entry, Double?>(nullsLast()) { it.frequency }.thenBy { it.expression.length })
+            .take(8)
     }
 
     /**
@@ -105,13 +100,13 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
         var offset = 0
         while (found.size < limit && offset < COMMON_DEPTH) {
             // One page per turn, so a tap elsewhere never waits behind the whole walk.
-            val page = onDb { store.mostCommon(COMMON_PAGE, offset, from) }
+            val page = onReader { store.mostCommon(COMMON_PAGE, offset, from) }
             if (page.isEmpty()) break
             offset += page.size
             for (word in page) {
                 if (found.size >= limit) break
                 if (word in skip || word in found || word.length == 1 && word[0] in '぀'..'ヿ') continue
-                val entry = onDb {
+                val entry = onReader {
                     val term = lookup.lookup(word, limit = 4).firstOrNull { it.expression == word }
                     term?.takeUnless(::isGrammar)?.let { entries(listOf(it)).single() }
                 }
@@ -123,7 +118,7 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
     }
 
     /** Every word in [text]. Without [glossaries] it is about three times as fast, and the entries have none. */
-    suspend fun scan(text: String, glossaries: Boolean = true): List<ScanWord> = onDb {
+    suspend fun scan(text: String, glossaries: Boolean = true): List<ScanWord> = onReader {
         val matches = lookup.scan(text, glossaries = glossaries)
         val entriesById = entries(matches.flatMap { it.results })
             .associateBy { it.termId }
@@ -138,8 +133,8 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
      * uses this instead of [scan] so the card can offer 日本 alongside the longer
      * 日本語 that [scan] would greedily keep.
      */
-    suspend fun scanAt(text: String, offset: Int, limit: Int = 8): List<ScanWord> = onDb {
-        val matches = lookup.scanAt(text, offset, limit = limit)
+    suspend fun scanAt(text: String, offset: Int): List<ScanWord> = onReader {
+        val matches = lookup.scanAt(text, offset)
         val entriesById = entries(matches.flatMap { it.results })
             .associateBy { it.termId }
         matches.map { match -> match.toScanWord(entriesById) }.map { it.copy(entries = rankEntries(it.entries)) }
@@ -165,7 +160,6 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
 
     suspend fun import(
         archiveFile: File,
-        alias: String? = null,
         onProgress: (String) -> Unit = {},
         shouldContinue: () -> Boolean = { true },
     ): ImportSummary = onWriter {
@@ -174,21 +168,19 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
                 database = database.sqlite,
                 onProgress = onProgress,
                 shouldContinue = shouldContinue,
-            ).import(archive, alias)
+            ).import(archive)
         }.also { database.checkpoint() }
     }.also { onReader { changed() } }
 
     /** Rebuilds the search index from the stored glossaries; nothing is downloaded. Returns the terms indexed. */
     suspend fun reindex(id: Long): Int = onWriter { FtsReindexer(database.sqlite).reindex(id) }
 
-    suspend fun media(dictionaryId: Long, path: String): ByteArray? = onDb {
+    suspend fun media(dictionaryId: Long, path: String): ByteArray? = onReader {
         store.media(dictionaryId, path)?.data
     }
 
-    /** A read: lookups, listings, and every cache. */
-    private suspend fun <T> onDb(block: () -> T): T = withContext(readDispatcher) { block() }
-
-    private suspend fun <T> onReader(block: () -> T): T = onDb(block)
+    /** Lookups, listings, and every cache. */
+    private suspend fun <T> onReader(block: () -> T): T = withContext(readDispatcher) { block() }
 
     private suspend fun <T> onWriter(block: () -> T): T = withContext(writeDispatcher) { block() }
 
@@ -269,7 +261,7 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
 
     /** One pass over `term_meta` for every expression in [terms]. */
     private fun termMeta(terms: List<TermResult>): TermMeta {
-        val expressions = terms.flatMap { listOf(it.expression, it.reading) }.toSet()
+        val expressions = terms.mapTo(HashSet()) { it.expression }
         val frequencies = HashMap<String, MutableList<TermFrequency>>()
         val pitches = HashMap<String, MutableList<PitchAccent>>()
         for (record in store.termMeta(expressions)) {
@@ -295,7 +287,6 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
         start = start,
         end = end,
         entries = results.mapNotNull { entriesById[it.termId] },
-        exact = exact,
         priority = priority,
     )
 }

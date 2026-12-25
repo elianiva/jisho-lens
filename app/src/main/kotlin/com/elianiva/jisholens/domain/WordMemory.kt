@@ -38,7 +38,7 @@ data class WordMemory(
 fun wordKey(expression: String, reading: String): String = "$expression\t$reading"
 
 /** Where a word was met before the sentence on screen, and how many times it was looked up in all. */
-data class EarlierMeeting(val lookups: Int, val context: WordContext?, val at: Long)
+data class EarlierMeeting(val lookups: Int, val context: WordContext?)
 
 const val MAX_WORDS = 1_000
 const val RECALLS_PER_DAY = 10
@@ -111,11 +111,13 @@ fun recallQueue(memories: List<WordMemory>, known: Set<String>, now: Long, zone:
 }
 
 /** Words looked up more than once that are neither known nor in Anki, the most looked up first. */
-fun recurringWords(memories: List<WordMemory>, known: Set<String>, limit: Int): List<WordMemory> =
+fun recurringWords(memories: List<WordMemory>, known: Set<String>): List<WordMemory> =
     memories
         .filter { it.times.size > 1 && it.worthLearning(known) && it.gloss.isNotEmpty() }
         .sortedWith(compareByDescending<WordMemory> { it.times.size }.thenBy(nullsLast()) { it.frequency })
-        .take(limit)
+        .take(MAX_RECURRING)
+
+private const val MAX_RECURRING = 4
 
 /** Not known, not in Anki, and not a lone kana, which is nearly always a particle. */
 private fun WordMemory.worthLearning(known: Set<String>): Boolean =
@@ -130,14 +132,16 @@ fun lookupLevel(memories: List<WordMemory>): Double {
     return if (ranks.size < 8) 0.0 else ranks[ranks.size / 4]
 }
 
-/** How many words were looked up on each of the last [days] days, today last. */
-fun lookupsPerDay(memories: List<WordMemory>, now: Long, zone: ZoneId, days: Int = 7): List<Int> {
+private const val DAYS_COUNTED = 7
+
+/** How many words were looked up on each of the last [DAYS_COUNTED] days, today last. */
+fun lookupsPerDay(memories: List<WordMemory>, now: Long, zone: ZoneId): List<Int> {
     val today = day(now, zone)
-    val counts = IntArray(days)
+    val counts = IntArray(DAYS_COUNTED)
     for (memory in memories) {
         for (time in memory.times) {
             val back = today - day(time, zone)
-            if (back in 0 until days) counts[days - 1 - back.toInt()]++
+            if (back in 0 until DAYS_COUNTED) counts[DAYS_COUNTED - 1 - back.toInt()]++
         }
     }
     return counts.asList()
@@ -153,6 +157,5 @@ fun WordMemory.earlierMeeting(current: String?, now: Long): EarlierMeeting? {
     return EarlierMeeting(
         lookups = earlier.size + 1,
         context = contexts.firstOrNull { it.text != current },
-        at = earlier.first(),
     )
 }

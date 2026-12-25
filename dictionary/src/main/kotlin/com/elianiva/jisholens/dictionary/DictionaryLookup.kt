@@ -117,7 +117,7 @@ class DictionaryLookup(private val database: SqliteDatabase) {
     private fun lookupParts(value: String, limit: Int): List<TermResult> {
         val seen = HashSet<Long>()
         val hits = ArrayList<Hit>()
-        for (match in plan(value, maxLength = 12, limitPerWord = limit)) {
+        for (match in plan(value, limitPerWord = limit)) {
             for (hit in match.hits) {
                 if (hits.size >= limit) return results(hits)
                 if (seen.add(hit.row.id)) hits.add(hit)
@@ -137,18 +137,17 @@ class DictionaryLookup(private val database: SqliteDatabase) {
      * batch, and a word that the dictionary cannot resolve is left out so it
      * cannot hide its neighbours.
      *
-     * [maxLength] bounds the character-prefix candidates of [scanAt]. The
-     * tokenizer decides whole words here, so a long name is not cut short.
+     * The tokenizer decides whole words here, so a long name is not cut short.
      *
      * Reading and parsing the glossaries takes most of a scan. A caller that only needs
      * the words passes [glossaries] false, and every result has an empty glossary.
      */
-    fun scan(text: String, maxLength: Int = 12, limitPerWord: Int = 6, glossaries: Boolean = true): List<ScanMatch> =
-        matches(plan(text, maxLength, limitPerWord), glossaries)
+    fun scan(text: String, limitPerWord: Int = 6, glossaries: Boolean = true): List<ScanMatch> =
+        matches(plan(text, limitPerWord), glossaries)
 
-    private fun plan(text: String, maxLength: Int, limitPerWord: Int): List<PlannedMatch> {
+    private fun plan(text: String, limitPerWord: Int): List<PlannedMatch> {
         if (text.isEmpty() || limitPerWord <= 0) return emptyList()
-        val key = "$maxLength|$limitPerWord|$text"
+        val key = "$limitPerWord|$text"
         plansByLine[key]?.let { return it }
         val tokens = tokens(text)
         if (tokens.isEmpty()) return emptyList()
@@ -180,8 +179,8 @@ class DictionaryLookup(private val database: SqliteDatabase) {
      *  * the segmented word under the tap, and any conjugation chain that
      *    contains it;
      *  * compound headwords that contain the tap;
-     *  * every dictionary-sized prefix that starts at the tapped character, so
-     *    a surface longer than any headword still offers its parts.
+     *  * every prefix of up to [maxLength] characters that starts at the tapped
+     *    character, so a surface longer than any headword still offers its parts.
      *
      * They are ordered by how well they match the tap: the word [scan] segments
      * around the tap leads wherever the tap landed in it (算 in 予算案 answers
@@ -202,15 +201,13 @@ class DictionaryLookup(private val database: SqliteDatabase) {
 
     private fun planTap(text: String, offset: Int, maxLength: Int, limit: Int): List<PlannedMatch> {
         val tokens = tokens(text)
-        if (tokens.isEmpty()) return emptyList()
         val spans = segmenter.tapSpans(text, tokens, offset, maxLength)
-        if (spans.isEmpty()) return emptyList()
         val chains = spans.filter { it.chain }.map { it.span }
-        val prefixes = spans.filterNot { it.aligned || it.chain }.map { it.span }
+        val prefixes = spans.filterNot { it.aligned }.map { it.span }
         // The line's own segmentation decides which word leads. Its spans join this
         // batch, so the whole tap costs one query on a line not read before.
         val lineChains = segmenter.chainSpans(text, tokens)
-        val lineKey = "$maxLength|$limit|$text"
+        val lineKey = "$limit|$text"
         val lineSurfaces = if (lineKey in plansByLine) emptyList() else segmenter.exactSpans(text, tokens).map { it.surface }
         val lexicon = Lexicon(
             exactSurfaces = spans.map { it.span.surface },
@@ -245,7 +242,7 @@ class DictionaryLookup(private val database: SqliteDatabase) {
         // helpers such as いる in 見ています stay part of the verb before them.
         val tapped = tokens.firstOrNull { offset >= it.start && offset < it.end }
         val subsidiary = tapped != null && tapped.partOfSpeech(1) == "非自立" && tapped.baseForm in STANDALONE_HELPERS
-        val word = plan(text, maxLength, limit)
+        val word = plan(text, limit)
             .firstOrNull { offset >= it.span.start && offset < it.span.end }
             ?.takeUnless { subsidiary && it.span.start < tapped!!.start }
         if (word != null && candidates.none { it.span.start == word.span.start && it.span.end == word.span.end }) {
@@ -330,11 +327,7 @@ class DictionaryLookup(private val database: SqliteDatabase) {
 
         val seen = exact.mapTo(HashSet(exact.size)) { it.termId }
         val extra = ArrayList<Hit>()
-        val formsByText = LinkedHashMap<String, MutableList<Deinflection>>()
-        for (form in forms) {
-            formsByText.getOrPut(form.text) { ArrayList() }.add(form)
-        }
-        for ((formText, textForms) in formsByText) {
+        for ((formText, textForms) in forms.groupBy { it.text }) {
             if (exact.size + extra.size >= limit) break
             val formQuery = FtsText.buildQuery(formText) ?: continue
             for (row in ftsRows(formQuery, limit)) {
@@ -368,7 +361,7 @@ class DictionaryLookup(private val database: SqliteDatabase) {
      * between dictionaries, and ties keep the score order the query already gave.
      */
     private fun rankByGloss(query: String, results: List<TermResult>): List<Pair<Int, TermResult>> {
-        val wanted = query.trim().lowercase()
+        val wanted = query.lowercase()
         val word = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(wanted) + "(?![\\p{L}\\p{N}])")
         return results
             .groupByTo(LinkedHashMap()) { it.dictionaryId }
@@ -401,24 +394,29 @@ class DictionaryLookup(private val database: SqliteDatabase) {
 
     /** Deinflected entries of a single input, longest dictionary form first. */
     private fun lookupDeinflected(forms: List<Deinflection>, limit: Int): List<Hit> {
-        val values = LinkedHashSet<String>()
-        for (form in forms) values.addAll(variants(form.text))
+        val rows = rows(forms.flatMapTo(LinkedHashSet<String>()) { variants(it.text) })
+        return formHits(rows, forms).sortedWith(
+            compareByDescending<Hit> { it.deinflection?.text?.length ?: 0 }
+                .thenByDescending { it.row.score }
+                .thenBy { it.row.expression.length }
+                .thenBy { it.row.expression },
+        ).take(limit)
+    }
+
+    /** The first [limit] of [rows] that one of [forms] spells and fits, each with that form. */
+    private fun formHits(rows: Map<String, List<TermRow>>, forms: List<Deinflection>, limit: Int = Int.MAX_VALUE): List<Hit> {
         val hits = ArrayList<Hit>()
         val folded = forms.map { Kana.toHiragana(it.text) }
-        for (row in union(rows(values), values)) {
+        for (row in union(rows, forms.flatMapTo(LinkedHashSet<String>()) { variants(it.text) })) {
             // A form spelled as the headword goes before one that only shares its reading.
             val form = formFor(row, forms, folded, Kana.toHiragana(row.expression))
                 ?: formFor(row, forms, folded, Kana.toHiragana(row.reading))
                 ?: continue
             hits.add(Hit(row, form))
+            // Fitting a row can read its glossary, so stop at the limit.
+            if (hits.size >= limit) break
         }
-        hits.sortWith(
-            compareByDescending<Hit> { it.deinflection?.text?.length ?: 0 }
-                .thenByDescending { it.row.score }
-                .thenBy { it.row.expression.length }
-                .thenBy { it.row.expression },
-        )
-        return hits.take(limit)
+        return hits
     }
 
     /** The first of [forms], whose kana-folded texts are [folded], that spells [text] and fits [row]. */
@@ -477,19 +475,7 @@ class DictionaryLookup(private val database: SqliteDatabase) {
                 if (found.isNotEmpty()) seeded[surface] = found.map(::Hit)
             }
             for ((surface, forms) in formsBySurface) {
-                val formValues = LinkedHashSet<String>()
-                for (form in forms) formValues.addAll(variants(form.text))
-                val hits = ArrayList<Hit>(2)
-                val folded = forms.map { Kana.toHiragana(it.text) }
-                for (row in union(rows, formValues)) {
-                    val expression = Kana.toHiragana(row.expression)
-                    val reading = Kana.toHiragana(row.reading)
-                    val form = forms.indices.firstOrNull { index ->
-                        (folded[index] == expression || folded[index] == reading) && matchesForm(row, forms[index])
-                    }?.let(forms::get) ?: continue
-                    hits.add(Hit(row, form))
-                    if (hits.size >= limitPerWord) break
-                }
+                val hits = formHits(rows, forms, limitPerWord)
                 if (hits.isNotEmpty()) deinflected[surface] = hits
             }
         }
@@ -558,8 +544,7 @@ class DictionaryLookup(private val database: SqliteDatabase) {
     /**
      * The rows found under any of [values], without repeats, best first. On a tie, a
      * headword spelled as one of [values] goes before a row that only shares its
-     * reading, so the particle は leads 歯; then the matched text and the row id decide,
-     * which is the order SQLite's index scan used to give.
+     * reading, so the particle は leads 歯; then the matched text and the row id decide.
      */
     private fun union(rows: Map<String, List<TermRow>>, values: Collection<String>): List<TermRow> {
         val merged = LinkedHashMap<Long, TermRow>()
@@ -755,7 +740,7 @@ class DictionaryLookup(private val database: SqliteDatabase) {
             "t.definitionTags, t.termTags, t.rules, t.score, t.sequence, " +
             "t.glossaryBlock, t.glossaryOffset, t.glossaryLength, t.glossaryPartsOfSpeech"
 
-        /** The order every query used: dictionary priority, then score, then the shorter headword. */
+        /** Dictionary priority, then score, then the shorter headword. */
         val ROW_ORDER: Comparator<TermRow> = compareBy<TermRow> { it.priority }
             .thenByDescending { it.score }
             .thenBy { it.expression.length }

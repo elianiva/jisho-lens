@@ -18,11 +18,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -69,6 +67,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.elianiva.jisholens.data.AppContainer
 import com.elianiva.jisholens.domain.Entry
+import com.elianiva.jisholens.ui.components.BigCatHeader
 import com.elianiva.jisholens.ui.components.CandidateSheet
 import com.elianiva.jisholens.ui.components.ExpandedEntrySheet
 import com.elianiva.jisholens.ui.components.FieldHeader
@@ -79,7 +78,6 @@ import com.elianiva.jisholens.ui.components.LocalSharedEntryVisibility
 import com.elianiva.jisholens.ui.components.MascotMood
 import com.elianiva.jisholens.ui.components.PawLoader
 import com.elianiva.jisholens.ui.components.PillButton
-import com.elianiva.jisholens.ui.components.RisingCat
 import com.elianiva.jisholens.ui.components.SoftCircleButton
 import com.elianiva.jisholens.ui.components.highlight
 import com.elianiva.jisholens.ui.components.rememberTextSpeaker
@@ -93,18 +91,18 @@ import com.elianiva.jisholens.ui.theme.palette
 @Composable
 fun ReaderScreen(
     container: AppContainer,
-    onOpenKanji: ((String) -> Unit)? = null,
+    onOpenKanji: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val viewModel: ReaderViewModel = viewModel(
         factory = viewModelFactory {
             initializer {
-                ReaderViewModel(context.applicationContext, container.repository, container.notes, container.history)
+                ReaderViewModel(context.applicationContext, container.repository, container.history)
             }
         },
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val notes by viewModel.savedNotes.collectAsStateWithLifecycle()
+    val notes by container.savedNotes.collectAsStateWithLifecycle()
     val speaker = rememberTextSpeaker()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(viewModel::import)
@@ -125,7 +123,7 @@ fun ReaderScreen(
             val clipboard = context.getSystemService(ClipboardManager::class.java)
             clipboard?.setPrimaryClip(ClipData.newPlainText("Jisho Lens", word))
         },
-        onSaveNote = viewModel::saveNote,
+        onSaveNote = container::saveNote,
         onSpeak = speaker?.let { voice -> { word: String -> voice.speak(word) } },
         onOpenKanji = onOpenKanji,
     )
@@ -145,8 +143,8 @@ fun ReaderContent(
     onCollapse: () -> Unit,
     onClearSelection: () -> Unit,
     onCopy: (String) -> Unit,
+    onSaveNote: (String, String) -> Unit,
     modifier: Modifier = Modifier,
-    onSaveNote: ((String, String) -> Unit)? = null,
     onSpeak: ((String) -> Unit)? = null,
     onOpenKanji: ((String) -> Unit)? = null,
 ) {
@@ -204,15 +202,12 @@ private fun ReaderPage(
     onExpand: () -> Unit,
     onClearSelection: () -> Unit,
     onCopy: (String) -> Unit,
-    onSaveNote: ((String, String) -> Unit)?,
+    onSaveNote: (String, String) -> Unit,
     onSpeak: ((String) -> Unit)?,
 ) {
     Column(Modifier.fillMaxSize()) {
         if (state.lines.isEmpty()) {
-            FieldHeader {
-                Spacer(Modifier.statusBarsPadding().height(218.dp))
-                RisingCat(236.dp, if (state.error != null) MascotMood.Oops else if (state.loading) MascotMood.Looking else MascotMood.Idle)
-            }
+            BigCatHeader(if (state.error != null) MascotMood.Oops else if (state.loading) MascotMood.Looking else MascotMood.Idle)
         } else {
             ReaderHeader(state, onOpenFile)
         }
@@ -294,13 +289,10 @@ private fun ReaderPage(
                                         selectedCandidate = state.selectedCandidate,
                                         note = state.entries.firstOrNull()?.let { entry -> notes[entry.expression] }.orEmpty(),
                                         onSelectCandidate = onSelectCandidate,
-                                                                onExpand = onExpand,
+                                        onExpand = onExpand,
                                         onClearSelection = onClearSelection,
                                         onCopy = onCopy,
-                                                                onSpeak = onSpeak,
-                                        onSpeakSentence = state.context
-                                            ?.takeIf { onSpeak != null }
-                                            ?.let { sentence -> { onSpeak?.invoke(sentence.text) } },
+                                        onSpeak = onSpeak,
                                         onSaveNote = onSaveNote,
                                         modifier = Modifier.padding(top = Space.xxxl),
                                         context = state.context,
@@ -359,12 +351,11 @@ private fun ReaderLine(
 ) {
     var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
     // The tapped word is marked like a word to recall.
-    val range = selection?.takeIf { it.first >= 0 && it.last < text.length && !it.isEmpty() }
     val ink = MaterialTheme.palette.onCandy
-    val marked = remember(text, range, ink) {
+    val marked = remember(text, selection, ink) {
         buildAnnotatedString {
             append(text)
-            if (range != null) addStyle(SpanStyle(color = ink), range.first, range.last + 1)
+            if (selection != null) addStyle(SpanStyle(color = ink), selection.first, selection.last + 1)
         }
     }
     Text(
@@ -377,7 +368,7 @@ private fun ReaderLine(
                     layout?.let { onTap(it.getOffsetForPosition(position)) }
                 }
             }
-            .then(if (range != null) Modifier.highlight(layout, range.first, range.last + 1, MaterialTheme.palette.lemon) else Modifier),
+            .then(if (selection != null) Modifier.highlight(layout, selection.first, selection.last + 1, MaterialTheme.palette.lemon) else Modifier),
         style = MaterialTheme.typography.bodyLarge.headword.copy(fontSize = 21.sp, lineHeight = 38.sp, fontWeight = FontWeight.Medium),
         onTextLayout = { layout = it },
     )

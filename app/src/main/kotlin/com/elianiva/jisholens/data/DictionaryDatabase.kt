@@ -12,7 +12,7 @@ import java.io.File
  * search keep answering during both.
  */
 class DictionaryDatabase(context: Context) {
-    private val file: File = context.getDatabasePath(DB_NAME)
+    private val file: File = context.getDatabasePath("jisho.db")
     private val driver = BundledSQLiteDriver()
 
     /** Imports, removals, and settings changes. Opening it creates or upgrades the schema. */
@@ -21,28 +21,25 @@ class DictionaryDatabase(context: Context) {
     /** Lookups and listings. It opens after [sqlite], so the schema is in place. */
     val reader: SqliteDatabase by lazy {
         sqlite
-        BundledSqliteDatabase(driver.open(file.absolutePath)).also { database ->
-            database.execute("PRAGMA busy_timeout = 5000")
-            database.execute("PRAGMA cache_size = -32000")
-            database.execute("PRAGMA temp_store = MEMORY")
-            database.execute("PRAGMA query_only = 1")
-        }
+        connect().also { it.execute("PRAGMA query_only = 1") }
     }
 
     private fun open(): SqliteDatabase {
         file.parentFile?.mkdirs()
-        val connection = driver.open(file.absolutePath)
-        return BundledSqliteDatabase(connection).also { database ->
+        return connect().also { database ->
             database.execute("PRAGMA journal_mode = WAL")
             database.execute("PRAGMA synchronous = NORMAL")
-            database.execute("PRAGMA busy_timeout = 5000")
-            database.execute("PRAGMA cache_size = -32000")
-            database.execute("PRAGMA temp_store = MEMORY")
             // An import is one transaction, so the WAL grows to the size of everything it
             // wrote. A checkpoint after it truncates the file back to this limit.
             database.execute("PRAGMA journal_size_limit = ${64L * 1024 * 1024}")
             DictionarySchema.ensure(database)
         }
+    }
+
+    private fun connect(): SqliteDatabase = BundledSqliteDatabase(driver.open(file.absolutePath)).also { database ->
+        database.execute("PRAGMA busy_timeout = 5000")
+        database.execute("PRAGMA cache_size = -32000")
+        database.execute("PRAGMA temp_store = MEMORY")
     }
 
     /** Copies the WAL into the database and shrinks it, after an import or a removal. */
@@ -51,8 +48,4 @@ class DictionaryDatabase(context: Context) {
     }
 
     fun fileSize(): Long = file.length()
-
-    companion object {
-        const val DB_NAME = "jisho.db"
-    }
 }

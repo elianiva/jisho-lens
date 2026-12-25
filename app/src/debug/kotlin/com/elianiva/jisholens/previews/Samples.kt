@@ -21,11 +21,11 @@ import kotlinx.serialization.json.JsonArray
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-/** Sample content shared by the previews and the screenshot tests. */
-// The 411 by 891 dp preview screen at the page's 0.411 scale, with the lines where they sat on the old page.
+// The 411 by 891 dp preview screen at the page's 0.411 scale.
 private const val SCREEN_HEIGHT = 2168
 private const val SCREEN_TOP = 803f
 
+/** Sample content shared by the previews and the screenshot tests. */
 internal object Samples {
     private fun glossary(json: String): JsonArray = Json.parseToJsonElement(json) as JsonArray
 
@@ -177,21 +177,18 @@ internal object Samples {
     )
 
     val dictionaries = listOf(
-        DictionaryRecord(1, "Jitendex", "2026-10-01", 3, true, true, 0, null, 0L, true, true, mapOf("terms" to 295_132, "kanji" to 0)),
-        DictionaryRecord(2, "JMdict (English)", "2026.10.29", 3, true, true, 1, null, 0L, true, true, mapOf("terms" to 214_880)),
-        DictionaryRecord(3, "KANJIDIC", "2026-06", 3, false, false, 2, null, 0L, true, true, mapOf("kanji" to 13_108)),
+        DictionaryRecord(1, "Jitendex", "2026-10-01", 3, true, 0, null, 0L, mapOf("terms" to 295_132, "kanji" to 0)),
+        DictionaryRecord(2, "JMdict (English)", "2026.10.29", 3, true, 1, null, 0L, mapOf("terms" to 214_880)),
+        DictionaryRecord(3, "KANJIDIC", "2026-06", 3, false, 2, null, 0L, mapOf("kanji" to 13_108)),
         DictionaryRecord(
             id = 4,
             title = "Jiten",
             revision = "26-11-01",
             formatVersion = 3,
-            sequenced = false,
             enabled = true,
             priority = 3,
             alias = null,
             importDate = 0L,
-            importSuccess = true,
-            prefixWildcardsSupported = false,
             counts = mapOf("termMeta" to 591_886),
             frequencyMode = "rank-based",
             termMetaModes = setOf("freq"),
@@ -201,19 +198,15 @@ internal object Samples {
             title = "Wadoku Pitch Accent",
             revision = "20260705.01",
             formatVersion = 3,
-            sequenced = false,
             enabled = true,
             priority = 4,
             alias = null,
             importDate = 0L,
-            importSuccess = true,
-            prefixWildcardsSupported = false,
             counts = mapOf("termMeta" to 409_568),
             termMetaModes = setOf("pitch"),
         ),
     )
 
-    /** The drawn page, built once and shared by the frozen-reader previews. */
     /** The shape of the preview phone, as a screenshot of its whole screen would be. */
     val screenPage: Pair<Bitmap, List<TextLineBox>> by lazy { scanPage(height = SCREEN_HEIGHT, top = SCREEN_TOP) }
 

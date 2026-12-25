@@ -41,7 +41,7 @@ class CompactEntryCardTest {
         )
         compose.setContent {
             JishoLensTheme(dynamicColor = false) {
-                CompactEntryCard(entry = entry, onExpand = {}, modifier = Modifier.width(330.dp))
+                CompactEntryCard(entry = entry, onExpand = {}, modifier = Modifier.width(330.dp), actions = {})
             }
         }
 

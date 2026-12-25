@@ -1,8 +1,7 @@
 package com.elianiva.jisholens.data
 
-import android.app.Application
+import android.app.Activity
 import android.content.Intent
-import androidx.test.core.app.ApplicationProvider
 import com.elianiva.jisholens.dictionary.Furigana
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.PitchAccent
@@ -13,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -65,23 +65,23 @@ class AnkiMiningTest {
 
     @Test
     fun `without AnkiDroid the card goes to the share sheet`() {
-        val app = ApplicationProvider.getApplicationContext<Application>()
-        app.openAnkiEditor(entry, null)
-        val started = shadowOf(app).nextStartedActivity
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        activity.openAnkiEditor(entry, null)
+        val started = shadowOf(activity).nextStartedActivity
         assertNull(started.`package`)
         assertEquals(Intent.ACTION_CHOOSER, started.action)
     }
 
     @Test
     fun `without permission the card opens in AnkiDroid's note editor`() {
-        val app = ApplicationProvider.getApplicationContext<Application>()
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val editor = "org.openintents.action.CREATE_FLASHCARD"
-        shadowOf(app.packageManager).addResolveInfoForIntent(
+        shadowOf(activity.packageManager).addResolveInfoForIntent(
             Intent(editor).setPackage(ANKI_PACKAGE),
             ShadowResolveInfo.newResolveInfo("AnkiDroid", ANKI_PACKAGE, "NoteEditor"),
         )
-        app.openAnkiEditor(entry, WordContext("ラーメンを食べた。", 5, 8))
-        val started = shadowOf(app).nextStartedActivity
+        activity.openAnkiEditor(entry, WordContext("ラーメンを食べた。", 5, 8))
+        val started = shadowOf(activity).nextStartedActivity
         assertEquals(editor, started.action)
         assertEquals(ANKI_PACKAGE, started.`package`)
         assertEquals("食べる（たべる）", started.getStringExtra("SOURCE_TEXT"))

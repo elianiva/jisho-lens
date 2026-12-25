@@ -254,7 +254,7 @@ private fun DeckRow(
     val choices: List<Pair<Long?, String>> = decks.orEmpty().map { it.id to it.name }.let { list ->
         if (list.any { it.second == AnkiDroid.NAME }) list else listOf(null to AnkiDroid.NAME) + list
     }
-    val current = choices.firstOrNull { selected != null && it.first == selected } ?: choices.first { it.second == AnkiDroid.NAME }
+    val current = choices.firstOrNull { it.first == selected } ?: choices.first { it.second == AnkiDroid.NAME }
     GroupRow(
         if (allowed) "Anki deck" else "Allow AnkiDroid access",
         value = if (allowed) current.second else null,

@@ -26,9 +26,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,12 +51,12 @@ import com.elianiva.jisholens.ui.components.EntryActions
 import com.elianiva.jisholens.ui.components.InfoPill
 import com.elianiva.jisholens.ui.components.LargeActionButton
 import com.elianiva.jisholens.ui.components.MascotMood
-import com.elianiva.jisholens.ui.components.NoteEditorDialog
 import com.elianiva.jisholens.ui.components.PageHeader
 import com.elianiva.jisholens.ui.components.PawLoader
 import com.elianiva.jisholens.ui.components.SectionHeader
 import com.elianiva.jisholens.ui.components.TagChip
 import com.elianiva.jisholens.ui.components.TwoFifthsDown
+import com.elianiva.jisholens.ui.components.rememberNoteEditor
 import com.elianiva.jisholens.ui.components.rememberTextSpeaker
 import com.elianiva.jisholens.ui.components.sheetCard
 import com.elianiva.jisholens.ui.theme.Hue
@@ -75,19 +72,19 @@ fun KanjiScreen(
     character: String,
     onBack: () -> Unit,
     onOpenWord: (String) -> Unit,
-    onOpenKanji: ((String) -> Unit)? = null,
-    onOpenDictionaries: (() -> Unit)? = null,
+    onOpenKanji: (String) -> Unit,
+    onOpenDictionaries: () -> Unit,
 ) {
     val viewModel: KanjiViewModel = viewModel(
         key = character,
         factory = viewModelFactory {
             initializer {
-                KanjiViewModel(container.repository, container.notes, character)
+                KanjiViewModel(container.repository, character)
             }
         },
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val notes by viewModel.savedNotes.collectAsStateWithLifecycle()
+    val notes by container.savedNotes.collectAsStateWithLifecycle()
     val speaker = rememberTextSpeaker()
     KanjiContent(
         state = state,
@@ -95,7 +92,7 @@ fun KanjiScreen(
         onOpenWord = onOpenWord,
         onOpenKanji = onOpenKanji,
         notes = notes,
-        onSaveNote = viewModel::saveNote,
+        onSaveNote = container::saveNote,
         onSpeak = speaker?.let { voice -> { word: String -> voice.speak(word) } },
         onOpenDictionaries = onOpenDictionaries,
     )
@@ -106,10 +103,10 @@ fun KanjiContent(
     state: KanjiUiState,
     onBack: () -> Unit,
     onOpenWord: (String) -> Unit,
+    onSaveNote: (String, String) -> Unit,
     modifier: Modifier = Modifier,
     onOpenKanji: ((String) -> Unit)? = null,
     notes: Map<String, String> = emptyMap(),
-    onSaveNote: ((String, String) -> Unit)? = null,
     onSpeak: ((String) -> Unit)? = null,
     onOpenDictionaries: (() -> Unit)? = null,
 ) {
@@ -153,7 +150,7 @@ private fun KanjiBody(
     onOpenWord: (String) -> Unit,
     onOpenKanji: ((String) -> Unit)?,
     notes: Map<String, String>,
-    onSaveNote: ((String, String) -> Unit)?,
+    onSaveNote: (String, String) -> Unit,
     onSpeak: ((String) -> Unit)?,
     contentPadding: PaddingValues,
 ) {
@@ -175,35 +172,24 @@ private fun KanjiBody(
                 SectionHeader("Words with ${detail.character}", Modifier.padding(top = Space.lg), count = words.size)
             }
             items(words, key = { "${it.termId}:${it.dictionaryId}" }) { entry ->
-                var editingNote by remember(entry.expression) { mutableStateOf(false) }
                 val note = notes[entry.expression].orEmpty()
+                val editNote = rememberNoteEditor(note, entry.expression) { value -> onSaveNote(entry.expression, value) }
                 CompactEntryCard(
                     entry = entry,
                     onExpand = { onOpenWord(entry.expression) },
                     onKanji = onOpenKanji,
                     note = note,
-                    onEditNote = if (onSaveNote != null) ({ editingNote = true }) else null,
+                    onEditNote = editNote,
                     expandDescription = "Look up ${entry.expression}",
                     actions = {
                         EntryActions(
                             entry = entry,
                             note = note,
-                            onEditNote = if (onSaveNote != null) ({ editingNote = true }) else null,
+                            onEditNote = editNote,
                             onSpeak = onSpeak?.let { speak -> { speak(entry.expression) } },
                         )
                     },
                 )
-                if (editingNote) {
-                    NoteEditorDialog(
-                        note = note,
-                        expression = entry.expression,
-                        onDismiss = { editingNote = false },
-                        onSave = { value ->
-                            onSaveNote?.invoke(entry.expression, value)
-                            editingNote = false
-                        },
-                    )
-                }
             }
         }
     }
@@ -309,7 +295,6 @@ private fun StatTiles(stats: KanjiStats) {
         stats.frequency?.let { add(Triple("Frequency", "#$it", null)) }
         stats.radical?.let { add(Triple("Radical", it, null)) }
     }
-    if (tiles.isEmpty()) return
     val rows = (tiles.size + 2) / 3
     val perRow = (tiles.size + rows - 1) / rows
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.md)) {

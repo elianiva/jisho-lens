@@ -16,11 +16,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import com.elianiva.jisholens.data.ComponentKind
 import com.elianiva.jisholens.data.ComponentState
 import com.elianiva.jisholens.data.ComponentStatus
 import com.elianiva.jisholens.data.ImportState
@@ -30,7 +30,7 @@ import com.elianiva.jisholens.dictionary.ImportSummary
 import com.elianiva.jisholens.ui.components.ComponentDownloadPill
 import com.elianiva.jisholens.ui.components.CompactEntryCard
 import com.elianiva.jisholens.ui.components.EntryCard
-import com.elianiva.jisholens.ui.components.WithoutDecorativeMotion
+import com.elianiva.jisholens.ui.components.LocalDecorativeMotion
 import com.elianiva.jisholens.ui.screens.DictionariesContent
 import com.elianiva.jisholens.ui.screens.DictionaryStatus
 import com.elianiva.jisholens.ui.screens.LensSetupContent
@@ -85,10 +85,8 @@ private val noMedia: suspend (Long, String) -> ByteArray? = { _, _ -> null }
 @Composable
 private fun Frame(dark: Boolean, unit: UnitColor = UnitColor.VIRTUAL_SINGER, content: @Composable () -> Unit) {
     JishoLensTheme(darkTheme = dark, dynamicColor = false, unitColor = unit) {
-        WithoutDecorativeMotion {
-            CompositionLocalProvider(LocalWordStudy provides SampleStudy) {
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) { content() }
-            }
+        CompositionLocalProvider(LocalDecorativeMotion provides false, LocalWordStudy provides SampleStudy) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) { content() }
         }
     }
 }
@@ -101,7 +99,7 @@ private object SampleStudy : WordStudy {
     override fun isKnown(expression: String) = expression == "見る"
     override fun setKnown(expression: String, known: Boolean) = Unit
     override fun earlier(entry: Entry, context: WordContext?): EarlierMeeting? =
-        if (entry.expression == "食べる") EarlierMeeting(3, WordContext("朝ごはんを食べる時間がない。", 5, 8), 0) else null
+        if (entry.expression == "食べる") EarlierMeeting(3, WordContext("朝ごはんを食べる時間がない。", 5, 8)) else null
 }
 
 @Composable
@@ -110,7 +108,6 @@ private fun Search(
     recents: List<String> = emptyList(),
     status: DictionaryStatus = DictionaryStatus.Ready,
     notes: Map<String, String> = emptyMap(),
-    onSaveNote: ((String, String) -> Unit)? = null,
     onSpeak: ((String) -> Unit)? = null,
     common: List<Entry> = emptyList(),
 ) {
@@ -126,7 +123,7 @@ private fun Search(
         onClearRecents = {},
         onOpenDictionaries = {},
         notes = notes,
-        onSaveNote = onSaveNote,
+        onSaveNote = { _, _ -> },
         onSpeak = onSpeak,
         onSearchDefinitions = {},
         common = common,
@@ -205,7 +202,6 @@ fun SearchNoteAndAudio() = Frame(false) {
     Search(
         SearchUiState(query = "食べる", results = listOf(Samples.taberu), hasSearched = true),
         notes = mapOf("食べる" to "Ichidan. 食べない, 食べます, 食べれば."),
-        onSaveNote = { _, _ -> },
         onSpeak = {},
     )
 }
@@ -256,20 +252,20 @@ fun FullEntryJitendex() = Frame(dark = false) {
 
 @Preview(name = "Scan home", widthDp = W, heightDp = H)
 @Composable
-fun ScanHomeReady() = Frame(false) { Home(dark = false) }
+fun ScanHomeReady() = Frame(false) { Home() }
 
 @Preview(name = "Scan home dark", widthDp = W, heightDp = H)
 @Composable
-fun ScanHomeDark() = Frame(true) { Home(dark = true) }
+fun ScanHomeDark() = Frame(true) { Home() }
 
 /** The whole page, tall enough not to scroll. */
 @Preview(name = "Scan home whole", widthDp = W, heightDp = 1500)
 @Composable
-fun ScanHomeWhole() = Frame(false) { Home(dark = false) }
+fun ScanHomeWhole() = Frame(false) { Home() }
 
 /** Noon on 10 December 2026 in Tokyo, after a week of reading. */
 @Composable
-private fun Home(dark: Boolean, words: List<WordMemory> = Samples.memories, known: Int = 1284) {
+private fun Home(words: List<WordMemory> = Samples.memories, known: Int = 1284) {
     ScanHomeContent(
         hasDictionary = true,
         onOpenDictionaries = {},
@@ -286,7 +282,7 @@ private fun Home(dark: Boolean, words: List<WordMemory> = Samples.memories, know
 
 @Preview(name = "Scan home first day", widthDp = W, heightDp = H)
 @Composable
-fun ScanHomeFirstDay() = Frame(false) { Home(dark = false, words = emptyList(), known = 0) }
+fun ScanHomeFirstDay() = Frame(false) { Home(words = emptyList(), known = 0) }
 
 @Preview(name = "Scan home no dictionary", widthDp = W, heightDp = H)
 @Composable
@@ -363,6 +359,7 @@ private fun Scan(withEntry: Boolean) = Frame(false) {
         onSelectWord = {},
         onQuery = {},
         onBack = {},
+        onSaveNote = { _, _ -> },
     )
 }
 
@@ -424,10 +421,6 @@ fun DictionariesDone() = Dictionaries(
     Samples.dictionaries.take(1),
 )
 
-@Preview(name = "Dictionaries empty", widthDp = W, heightDp = H)
-@Composable
-fun DictionariesEmpty() = Dictionaries(false, ImportState.Idle, emptyList())
-
 @Composable
 private fun SettingsPreview(dark: Boolean, unit: UnitColor = UnitColor.VIRTUAL_SINGER) = Frame(dark, unit) {
     SettingsContent(
@@ -467,23 +460,23 @@ fun SettingsNightcordDark() = SettingsPreview(true, UnitColor.NIGHTCORD)
 
 @Preview(name = "Scan home Wonderlands", widthDp = W, heightDp = H)
 @Composable
-fun ScanHomeWonderlands() = Frame(false, UnitColor.WONDERLANDS_SHOWTIME) { Home(dark = false) }
+fun ScanHomeWonderlands() = Frame(false, UnitColor.WONDERLANDS_SHOWTIME) { Home() }
 
 @Preview(name = "Scan home Vivid BAD SQUAD dark", widthDp = W, heightDp = H)
 @Composable
-fun ScanHomeVividDark() = Frame(true, UnitColor.VIVID_BAD_SQUAD) { Home(dark = true) }
+fun ScanHomeVividDark() = Frame(true, UnitColor.VIVID_BAD_SQUAD) { Home() }
 
 @Preview(name = "Scan home Leo/need", widthDp = W, heightDp = H)
 @Composable
-fun ScanHomeLeoNeed() = Frame(false, UnitColor.LEO_NEED) { Home(dark = false) }
+fun ScanHomeLeoNeed() = Frame(false, UnitColor.LEO_NEED) { Home() }
 
 @Preview(name = "Scan home Nightcord", widthDp = W, heightDp = H)
 @Composable
-fun ScanHomeNightcord() = Frame(false, UnitColor.NIGHTCORD) { Home(dark = false) }
+fun ScanHomeNightcord() = Frame(false, UnitColor.NIGHTCORD) { Home() }
 
 @Preview(name = "Scan home MORE MORE JUMP!", widthDp = W, heightDp = H)
 @Composable
-fun ScanHomeMoreMoreJump() = Frame(false, UnitColor.MORE_MORE_JUMP) { Home(dark = false) }
+fun ScanHomeMoreMoreJump() = Frame(false, UnitColor.MORE_MORE_JUMP) { Home() }
 
 /** The README logo: the mark beside the name, on the theme's paper. */
 @Composable
@@ -533,7 +526,6 @@ fun MascotUnits() = Frame(false) {
                 com.elianiva.jisholens.ui.components.Mascot(
                     com.elianiva.jisholens.ui.components.MascotMood.Idle,
                     Modifier.size(60.dp, 50.dp),
-                    pettable = false,
                 )
             }
         }
@@ -573,7 +565,7 @@ fun AppIconThemed() {
 @Composable
 private fun Lens(state: LensUiState, dark: Boolean = false, showPage: Boolean = true) = Frame(dark) {
     val (bitmap, _) = if (dark) Samples.darkScreenPage else Samples.screenPage
-    Box(Modifier.fillMaxSize().background(if (dark) DarkPageColor else PageColor)) {
+    Box(Modifier.fillMaxSize().background(PageColor)) {
         LensOverlayContent(
             state = state,
             screenSize = IntSize(bitmap.width, bitmap.height),
@@ -589,13 +581,13 @@ private fun Lens(state: LensUiState, dark: Boolean = false, showPage: Boolean = 
             onClose = {},
             onSaveNote = { _, _ -> },
             onSpeak = {},
-            frozen = if (showPage) bitmap.asImageBitmap() else null,
+            // Without a screenshot, the lens opens on a blank page.
+            frozen = if (showPage) bitmap.asImageBitmap() else ImageBitmap(1, 1),
         )
     }
 }
 
 private val PageColor = Color(0xFFF6F0E2)
-private val DarkPageColor = Color(0xFF1E1C20)
 
 /** The sample page's lines with one box per character, as the text layer would provide. */
 private val lensLines: List<LensLine> by lazy {
@@ -613,30 +605,8 @@ private val lensLines: List<LensLine> by lazy {
     }
 }
 
-private fun lensState(
-    lines: List<LensLine> = lensLines,
-    candidates: List<ScanWord> = emptyList(),
-    selectedLine: Int = -1,
-    message: LensMessage? = null,
-    scanning: Boolean = false,
-    reading: Boolean = false,
-    expanded: Boolean = false,
-    knownWords: Set<String> = emptySet(),
-    study: Boolean = false,
-    lineWords: Map<Int, List<ScanWord>> = emptyMap(),
-): LensUiState = LensUiState(
-    lines = lines,
-    scanning = scanning,
-    reading = reading,
-    boxes = if (reading) lensLines.map { it.rect } else emptyList(),
-    message = message,
-    selectedLine = selectedLine,
-    candidates = candidates,
-    expanded = expanded,
-    knownWords = knownWords,
-    study = study,
-    lineWords = lineWords,
-)
+/** The sample page once it is read, with nothing selected. */
+private val lensPage by lazy { LensUiState(lines = lensLines, scanning = false) }
 
 /** The words of each sample line, so study mode has the same rectangles the lens would find. */
 private val studyWords: Map<Int, List<ScanWord>> by lazy {
@@ -654,119 +624,85 @@ private val studyWords: Map<Int, List<ScanWord>> by lazy {
 
 private val selectedTabeta = ScanWord("食べた", 5, 8, listOf(Samples.tabeta))
 
+private val studyPage by lazy { lensPage.copy(study = true, lineWords = studyWords, knownWords = setOf("ラーメン")) }
+
+private val alternatives by lazy {
+    lensPage.copy(
+        candidates = listOf(
+            ScanWord("食べ", 5, 7, listOf(Samples.taberu)),
+            selectedTabeta,
+            ScanWord("食べさせられた", 5, 8, listOf(Samples.taberareta)),
+        ),
+        selectedLine = 1,
+    )
+}
+
 @Preview(name = "Lens highlights", widthDp = W, heightDp = H)
 @Composable
-fun LensHighlights() = Lens(lensState())
+fun LensHighlights() = Lens(lensPage)
 
 @Preview(name = "Lens reading", widthDp = W, heightDp = H)
 @Composable
-fun LensReading() = Lens(lensState(lines = lensLines.take(1), reading = true))
+fun LensReading() = Lens(lensPage.copy(lines = lensLines.take(1), reading = true, boxes = lensLines.map { it.rect }))
 
 @Preview(name = "Lens study", widthDp = W, heightDp = H)
 @Composable
-fun LensStudy() = Lens(
-    lensState(
-        study = true,
-        lineWords = studyWords,
-        knownWords = setOf("ラーメン"),
-    ),
-)
+fun LensStudy() = Lens(studyPage)
 
 @Preview(name = "Lens study dark", widthDp = W, heightDp = H)
 @Composable
-fun LensStudyDark() = Lens(
-    lensState(
-        study = true,
-        lineWords = studyWords,
-        knownWords = setOf("ラーメン"),
-    ),
-    dark = true,
-)
+fun LensStudyDark() = Lens(studyPage, dark = true)
 
 @Preview(name = "Lens study word", widthDp = W, heightDp = H)
 @Composable
-fun LensStudyWord() = Lens(
-    lensState(
-        candidates = listOf(selectedTabeta),
-        selectedLine = 1,
-        study = true,
-        lineWords = studyWords,
-        knownWords = setOf("ラーメン"),
-    ),
-)
+fun LensStudyWord() = Lens(studyPage.copy(candidates = listOf(selectedTabeta), selectedLine = 1))
 
 @Preview(name = "Lens word", widthDp = W, heightDp = H)
 @Composable
-fun LensWord() = Lens(lensState(candidates = listOf(selectedTabeta), selectedLine = 1))
+fun LensWord() = Lens(lensPage.copy(candidates = listOf(selectedTabeta), selectedLine = 1))
 
 @Preview(name = "Lens word dark", widthDp = W, heightDp = H)
 @Composable
-fun LensWordDark() = Lens(lensState(candidates = listOf(selectedTabeta), selectedLine = 1), dark = true)
+fun LensWordDark() = Lens(lensPage.copy(candidates = listOf(selectedTabeta), selectedLine = 1), dark = true)
 
 @Preview(name = "Lens alternatives", widthDp = W, heightDp = H)
 @Composable
-fun LensAlternatives() = Lens(
-    lensState(
-        candidates = listOf(
-            ScanWord("食べ", 5, 7, listOf(Samples.taberu)),
-            selectedTabeta,
-            ScanWord("食べさせられた", 5, 8, listOf(Samples.taberareta)),
-        ),
-        selectedLine = 1,
-    ),
-)
+fun LensAlternatives() = Lens(alternatives)
 
 @Preview(name = "Lens alternatives short screen", widthDp = 360, heightDp = 592)
 @Composable
-fun LensAlternativesShortScreen() = Lens(
-    lensState(
-        candidates = listOf(
-            ScanWord("食べ", 5, 7, listOf(Samples.taberu)),
-            selectedTabeta,
-            ScanWord("食べさせられた", 5, 8, listOf(Samples.taberareta)),
-        ),
-        selectedLine = 1,
-    ),
-)
+fun LensAlternativesShortScreen() = Lens(alternatives)
 
 @Preview(name = "Lens no entry", widthDp = W, heightDp = H)
 @Composable
-fun LensNoEntry() = Lens(lensState(selectedLine = 2))
+fun LensNoEntry() = Lens(lensPage.copy(selectedLine = 2))
 
 @Preview(name = "Lens loading", widthDp = W, heightDp = H)
 @Composable
-fun LensLoading() = Lens(lensState(lines = emptyList(), scanning = true))
+fun LensLoading() = Lens(lensPage.copy(lines = emptyList(), scanning = true))
 
 @Preview(name = "Lens no text", widthDp = W, heightDp = H)
 @Composable
-fun LensNoText() = Lens(lensState(lines = emptyList(), message = LensMessage.NoText), showPage = false)
+fun LensNoText() = Lens(lensPage.copy(lines = emptyList(), message = LensMessage.NoText), showPage = false)
 
 @Preview(name = "Lens protected", widthDp = W, heightDp = H)
 @Composable
-fun LensProtected() = Lens(lensState(lines = emptyList(), message = LensMessage.Protected), showPage = false)
+fun LensProtected() = Lens(lensPage.copy(lines = emptyList(), message = LensMessage.Protected), showPage = false)
 
 @Preview(name = "Lens no access", widthDp = W, heightDp = H)
 @Composable
-fun LensNoAccess() = Lens(lensState(lines = emptyList(), message = LensMessage.NoAccess), showPage = false)
+fun LensNoAccess() = Lens(lensPage.copy(lines = emptyList(), message = LensMessage.NoAccess), showPage = false)
 
 @Preview(name = "Lens full entry", widthDp = W, heightDp = H)
 @Composable
 fun LensExpanded() = Lens(
-    lensState(candidates = listOf(selectedTabeta), selectedLine = 1, expanded = true),
+    lensPage.copy(candidates = listOf(selectedTabeta), selectedLine = 1, expanded = true),
 )
 
-@Preview(name = "Lens known words", widthDp = W, heightDp = H)
-@Composable
-fun LensKnownWords() = Lens(
-    lensState(
-        candidates = listOf(selectedTabeta),
-        selectedLine = 1,
-        knownWords = setOf("食べる"),
-    ),
-)
+private val kanjiDetail = KanjiUiState(detail = Samples.kanji, words = Samples.kanjiWords, loading = false)
 
 @Composable
-private fun Kanji(state: KanjiUiState) = Frame(false) {
+private fun Kanji(state: KanjiUiState, dark: Boolean = false) = Frame(dark) {
     KanjiContent(
         state = state,
         onBack = {},
@@ -779,38 +715,21 @@ private fun Kanji(state: KanjiUiState) = Frame(false) {
 
 @Preview(name = "Kanji detail", widthDp = W, heightDp = 1500)
 @Composable
-fun KanjiDetailLight() = Kanji(
-    KanjiUiState(
-        character = "食",
-        detail = Samples.kanji,
-        words = Samples.kanjiWords,
-        loading = false,
-    ),
-)
+fun KanjiDetailLight() = Kanji(kanjiDetail)
 
 @Preview(name = "Kanji detail dark", widthDp = W, heightDp = 1500)
 @Composable
-fun KanjiDetailDark() = Frame(true) {
-    KanjiContent(
-        state = KanjiUiState(
-            character = "食",
-            detail = Samples.kanji,
-            words = Samples.kanjiWords,
-            loading = false,
-        ),
-        onBack = {},
-        onOpenWord = {},
-        onSpeak = {},
-        onSaveNote = { _, _ -> },
-    )
-}
+fun KanjiDetailDark() = Kanji(kanjiDetail, dark = true)
 
 @Preview(name = "Kanji missing", widthDp = W, heightDp = H)
 @Composable
-fun KanjiMissing() = Kanji(KanjiUiState(character = "食", loading = false))
+fun KanjiMissing() = Kanji(KanjiUiState(loading = false))
 
 @Composable
-private fun Reader(state: ReaderUiState) = Frame(false) {
+private fun Reader(state: ReaderUiState) = Frame(false) { ReaderPage(state) }
+
+@Composable
+private fun ReaderPage(state: ReaderUiState, modifier: Modifier = Modifier) {
     ReaderContent(
         state = state,
         notes = emptyMap(),
@@ -824,6 +743,7 @@ private fun Reader(state: ReaderUiState) = Frame(false) {
         onClearSelection = {},
         onCopy = {},
         onSaveNote = { _, _ -> },
+        modifier = modifier,
         onSpeak = {},
     )
 }
@@ -858,19 +778,9 @@ fun ReaderUnsupported() = Reader(
 fun WideRail() = Frame(false) {
     Row {
         AppNavigationRail(current = TopLevel.Read, onOpen = {})
-        ReaderContent(
-            state = ReaderUiState(fileName = "chapter-01.txt", lines = Samples.readerLines, selectedLine = 1),
-            notes = emptyMap(),
-            loadMedia = noMedia,
-            lookUp = { emptyList() },
-            onOpenFile = {},
-            onTap = { _, _ -> },
-            onSelectCandidate = {},
-            onExpand = {},
-            onCollapse = {},
-            onClearSelection = {},
-            onCopy = {},
-            modifier = Modifier.weight(1f),
+        ReaderPage(
+            ReaderUiState(fileName = "chapter-01.txt", lines = Samples.readerLines, selectedLine = 1),
+            Modifier.weight(1f),
         )
     }
 }
@@ -902,17 +812,15 @@ fun TabBarDark() = Frame(true) {
     Box(contentAlignment = Alignment.BottomCenter) { AppNavigationBar(current = TopLevel.Read, onOpen = {}) }
 }
 
-@Preview(name = "Component downloading", widthDp = W, heightDp = 240)
 @Composable
-fun ComponentDownloading() = Frame(false) {
+private fun ComponentPill(state: ComponentState) = Frame(false) {
     Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
         ComponentDownloadPill(
             statuses = listOf(
                 ComponentStatus(
                     id = "ocr-japanese",
-                    kind = ComponentKind.ENGINE,
                     title = "Japanese text recognition",
-                    state = ComponentState.Downloading(45),
+                    state = state,
                 ),
             ),
             onRetry = {},
@@ -920,20 +828,10 @@ fun ComponentDownloading() = Frame(false) {
     }
 }
 
+@Preview(name = "Component downloading", widthDp = W, heightDp = 240)
+@Composable
+fun ComponentDownloading() = ComponentPill(ComponentState.Downloading(45))
+
 @Preview(name = "Component download failed", widthDp = W, heightDp = 240)
 @Composable
-fun ComponentDownloadFailed() = Frame(false) {
-    Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
-        ComponentDownloadPill(
-            statuses = listOf(
-                ComponentStatus(
-                    id = "ocr-japanese",
-                    kind = ComponentKind.ENGINE,
-                    title = "Japanese text recognition",
-                    state = ComponentState.Failed,
-                ),
-            ),
-            onRetry = {},
-        )
-    }
-}
+fun ComponentDownloadFailed() = ComponentPill(ComponentState.Failed)

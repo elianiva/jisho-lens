@@ -14,6 +14,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
@@ -68,6 +69,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import com.elianiva.jisholens.data.orEmptyList
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.ScanWord
 import com.elianiva.jisholens.domain.WordContext
@@ -94,15 +96,14 @@ fun CandidateSheet(
     onExpand: () -> Unit,
     onClearSelection: () -> Unit,
     onCopy: (String) -> Unit,
+    onSaveNote: (String, String) -> Unit,
     modifier: Modifier = Modifier,
     context: WordContext? = null,
     onSpeak: ((String) -> Unit)? = null,
-    onSpeakSentence: (() -> Unit)? = null,
-    onSaveNote: ((String, String) -> Unit)? = null,
 ) {
     val entry = candidates.getOrNull(selectedCandidate)?.entries?.firstOrNull() ?: return
     val known = LocalWordStudy.current?.isKnown(entry.expression) == true
-    var editingNote by remember(entry.expression) { mutableStateOf(false) }
+    val editNote = rememberNoteEditor(note, entry.expression) { value -> onSaveNote(entry.expression, value) }
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -177,16 +178,12 @@ fun CandidateSheet(
                     )
                 },
         ) {
-            PeekingMascot(
-                key = entry.expression,
-                mood = if (known) MascotMood.Happy else MascotMood.Idle,
-                modifier = Modifier.align(Alignment.TopEnd).offset(x = (-26).dp, y = (-31).dp),
-            )
+            PeekingMascot(key = entry.expression, mood = if (known) MascotMood.Happy else MascotMood.Idle)
             CompactEntryCard(
                 entry = entry,
                 onExpand = onExpand,
                 note = note,
-                onEditNote = if (onSaveNote != null) ({ editingNote = true }) else null,
+                onEditNote = editNote,
                 page = if (candidates.size > 1) selectedCandidate to candidates.size else null,
                 onLongPress = { onCopy(entry.expression) },
                 longPressLabel = "Copy ${entry.expression}",
@@ -196,30 +193,19 @@ fun CandidateSheet(
                         entry = entry,
                         context = context,
                         note = note,
-                        onEditNote = if (onSaveNote != null) ({ editingNote = true }) else null,
+                        onEditNote = editNote,
                         onSpeak = onSpeak?.let { speak -> { speak(entry.expression) } },
-                        onSpeakSentence = onSpeakSentence,
+                        onSpeakSentence = if (context != null && onSpeak != null) ({ onSpeak(context.text) }) else null,
                     )
                 },
             )
         }
     }
-    if (editingNote) {
-        NoteEditorDialog(
-            note = note,
-            expression = entry.expression,
-            onDismiss = { editingNote = false },
-            onSave = { value ->
-                onSaveNote?.invoke(entry.expression, value)
-                editingNote = false
-            },
-        )
-    }
 }
 
-/** The cat behind the card. It ducks and pops back up each time the word changes. */
+/** The cat behind the card in this box. It ducks and pops back up each time the word changes. */
 @Composable
-internal fun PeekingMascot(key: Any, mood: MascotMood, modifier: Modifier = Modifier) {
+internal fun BoxScope.PeekingMascot(key: Any, mood: MascotMood) {
     val motion = LocalDecorativeMotion.current
     val density = LocalDensity.current
     val rise = remember { Animatable(0f) }
@@ -229,7 +215,15 @@ internal fun PeekingMascot(key: Any, mood: MascotMood, modifier: Modifier = Modi
         rise.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 380f))
     }
     // In the card's own color, so the card rises into the cat.
-    Mascot(mood, modifier.graphicsLayer { translationY = rise.value }, color = MaterialTheme.colorScheme.surfaceContainerLow, peek = true)
+    Mascot(
+        mood = mood,
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .offset(x = (-26).dp, y = (-31).dp)
+            .graphicsLayer { translationY = rise.value },
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        peek = true,
+    )
 }
 
 /**
@@ -253,7 +247,7 @@ fun CandidatePills(
     val placed = target.second > 0f
     val left = remember { Animatable(0f) }
     val width = remember { Animatable(0f) }
-    LaunchedEffect(target, placed) {
+    LaunchedEffect(target) {
         if (!placed) return@LaunchedEffect
         if (width.value == 0f) {
             left.snapTo(target.first)
@@ -335,10 +329,10 @@ fun ExpandedEntrySheet(
     loadMedia: suspend (Long, String) -> ByteArray?,
     lookUp: suspend (String) -> List<Entry>,
     onBack: () -> Unit,
+    onSaveNote: (String, String) -> Unit,
     modifier: Modifier = Modifier,
     onKanji: ((String) -> Unit)? = null,
     noteFor: (Entry) -> String = { "" },
-    onSaveNote: ((String, String) -> Unit)? = null,
     onSpeak: ((String) -> Unit)? = null,
     context: WordContext? = null,
 ) {
@@ -353,13 +347,7 @@ fun ExpandedEntrySheet(
     val goBack = { if (trail.isEmpty()) onBack() else trail = trail.dropLast(1) }
     val onQuery: (String) -> Unit = { query ->
         scope.launch {
-            val found = try {
-                lookUp(query)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                emptyList()
-            }
+            val found = orEmptyList { lookUp(query) }
             if (found.isNotEmpty()) trail = trail + listOf(found)
         }
     }
@@ -424,7 +412,7 @@ fun ExpandedEntrySheet(
                             onQuery = onQuery,
                             onKanji = onKanji,
                             note = noteFor(entry),
-                            onSaveNote = onSaveNote?.let { save -> { value -> save(entry.expression, value) } },
+                            onSaveNote = { value -> onSaveNote(entry.expression, value) },
                             onSpeak = onSpeak?.let { speak -> { speak(entry.expression) } },
                             // A word reached through a link was not in the sentence.
                             context = context.takeIf { trail.isEmpty() },

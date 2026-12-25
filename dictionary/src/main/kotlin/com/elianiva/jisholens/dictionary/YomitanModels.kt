@@ -1,11 +1,6 @@
 package com.elianiva.jisholens.dictionary
 
-/**
- * The `index.json` of a Yomitan dictionary archive.
- *
- * Everything the app shows about an installed dictionary comes from here,
- * including the stylesheet Yitendex-style dictionaries ship.
- */
+/** The `index.json` of a Yomitan dictionary archive. */
 data class YomitanIndex(
     val title: String,
     val formatVersion: Int,

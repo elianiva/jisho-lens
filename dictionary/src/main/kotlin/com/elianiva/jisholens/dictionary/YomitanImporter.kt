@@ -138,13 +138,13 @@ class YomitanImporter(
         }
         if (tags.isEmpty()) return 0
 
-        var id = nextId("tags")
+        var id = database.nextId("tags")
         val batch = TagBatch(batchSize, dictionaryId)
         tags.forEach { tag ->
             batch.add(id++, tag)
-            if (batch.size == batchSize) flush(batch)
+            if (batch.size == batchSize) database.flush(batch)
         }
-        flush(batch)
+        database.flush(batch)
         onProgress("Imported ${tags.size} tags")
         return tags.size
     }
@@ -157,9 +157,9 @@ class YomitanImporter(
     private fun importTerms(archive: YomitanArchive, dictionaryId: Long, index: YomitanIndex): Int {
         val banks = ArrayDeque(archive.bankNames("term_bank_"))
         if (banks.isEmpty()) return 0
-        val firstTerm = nextId("terms")
+        val firstTerm = database.nextId("terms")
         var nextTerm = firstTerm
-        var nextBlock = GlossaryBlockWriter.nextId(database)
+        var nextBlock = database.nextId("glossary_blocks")
         val workers = Executors.newFixedThreadPool(TERM_WORKERS)
         try {
             val ahead = ArrayDeque<PendingBank>()
@@ -191,8 +191,8 @@ class YomitanImporter(
                     fts.firstId = nextTerm
                     nextTerm += terms.size
                     count += terms.size
-                    flush(terms)
-                    flush(fts)
+                    database.flush(terms)
+                    database.flush(fts)
                 }
                 nextBlock += bank.blocks.size
                 onProgress("${next.name}: $count terms")
@@ -226,11 +226,6 @@ class YomitanImporter(
                     } else {
                         if (row.has(5)) row.raw(5) else "[]"
                     }
-                    val glossaryText = if (v3 && row.isArray(5)) {
-                        Glossary.text(row.source, row.start(5), row.end(5))
-                    } else {
-                        Glossary.text(glossaryJson)
-                    }
                     if (v3 && row.isArray(5)) {
                         glossaries.add(row.source, row.start(5), row.end(5))
                     } else {
@@ -254,18 +249,14 @@ class YomitanImporter(
                         sequence = if (v3) row.long(6) else null,
                         termTags = if (v3) row.string(7).orEmpty() else "",
                         glossaryPartsOfSpeech = glossaryPartsOfSpeech(rules, definitionTags) {
-                            if (v3 && row.isArray(5)) {
-                                Glossary.partOfSpeechTags(row.source, row.start(5), row.end(5))
-                            } else {
-                                Glossary.partOfSpeechTags(glossaryJson)
-                            }
+                            Glossary.partOfSpeechTags(glossaryJson)
                         },
                     )
                     fts.add(
                         id = fts.size.toLong(),
                         expression = FtsText.indexText(expression),
                         reading = FtsText.indexText(reading),
-                        gloss = FtsText.indexText(glossaryText),
+                        gloss = FtsText.indexText(Glossary.text(glossaryJson)),
                     )
                 }
             }
@@ -275,7 +266,7 @@ class YomitanImporter(
 
     private fun importTermMeta(archive: YomitanArchive, dictionaryId: Long): Int {
         val batch = TermMetaBatch(batchSize, dictionaryId)
-        var nextId = nextId("term_meta")
+        var nextId = database.nextId("term_meta")
         var total = 0
         for (bank in archive.bankNames("term_meta_bank_")) {
             checkCancelled()
@@ -289,12 +280,12 @@ class YomitanImporter(
                     val frequency = if (mode == "freq") TermFrequency.parse(data) else null
                     batch.add(nextId++, expression, mode, data, frequency)
                     bankCount++
-                    if (batch.size == batchSize) flush(batch)
+                    if (batch.size == batchSize) database.flush(batch)
                 }
             }
             total += bankCount
             onProgress("$bank: $bankCount term metadata")
-            flush(batch)
+            database.flush(batch)
         }
         return total
     }
@@ -303,7 +294,7 @@ class YomitanImporter(
         val batch = KanjiBatch(batchSize, dictionaryId)
         val fts = KanjiFtsBatch(batchSize)
         val v3 = index.formatVersion != 1
-        var nextId = nextId("kanji")
+        var nextId = database.nextId("kanji")
         var total = 0
         for (bank in archive.bankNames("kanji_bank_")) {
             checkCancelled()
@@ -313,11 +304,6 @@ class YomitanImporter(
                 val character = row.string(0)
                 if (!character.isNullOrEmpty()) {
                     val meaningsJson = if (v3 && row.isArray(4)) row.raw(4) else arrayFrom(row, 4)
-                    val meaningsText = if (v3 && row.isArray(4)) {
-                        Glossary.text(row.source, row.start(4), row.end(4))
-                    } else {
-                        Glossary.text(meaningsJson)
-                    }
                     val kanjiId = nextId++
                     batch.add(
                         id = kanjiId,
@@ -328,25 +314,25 @@ class YomitanImporter(
                         meaningsJson = meaningsJson,
                         statsJson = if (v3 && row.isObject(5)) row.raw(5) else "{}",
                     )
-                    fts.add(kanjiId, FtsText.indexText(character), FtsText.indexText(meaningsText))
+                    fts.add(kanjiId, FtsText.indexText(character), FtsText.indexText(Glossary.text(meaningsJson)))
                     bankCount++
                     if (batch.size == batchSize) {
-                        flush(batch)
-                        flush(fts)
+                        database.flush(batch)
+                        database.flush(fts)
                     }
                 }
             }
             total += bankCount
             onProgress("$bank: $bankCount kanji")
-            flush(batch)
-            flush(fts)
+            database.flush(batch)
+            database.flush(fts)
         }
         return total
     }
 
     private fun importKanjiMeta(archive: YomitanArchive, dictionaryId: Long): Int {
         val batch = KanjiMetaBatch(batchSize, dictionaryId)
-        var nextId = nextId("kanji_meta")
+        var nextId = database.nextId("kanji_meta")
         var total = 0
         for (bank in archive.bankNames("kanji_meta_bank_")) {
             checkCancelled()
@@ -358,12 +344,12 @@ class YomitanImporter(
                 if (character != null && mode != null) {
                     batch.add(nextId++, character, mode, if (row.has(2)) row.raw(2) else "null")
                     bankCount++
-                    if (batch.size == batchSize) flush(batch)
+                    if (batch.size == batchSize) database.flush(batch)
                 }
             }
             total += bankCount
             onProgress("$bank: $bankCount kanji metadata")
-            flush(batch)
+            database.flush(batch)
         }
         return total
     }
@@ -372,26 +358,20 @@ class YomitanImporter(
         val names = archive.mediaNames()
         if (names.isEmpty()) return 0
         val batch = MediaBatch(batchSize, dictionaryId)
-        var nextId = nextId("media")
+        var nextId = database.nextId("media")
         for (name in names) {
             checkCancelled()
             val bytes = archive.readBytes(name)
-            batch.add(nextId++, name, mimeType(name), bytes)
-            if (batch.size == batchSize) flush(batch)
+            batch.add(nextId++, name, YomitanArchive.mediaType(name), bytes)
+            if (batch.size == batchSize) database.flush(batch)
         }
-        flush(batch)
+        database.flush(batch)
         onProgress("Imported ${names.size} media files")
         return names.size
     }
 
     private fun checkCancelled() {
         if (!shouldContinue()) throw ImportCancelledException()
-    }
-
-    private fun flush(batch: ColumnBatch) {
-        if (batch.size == 0) return
-        database.executeBatch(batch.sql, batch.size) { row, arguments -> batch.bind(row, arguments) }
-        batch.clear()
     }
 
     /** JSON array assembled from columns [from] onwards, used by format 1 banks. */
@@ -416,23 +396,6 @@ class YomitanImporter(
         if (archive.mediaNames().isNotEmpty()) add("media")
     }
 
-    private fun nextId(table: String): Long =
-        (database.query("SELECT COALESCE(MAX(id), 0) + 1 FROM $table").first().first() as Number).toLong()
-
-    private fun mimeType(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
-        "apng", "png" -> "image/png"
-        "avif" -> "image/avif"
-        "bmp" -> "image/bmp"
-        "gif" -> "image/gif"
-        "ico" -> "image/x-icon"
-        "jpeg", "jpg" -> "image/jpeg"
-        "svg" -> "image/svg+xml"
-        "tga" -> "image/x-tga"
-        "tif", "tiff" -> "image/tiff"
-        "webp" -> "image/webp"
-        else -> "application/octet-stream"
-    }
-
     private fun countsJson(counts: Map<String, Int>): String = buildJsonObject {
         counts.forEach { (key, value) -> put(key, value) }
     }.toString()
@@ -447,3 +410,7 @@ class YomitanImporter(
         const val MAX_BYTES_AHEAD = 24L * 1024 * 1024
     }
 }
+
+/** The id after the highest one in [table]. */
+internal fun SqliteDatabase.nextId(table: String): Long =
+    (query("SELECT COALESCE(MAX(id), 0) + 1 FROM $table").first().first() as Number).toLong()

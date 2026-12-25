@@ -55,6 +55,14 @@ class AppContainer(context: Context) {
             .catch { emit(emptyList()) }
             .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** Saved notes, keyed by headword, so every entry card can show its own. */
+    val savedNotes: StateFlow<Map<String, String>> =
+        notes.notes.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    fun saveNote(expression: String, note: String) {
+        scope.launch { notes.setNote(expression, note) }
+    }
+
     init {
         // Any activity can be the first one in a process: the app, the lens, or a lookup of
         // text selected in another app.
@@ -65,7 +73,10 @@ class AppContainer(context: Context) {
         // A database from before version 2 keeps glossaries in 4 MiB blocks, and a scan
         // inflated dozens of them at once until the app ran out of memory. One from before
         // version 3 has no part-of-speech or frequency columns.
-        scope.launch { runCatching { repository.upgradeDatabase() } }
+        scope.launch {
+            runCatching { repository.upgradeDatabase() }
+                .onFailure { Log.e("JishoLens", "The database could not be upgraded", it) }
+        }
         scope.launch(Dispatchers.IO) { deleteOldScans() }
     }
 
@@ -78,8 +89,8 @@ class AppContainer(context: Context) {
     private val warmed = AtomicBoolean(false)
 
     /**
-     * Loads the OCR model and opens the dictionary and the tokenizer once per process, when
-     * screen sharing starts, so the first lens of a session reads as fast as the rest.
+     * Loads the OCR model and opens the dictionary and the tokenizer once per process, when the
+     * assistant service starts or the gesture is made, so the first lens reads as fast as the rest.
      */
     fun warmUpLens() {
         if (!warmed.compareAndSet(false, true)) return
@@ -97,8 +108,6 @@ class AppContainer(context: Context) {
                 dictionaries.compareAndSet(null, emptyList())
             }
     }
-
-    fun fileSize(): Long = database.fileSize()
 
     private companion object {
         const val COMMON_WORDS = 10

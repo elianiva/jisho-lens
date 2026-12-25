@@ -212,8 +212,6 @@ object DictionaryCatalog {
         .filter { title.startsWith(it.titleMatch) }
         .maxByOrNull { it.titleMatch.length }
 
-    fun byId(id: String): DictionarySource = sources.first { it.id == id }
-
     /**
      * What an imported dictionary is, for the list. A catalogue title is exact; anything
      * else is read from what the archive actually stored.

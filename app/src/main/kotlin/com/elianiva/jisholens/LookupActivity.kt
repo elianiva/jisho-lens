@@ -5,7 +5,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -35,12 +34,7 @@ class LookupActivity : ComponentActivity() {
             // The window is clear, so waiting shows the app below instead of a flash of the wrong theme.
             val loaded = settings ?: return@setContent
             val headwordTypeface by container.headwordFont.typeface.collectAsStateWithLifecycle()
-            JishoLensTheme(
-                darkTheme = loaded.theme.isDark(isSystemInDarkTheme()),
-                dynamicColor = loaded.dynamicColor,
-                unitColor = loaded.unitColor,
-                headwordTypeface = headwordTypeface,
-            ) {
+            JishoLensTheme(loaded, headwordTypeface) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.surface,

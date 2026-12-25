@@ -27,7 +27,6 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
-            android:theme="@style/Theme.JishoLens.Starting"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -113,10 +112,5 @@
     <queries>
         <!-- AnkiDroid, for the Anki action. No AnkiDroid code is bundled. -->
         <package android:name="com.ichi2.anki" />
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <category android:name="android.intent.category.BROWSABLE" />
-            <data android:scheme="https" />
-        </intent>
     </queries>
 </manifest>

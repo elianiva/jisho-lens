@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - see "Can't read the dictionary" in the file reader and the photo scan when a lookup fails. They showed the same message as for a missing word
 - see a message when a photo that you share to the app cannot open
 - cancel an import while the app copies the file
+- keep a note when you leave the screen right after you save it
+- read tags, credits, and word forms in a definition without furigana mixed into the words
 - see the right counts on the home screen when your phone uses digits such as Persian ones
 - get whole words again after the word splitter fails to load once. The lens and the reader split every line into single characters until you restarted the app
 - close the lens at any moment without a crash

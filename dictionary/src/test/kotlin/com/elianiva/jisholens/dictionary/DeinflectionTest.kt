@@ -59,14 +59,11 @@ class DeinflectionTest {
     }
 
     @Test
-    fun `deinflection is deterministic and bounded`() {
-        val deinflector = Deinflector.default
-        val first = deinflector.deinflect("食べさせられた")
-        val second = deinflector.deinflect("食べさせられた")
+    fun `deinflection is bounded and ordered`() {
+        val forms = Deinflector.default.deinflect("食べさせられた")
 
-        assertEquals(first.map { it.text to it.tags }, second.map { it.text to it.tags })
-        assertTrue(first.size <= 250, "expected at most 250 forms, got ${first.size}")
-        assertEquals(first.map { it.text.length }.sortedDescending(), first.map { it.text.length })
+        assertTrue(forms.size <= 250, "expected at most 250 forms, got ${forms.size}")
+        assertEquals(forms.map { it.text.length }.sortedDescending(), forms.map { it.text.length })
     }
 
     @Test
@@ -78,13 +75,19 @@ class DeinflectionTest {
             assertEquals("食べさせられた", deinflection.originalText)
             assertEquals("食べる", deinflection.text)
             assertTrue(deinflection.reasons.contains("causative"))
-            assertTrue(lookup.lookup("書かれた").any { it.expression == "書く" })
-            assertTrue(lookup.lookup("書かせられた").any { it.expression == "書く" })
-            assertTrue(lookup.lookup("飲まなかった").any { it.expression == "飲む" })
-            assertTrue(lookup.lookup("高くなかった").any { it.expression == "高い" })
-            assertTrue(lookup.lookup("勉強した").any { it.expression == "勉強" })
+
+            // Without its rule chain, an entry can also come from the tokenizer's base form.
+            fun assertDeinflects(text: String, expression: String) = assertTrue(
+                lookup.lookup(text).any { it.expression == expression && it.deinflection != null },
+                "$text does not deinflect to $expression",
+            )
+            assertDeinflects("書かれた", "書く")
+            assertDeinflects("書かせられた", "書く")
+            assertDeinflects("飲まなかった", "飲む")
+            assertDeinflects("高くなかった", "高い")
+            assertDeinflects("勉強した", "勉強")
             // JMdict writes generic godan rules as "v5", not "v5r".
-            assertTrue(lookup.lookup("走った").any { it.expression == "走る" })
+            assertDeinflects("走った", "走る")
         }
     }
 

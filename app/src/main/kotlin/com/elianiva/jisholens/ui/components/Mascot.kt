@@ -122,8 +122,6 @@ enum class Season {
 fun Mascot(
     mood: MascotMood,
     modifier: Modifier = Modifier,
-    pettable: Boolean = true,
-    season: Season = remember { Season.of(LocalDate.now().monthValue) },
     color: Color = MaterialTheme.palette.field,
     peek: Boolean = false,
 ) {
@@ -133,6 +131,7 @@ fun Mascot(
     val blush = if (color == palette.field && color.luminance() > 0.4f) lerp(palette.pink, Color.White, 0.5f) else palette.pink
     // A unit dresses the cat in its costume; Virtual Singer leaves it to the season.
     val costume = LocalUnitColor.current
+    val season = remember { Season.of(LocalDate.now().monthValue) }
     val motion = LocalDecorativeMotion.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -262,9 +261,7 @@ fun Mascot(
                 center[0] = position.x + coordinates.size.width / 2f
                 center[1] = position.y + coordinates.size.height / 2f
             }
-            .then(
-                if (pettable) Modifier.pointerInput(Unit) { detectTapGestures(onTap = { petIt() }) } else Modifier,
-            )
+            .pointerInput(Unit) { detectTapGestures(onTap = { petIt() }) }
             .graphicsLayer {
                 val s = squish.value
                 scaleY = 1f - 0.12f * s
@@ -328,13 +325,12 @@ fun Mascot(
                     if (mood == MascotMood.Sleepy) {
                         for (index in 0..1) {
                             val t = (drift.value + index * 0.5f) % 1f
-                            val scale = 0.7f + t * 0.6f
                             translate(left = (39f + t * 5f) * unit, top = (14f - t * 14f) * unit) {
                                 rotate(-12f, pivot = Offset.Zero) {
                                     drawPath(
                                         z,
                                         ink.copy(alpha = (1f - t) * 0.8f),
-                                        style = Stroke(width = 1.3f * unit / scale, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                                        style = Stroke(width = 1.3f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round),
                                     )
                                 }
                             }
@@ -349,7 +345,7 @@ fun Mascot(
                             val y = 8f - t * 20f
                             val grow = min(1f, t * 5f)
                             translate(left = x * unit, top = y * unit) {
-                                drawPath(heart, palette.pink.copy(alpha = (1f - t) * 0.95f).let { if (grow < 1f) it.copy(alpha = it.alpha * grow) else it })
+                                drawPath(heart, palette.pink.copy(alpha = (1f - t) * 0.95f * grow))
                             }
                         }
                     }

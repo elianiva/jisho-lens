@@ -11,9 +11,7 @@ package com.elianiva.jisholens.domain
 data class DeinflectionPhrase(
     val steps: List<String>,
     val meaning: String?,
-) {
-    val chain: String get() = steps.joinToString(" → ")
-}
+)
 
 /** Structural steps such as `(stem)` describe the rule, not the meaning, so they stay out of the chain. */
 private fun semantic(reason: String): Boolean =
@@ -29,7 +27,7 @@ fun deinflectionPhrase(reasons: List<String>, gloss: String?): DeinflectionPhras
     val base = gloss?.let(::firstSense)
     return DeinflectionPhrase(
         steps = ordered.map(::stepLabel),
-        meaning = base?.let { deriveMeaning(it, ordered) }?.takeIf { it.isNotBlank() },
+        meaning = base?.let { deriveMeaning(it, ordered) },
     )
 }
 
@@ -65,7 +63,7 @@ fun deinflectionLadder(reasons: List<String>, forms: List<String>, gloss: String
             form = form,
             ending = form.substring(form.commonPrefixWith(previous).length),
             rule = stepLabel(reason),
-            meaning = base?.let { deriveMeaning(it, applied) }?.takeIf { it.isNotBlank() },
+            meaning = base?.let { deriveMeaning(it, applied) },
         )
     }
     return steps
@@ -98,12 +96,12 @@ private fun stepLabel(reason: String): String = labels[reason] ?: reason
 
 /** The first dictionary sense, without `to`, alternatives, or a parenthetical note. */
 internal fun firstSense(gloss: String): String? {
-    var sense = gloss.trim()
+    val sense = gloss.trim()
         .substringBefore(';')
         .substringBefore(',')
         .substringBefore(" (")
         .trim()
-    if (sense.startsWith("to ")) sense = sense.removePrefix("to ")
+        .removePrefix("to ")
     return sense.takeIf { it.isNotBlank() }
 }
 
@@ -154,7 +152,7 @@ private fun past(phrase: String): String = when {
     phrase.startsWith("make (someone) ") -> "made (someone) ${phrase.removePrefix("make (someone) ")}"
     phrase.startsWith("want to ") -> "wanted to ${phrase.removePrefix("want to ")}"
     phrase.startsWith("let's ") -> phrase
-    else -> pastFirstWord(phrase)
+    else -> onVerb(phrase, ::pastTense)
 }
 
 private fun negative(phrase: String): String = when {
@@ -173,30 +171,20 @@ private fun progressive(phrase: String): String = when {
 
 private fun infinitive(phrase: String): String = phrase.removePrefix("to ")
 
-private fun pastFirstWord(phrase: String): String {
-    val split = phrase.indexOf(' ')
-    val first = if (split < 0) phrase else phrase.substring(0, split)
-    val rest = if (split < 0) "" else phrase.substring(split)
-    return pastTense(first) + rest
+/** Inflects the verb that [phrase] opens with, and keeps the words after it. */
+private fun onVerb(phrase: String, inflect: (String) -> String): String {
+    val verb = phrase.substringBefore(' ')
+    return inflect(verb) + phrase.substring(verb.length)
 }
 
-private fun participle(phrase: String): String {
-    val split = phrase.indexOf(' ')
-    val first = if (split < 0) phrase else phrase.substring(0, split)
-    val rest = if (split < 0) "" else phrase.substring(split)
-    return (participles[first] ?: pastTense(first)) + rest
-}
+private fun participle(phrase: String): String = onVerb(phrase) { participles[it] ?: pastTense(it) }
 
-private fun presentParticiple(phrase: String): String {
-    val split = phrase.indexOf(' ')
-    val first = if (split < 0) phrase else phrase.substring(0, split)
-    val rest = if (split < 0) "" else phrase.substring(split)
-    val inflected = presentParticiples[first] ?: when {
-        first.endsWith("ie") -> first.dropLast(2) + "ying"
-        first.endsWith("e") && first.length > 2 -> first.dropLast(1) + "ing"
-        else -> first + "ing"
+private fun presentParticiple(phrase: String): String = onVerb(phrase) { verb ->
+    presentParticiples[verb] ?: when {
+        verb.endsWith("ie") -> verb.dropLast(2) + "ying"
+        verb.endsWith("e") && verb.length > 2 -> verb.dropLast(1) + "ing"
+        else -> verb + "ing"
     }
-    return inflected + rest
 }
 
 private fun pastTense(word: String): String = pasts[word] ?: when {
@@ -239,8 +227,6 @@ private val participles = mapOf(
     "be" to "been",
     "become" to "become",
     "begin" to "begun",
-    "bring" to "brought",
-    "buy" to "bought",
     "come" to "come",
     "do" to "done",
     "drink" to "drunk",
@@ -248,34 +234,17 @@ private val participles = mapOf(
     "get" to "gotten",
     "give" to "given",
     "go" to "gone",
-    "have" to "had",
-    "hear" to "heard",
     "know" to "known",
-    "make" to "made",
-    "read" to "read",
     "run" to "run",
-    "say" to "said",
     "see" to "seen",
-    "sit" to "sat",
     "speak" to "spoken",
     "take" to "taken",
-    "teach" to "taught",
-    "think" to "thought",
-    "understand" to "understood",
     "write" to "written",
 )
 
 private val presentParticiples = mapOf(
-    "be" to "being",
-    "come" to "coming",
-    "die" to "dying",
     "get" to "getting",
-    "lie" to "lying",
-    "make" to "making",
     "run" to "running",
     "sit" to "sitting",
     "stop" to "stopping",
-    "take" to "taking",
-    "tie" to "tying",
-    "write" to "writing",
 )

@@ -43,8 +43,6 @@ class DictionaryCatalogTest {
 
     @Test
     fun `entries whose terms forbid a direct download have no url`() {
-        assertNull(DictionaryCatalog.byId("bccwj").url)
-        assertNull(DictionaryCatalog.byId("jpdb").url)
         assertEquals(
             listOf("bccwj", "jpdb"),
             DictionaryCatalog.sources.filter { it.url == null }.map { it.id },
@@ -112,13 +110,10 @@ class DictionaryCatalogTest {
         title = title,
         revision = "1",
         formatVersion = 3,
-        sequenced = false,
         enabled = true,
         priority = 0,
         alias = null,
         importDate = 0,
-        importSuccess = true,
-        prefixWildcardsSupported = false,
         counts = counts,
         termMetaModes = modes,
     )

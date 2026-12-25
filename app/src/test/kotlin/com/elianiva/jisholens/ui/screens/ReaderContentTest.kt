@@ -74,6 +74,7 @@ class ReaderContentTest {
                         onCollapse = {},
                         onClearSelection = {},
                         onCopy = {},
+                        onSaveNote = { _, _ -> },
                     )
                 }
             }

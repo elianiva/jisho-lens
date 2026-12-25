@@ -1,7 +1,5 @@
 package com.elianiva.jisholens.ui.components
 
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.compositionLocalOf
 import com.elianiva.jisholens.ui.theme.Sizes
 import com.elianiva.jisholens.ui.theme.Radius
 import com.elianiva.jisholens.ui.theme.Space
@@ -32,7 +30,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.LinkInteractionListener
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
@@ -67,6 +64,8 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.elianiva.jisholens.dictionary.FtsText
+import com.elianiva.jisholens.dictionary.childrenOf
+import com.elianiva.jisholens.dictionary.roleOf
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -257,9 +256,6 @@ private val SENSE_GAP = Space.lg
 private val GROUP_GAP = Space.xxxl
 private val BADGE_WIDTH = Sizes.coin + Space.md
 private val BULLET_WIDTH = Space.lg
-
-/** How many lists wrap the current one, so only a top-level list lines up with the sense coins. */
-private val LocalListDepth = compositionLocalOf { 0 }
 private const val BULLET = "\u2022"
 
 /** Elements that draw themselves as one piece, instead of as the blocks inside them. */
@@ -283,7 +279,7 @@ fun GlossaryRowContent(
 
 /** A sense number on a mint coin, or a small bullet. */
 @Composable
-private fun ListMarker(marker: String, modifier: Modifier, wide: Boolean = marker != BULLET) {
+private fun ListMarker(marker: String, modifier: Modifier, wide: Boolean) {
     Box(modifier.padding(top = 1.dp)) {
         if (marker == BULLET) {
             Box(
@@ -296,7 +292,7 @@ private fun ListMarker(marker: String, modifier: Modifier, wide: Boolean = marke
             )
         } else {
             Box(
-                Modifier.size(24.dp).clip(CircleShape).background(MaterialTheme.palette.mint.wash),
+                Modifier.size(Sizes.coin).clip(CircleShape).background(MaterialTheme.palette.mint.wash),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -315,7 +311,7 @@ private fun PillRow(pills: JsonArray, modifier: Modifier) {
     val palette = MaterialTheme.palette
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         pills.forEach { pill ->
-            val label = plainText(pill).trim()
+            val label = visibleText(pill).trim()
             if (label.isEmpty()) return@forEach
             if (!isPill(pill)) {
                 Text(
@@ -401,7 +397,7 @@ private fun ExampleSentence(
 private fun CrossReference(element: JsonObject, onQuery: (String) -> Unit, modifier: Modifier) {
     val linkColor = MaterialTheme.colorScheme.primary
     val word = remember(element, linkColor) { findRole(element, "xref-content")?.let { inline(it, onQuery, linkColor) } }
-    val gloss = remember(element) { findRole(element, "xref-glossary")?.let { plainText(it).trim() } }
+    val gloss = remember(element) { findRole(element, "xref-glossary")?.let { visibleText(it).trim() } }
     Row(
         modifier
             .clip(RoundedCornerShape(Radius.nested))
@@ -440,64 +436,42 @@ private fun BlockElement(
         "xref" -> return CrossReference(element, onQuery, modifier)
         "glossary" -> return GlossaryContent(JsonArray(listOf(element)), dictionaryId, loadMedia, onQuery, modifier)
         "attribution" -> return Text(
-            text = remember(element) { plainText(element).trim() },
+            text = remember(element) { visibleText(element).trim() },
             modifier = modifier.padding(top = Space.sm),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        "sense-groups" -> return Column(modifier, verticalArrangement = Arrangement.spacedBy(GROUP_GAP)) {
-            childrenOf(content).forEach { child ->
-                GlossaryContent((child as? JsonObject)?.get("content") ?: child, dictionaryId, loadMedia, onQuery)
-            }
-        }
+        "sense-groups" -> return GlossaryRows(element, dictionaryId, loadMedia, onQuery, modifier)
     }
     when (tag) {
-        "ul", "ol" -> {
-            val depth = LocalListDepth.current
-            val wide = tag == "ol" || depth == 0
-            Column(modifier, verticalArrangement = Arrangement.spacedBy(if (tag == "ol") SENSE_GAP else ROW_GAP)) {
-                childrenOf(content).forEachIndexed { index, child ->
-                    val item = child as? JsonObject
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        ListMarker(
-                            if (tag == "ol") senseNumber(child, index) else BULLET,
-                            Modifier.width(if (wide) BADGE_WIDTH else BULLET_WIDTH),
-                            wide = wide,
-                        )
-                        CompositionLocalProvider(LocalListDepth provides depth + 1) {
-                            GlossaryContent(
-                                element = item?.get("content") ?: child,
-                                dictionaryId = dictionaryId,
-                                loadMedia = loadMedia,
-                                onQuery = onQuery,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        "li" -> GlossaryContent(
-            element = content ?: JsonNull,
-            dictionaryId = dictionaryId,
-            loadMedia = loadMedia,
-            onQuery = onQuery,
-            modifier = modifier,
-        )
+        "ul", "ol" -> GlossaryRows(element, dictionaryId, loadMedia, onQuery, modifier)
         "table" -> TableElement(element, dictionaryId, loadMedia, onQuery, modifier)
         "img" -> DictionaryImage(element, dictionaryId, loadMedia, modifier)
         "a", "ruby" -> GlossaryContent(JsonArray(listOf(element)), dictionaryId, loadMedia, onQuery, modifier)
-        "details" -> {
-            Column(modifier) {
-                childrenOf(content).forEach { child ->
-                    GlossaryContent(child, dictionaryId, loadMedia, onQuery)
-                }
-            }
-        }
         else -> {
             if (content != null) {
                 GlossaryContent(content, dictionaryId, loadMedia, onQuery, modifier)
             }
+        }
+    }
+}
+
+/**
+ * A list or sense groups with every row at once. Only elements that [glossaryRows] opens up may
+ * come here: any other comes back as its own single row and would draw itself forever.
+ */
+@Composable
+private fun GlossaryRows(
+    element: JsonObject,
+    dictionaryId: Long,
+    loadMedia: suspend (Long, String) -> ByteArray?,
+    onQuery: (String) -> Unit,
+    modifier: Modifier,
+) {
+    val rows = remember(element) { glossaryRows(element) }
+    Column(modifier) {
+        rows.forEach { row ->
+            GlossaryRowContent(row, dictionaryId, loadMedia, onQuery, Modifier.fillMaxWidth().padding(top = row.top))
         }
     }
 }
@@ -594,13 +568,6 @@ private fun isBlock(element: JsonElement): Boolean = when (element) {
     else -> false
 }
 
-/** Structured content lets `content` be one element instead of an array, so list and table code reads both. */
-private fun childrenOf(content: JsonElement?): List<JsonElement> = when (content) {
-    null, JsonNull -> emptyList()
-    is JsonArray -> content
-    else -> listOf(content)
-}
-
 /**
  * Jitendex sets the senses a form covers, ＊ or ①②, on a row of their own above the forms,
  * where they read as table content. This folds each mark onto its form, as 配る ＊.
@@ -610,7 +577,7 @@ private fun withSenseMarks(rows: List<JsonElement>): List<JsonElement> {
     val formsAt = rows.indexOfFirst { (it as? JsonObject)?.let(::roleOf) == "forms-header-row" }
     if (marksAt < 0 || formsAt != marksAt + 1) return rows
     // The marks row opens with the corner cell that spans both rows; the forms row has no such cell.
-    val marks = childrenOf((rows[marksAt] as JsonObject)["content"]).drop(1).map { plainText(it).trim() }
+    val marks = childrenOf((rows[marksAt] as JsonObject)["content"]).drop(1).map { visibleText(it).trim() }
     val forms = childrenOf((rows[formsAt] as JsonObject)["content"])
     val corner = JsonObject(mapOf("tag" to JsonPrimitive("th")))
     val merged = listOf(corner) + forms.mapIndexed { index, cell ->
@@ -627,7 +594,7 @@ private fun withSenseMarks(rows: List<JsonElement>): List<JsonElement> {
  * as a high priority form, or null for a cell with its own text.
  */
 private fun formMark(cell: JsonObject): String? {
-    if (plainText(cell).isNotBlank()) return null
+    if (visibleText(cell).isNotBlank()) return null
     val kind = ((cell["data"] as? JsonObject)?.get("class") as? JsonPrimitive)?.contentOrNull ?: return null
     return when (kind) {
         "form-pri" -> "◎"
@@ -640,10 +607,6 @@ private fun formMark(cell: JsonObject): String? {
         else -> null
     }
 }
-
-/** What Jitendex and the yomidevs JMdict say an element is, such as `example-sentence`. */
-private fun roleOf(element: JsonObject): String? =
-    ((element["data"] as? JsonObject)?.get("content") as? JsonPrimitive)?.contentOrNull
 
 /** A label such as `particle` or `colloquial`, which the dictionaries style as a tag. */
 private fun isPill(element: JsonElement): Boolean =
@@ -698,7 +661,6 @@ private fun inline(element: JsonElement, onQuery: (String) -> Unit, linkColor: C
 
 private fun AnnotatedString.Builder.appendInline(element: JsonElement, onQuery: (String) -> Unit, linkColor: Color) {
     when (element) {
-        JsonNull -> Unit
         is JsonPrimitive -> append(element.contentOrNull.orEmpty())
         is JsonArray -> element.forEachIndexed { index, child ->
             // Pieces of English read as separate words, but Japanese runs together: a space
@@ -746,7 +708,7 @@ private fun AnnotatedString.Builder.appendInline(element: JsonElement, onQuery: 
                         when ((child as? JsonObject)?.let(::tagOf)) {
                             "rp" -> Unit
                             "rt" -> {
-                                val reading = plainText(child).trim()
+                                val reading = visibleText((child as JsonObject)["content"] ?: JsonNull).trim()
                                 if (reading.isNotEmpty() && length > start) addStringAnnotation(RUBY, reading, start, length)
                                 start = length
                             }
@@ -756,23 +718,14 @@ private fun AnnotatedString.Builder.appendInline(element: JsonElement, onQuery: 
                 }
                 "a" -> {
                     val href = (element["href"] as? JsonPrimitive)?.contentOrNull
-                    val text = inline(element["content"] ?: JsonNull, onQuery, linkColor)
                     val start = length
-                    append(text)
+                    appendInline(element["content"] ?: JsonNull, onQuery, linkColor)
                     if (href != null) {
                         val internal = internalQuery(href)
-                        val link: LinkAnnotation = if (internal != null) {
-                            LinkAnnotation.Clickable(
-                                tag = href,
-                                styles = linkStyles(linkColor),
-                                linkInteractionListener = LinkInteractionListener { onQuery(internal) },
-                            )
+                        if (internal != null) {
+                            addLink(LinkAnnotation.Clickable(href, linkStyles(linkColor)) { onQuery(internal) }, start, length)
                         } else {
-                            LinkAnnotation.Url(href, linkStyles(linkColor))
-                        }
-                        when (link) {
-                            is LinkAnnotation.Url -> addLink(link, start, length)
-                            is LinkAnnotation.Clickable -> addLink(link, start, length)
+                            addLink(LinkAnnotation.Url(href, linkStyles(linkColor)), start, length)
                         }
                     }
                 }
@@ -828,15 +781,7 @@ private fun isJapanese(codePoint: Int): Boolean =
 
 /** The text an inline element shows: furigana and its parentheses are left out. */
 private fun visibleText(element: JsonElement): String = when (element) {
-    JsonNull -> ""
     is JsonPrimitive -> element.contentOrNull.orEmpty()
     is JsonArray -> element.joinToString("") { visibleText(it) }
     is JsonObject -> if (tagOf(element) in setOf("rt", "rp")) "" else visibleText(element["content"] ?: JsonNull)
-}
-
-private fun plainText(element: JsonElement): String = when (element) {
-    JsonNull -> ""
-    is JsonPrimitive -> element.contentOrNull.orEmpty()
-    is JsonArray -> element.joinToString("") { plainText(it) }
-    is JsonObject -> plainText(element["content"] ?: JsonNull)
 }

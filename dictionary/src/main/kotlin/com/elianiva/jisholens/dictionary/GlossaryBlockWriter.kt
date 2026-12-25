@@ -14,11 +14,10 @@ package com.elianiva.jisholens.dictionary
  */
 internal class GlossaryBlockWriter(
     firstId: Long,
-    private val targetSize: Int = BLOCK_SIZE,
     private val write: (id: Long, data: ByteArray) -> Unit,
 ) : AutoCloseable {
     private val compressor = JsonCompression.Compressor()
-    private var buffer = ByteArray(targetSize)
+    private var buffer = ByteArray(BLOCK_SIZE)
     private var length = 0
     private var currentBlockId = firstId
 
@@ -38,7 +37,7 @@ internal class GlossaryBlockWriter(
     /** Encodes a range of the bank text straight into the block, with no intermediate string. */
     fun add(text: String, start: Int, end: Int) {
         val worstCase = Utf8.maxBytes(end - start)
-        if (length > 0 && length + worstCase > targetSize) flush()
+        if (length > 0 && length + worstCase > BLOCK_SIZE) flush()
         ensureCapacity(worstCase)
         blockId = currentBlockId
         offset = length
@@ -48,7 +47,7 @@ internal class GlossaryBlockWriter(
     }
 
     fun add(bytes: ByteArray, from: Int = 0, count: Int = bytes.size - from) {
-        if (length > 0 && length + count > targetSize) flush()
+        if (length > 0 && length + count > BLOCK_SIZE) flush()
         ensureCapacity(count)
         System.arraycopy(bytes, from, buffer, length, count)
         blockId = currentBlockId
@@ -76,9 +75,6 @@ internal class GlossaryBlockWriter(
 
     companion object {
         const val BLOCK_SIZE = 64 * 1024
-
-        fun nextId(database: SqliteDatabase): Long =
-            (database.query("SELECT COALESCE(MAX(id), 0) + 1 FROM glossary_blocks").first().first() as Number).toLong()
 
         fun insert(database: SqliteDatabase, id: Long, dictionaryId: Long, data: ByteArray) = database.execute(
             "INSERT INTO glossary_blocks (id, dictionaryId, data) VALUES (?, ?, ?)",

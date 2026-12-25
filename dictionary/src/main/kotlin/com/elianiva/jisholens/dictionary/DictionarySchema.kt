@@ -5,7 +5,7 @@ package com.elianiva.jisholens.dictionary
  * a new dictionary model, so an imported archive keeps its tags, sequence
  * groups, metadata, and media.
  *
- * Three deliberate choices:
+ * Four deliberate choices:
  *  - Glossary JSON lives in 64 KiB zlib-compressed blocks (`glossary_blocks`),
  *    and each term stores its block, offset, and length. Per-row compression
  *    added a stream header to every entry and compressed much worse. Version 1
@@ -14,8 +14,8 @@ package com.elianiva.jisholens.dictionary
  *    glossary's part-of-speech codes on `terms`, and the rank and reading of
  *    each `freq` row on `term_meta`. Version 2 databases lack them, which
  *    [MetadataBackfill] fills in.
- *  - `terms_fts` and `kanji_fts` are FTS4 tables with `unicode61`, available in
- *    Android's bundled SQLite. FTS5 is not.
+ *  - `terms_fts` and `kanji_fts` are FTS4 tables with `unicode61`. The app's
+ *    SQLite has FTS5 too, but every existing database already holds FTS4 tables.
  *  - CJK text is indexed one character per token, so partial Japanese input can
  *    still match. See [FtsText].
  *

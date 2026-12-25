@@ -2,10 +2,8 @@ package com.elianiva.jisholens.ui.screens
 
 import com.elianiva.jisholens.ui.theme.ScanColors
 import com.elianiva.jisholens.ui.theme.Space
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.elianiva.jisholens.ui.theme.Radius
-import com.elianiva.jisholens.ui.theme.Sizes
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.TouchApp
 import com.elianiva.jisholens.ui.components.InfoPill
@@ -23,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -55,7 +52,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -81,19 +77,18 @@ fun ScanScreen(
     container: AppContainer,
     imagePath: String,
     onBack: () -> Unit,
-    onOpenKanji: ((String) -> Unit)? = null,
+    onOpenKanji: (String) -> Unit,
 ) {
-    val context = LocalContext.current
     val viewModel: ScanViewModel = viewModel(
         key = imagePath,
         factory = viewModelFactory {
             initializer {
-                ScanViewModel(context.applicationContext, container.repository, container.notes, container.history, container.ocr, imagePath)
+                ScanViewModel(container.repository, container.history, container.ocr, imagePath)
             }
         },
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val notes by viewModel.savedNotes.collectAsStateWithLifecycle()
+    val notes by container.savedNotes.collectAsStateWithLifecycle()
     val speaker = rememberTextSpeaker()
     ScanContent(
         state = state,
@@ -103,7 +98,7 @@ fun ScanScreen(
         onQuery = viewModel::searchLink,
         onBack = onBack,
         notes = notes,
-        onSaveNote = viewModel::saveNote,
+        onSaveNote = container::saveNote,
         onOpenKanji = onOpenKanji,
         onSpeak = speaker?.let { voice -> { word: String -> voice.speak(word) } },
     )
@@ -119,9 +114,9 @@ fun ScanContent(
     onSelectWord: (Int) -> Unit,
     onQuery: (String) -> Unit,
     onBack: () -> Unit,
+    onSaveNote: (String, String) -> Unit,
     modifier: Modifier = Modifier,
     notes: Map<String, String> = emptyMap(),
-    onSaveNote: ((String, String) -> Unit)? = null,
     onOpenKanji: ((String) -> Unit)? = null,
     onSpeak: ((String) -> Unit)? = null,
 ) = ScanColors {
@@ -243,16 +238,13 @@ fun ScanContent(
                 }
             }
 
-            Box(
-                Modifier
-                    .statusBarsPadding()
-                    .padding(Space.screen)
-                    .size(Sizes.touch)
-                    .sheetCard(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f), shape = CircleShape),
+            SoftCircleButton(
+                onClick = onBack,
+                contentDescription = "Back",
+                modifier = Modifier.statusBarsPadding().padding(Space.screen),
+                container = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
             ) {
-                SoftCircleButton(onClick = onBack, contentDescription = "Back", container = Color.Transparent) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, null)
-                }
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, null)
             }
         }
     }
@@ -265,7 +257,7 @@ private fun ScanSheet(
     onSelectWord: (Int) -> Unit,
     onQuery: (String) -> Unit,
     notes: Map<String, String>,
-    onSaveNote: ((String, String) -> Unit)?,
+    onSaveNote: (String, String) -> Unit,
     onOpenKanji: ((String) -> Unit)?,
     onSpeak: ((String) -> Unit)?,
 ) {
@@ -300,7 +292,7 @@ private fun ScanSheet(
                         onQuery = onQuery,
                         onKanji = onOpenKanji,
                         note = notes[entry.expression].orEmpty(),
-                        onSaveNote = onSaveNote?.let { save -> { value -> save(entry.expression, value) } },
+                        onSaveNote = { value -> onSaveNote(entry.expression, value) },
                         onSpeak = onSpeak?.let { speak -> { speak(entry.expression) } },
                         context = state.context,
                     )

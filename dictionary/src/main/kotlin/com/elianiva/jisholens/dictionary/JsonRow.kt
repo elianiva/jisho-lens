@@ -41,7 +41,7 @@ class JsonRow internal constructor(val source: String) {
         var position = start + 1
         val last = end - 1
         while (position < last) {
-            if (source[position] == '\\') return decodeEscaped(start, end)
+            if (source[position] == '\\') return Glossary.decode(source, start, end)
             position++
         }
         return source.substring(start + 1, last)
@@ -52,27 +52,7 @@ class JsonRow internal constructor(val source: String) {
 
     fun number(index: Int): Double {
         if (index >= columnCount) return 0.0
-        val start = start(index)
-        val end = end(index)
-        var position = start
-        var negative = false
-        if (position < end && source[position] == '-') {
-            negative = true
-            position++
-        }
-        var value = 0L
-        var digits = 0
-        while (position < end) {
-            val character = source[position]
-            if (character !in '0'..'9') {
-                return source.substring(start, end).toDoubleOrNull() ?: 0.0
-            }
-            value = value * 10 + (character - '0')
-            digits++
-            position++
-        }
-        if (digits == 0) return 0.0
-        return if (negative) -value.toDouble() else value.toDouble()
+        return long(index)?.toDouble() ?: raw(index).toDoubleOrNull() ?: 0.0
     }
 
     fun long(index: Int): Long? {
@@ -146,36 +126,5 @@ class JsonRow internal constructor(val source: String) {
             }
             if (index < rowEnd) index++
         }
-    }
-
-    private fun decodeEscaped(start: Int, end: Int): String {
-        val builder = StringBuilder(end - start)
-        var index = start + 1
-        val last = end - 1
-        while (index < last) {
-            val character = source[index]
-            if (character == '\\' && index + 1 < last) {
-                index++
-                when (val escaped = source[index]) {
-                    '"', '\\', '/' -> builder.append(escaped)
-                    'b' -> builder.append('\b')
-                    'f' -> builder.append('\u000C')
-                    'n' -> builder.append('\n')
-                    'r' -> builder.append('\r')
-                    't' -> builder.append('\t')
-                    'u' -> if (index + 4 < last) {
-                        builder.append(source.substring(index + 1, index + 5).toInt(16).toChar())
-                        index += 4
-                    } else {
-                        builder.append(escaped)
-                    }
-                    else -> builder.append(escaped)
-                }
-            } else {
-                builder.append(character)
-            }
-            index++
-        }
-        return builder.toString()
     }
 }

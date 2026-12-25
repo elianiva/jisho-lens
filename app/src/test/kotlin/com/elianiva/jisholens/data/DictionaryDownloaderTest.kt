@@ -102,7 +102,7 @@ class DictionaryDownloaderTest {
 /**
  * The smallest HTTP/1.1 server that answers one request at a time. The JDK's own
  * `com.sun.net.httpserver` is not on the Android classpath, and a real server library
- * is not worth a dependency for four tests.
+ * is not worth a dependency for these tests.
  */
 private class TestHttpServer(private val status: Int, private val body: ByteArray) : Closeable {
     private val server = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))

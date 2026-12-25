@@ -22,11 +22,13 @@ class ComponentManagerTest {
     fun `a missing component downloads and reports its progress`() = runTest {
         val component = FakeComponent(steps = listOf(10, 60, 100))
         val manager = ComponentManager(listOf(component), CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
+        val states = mutableListOf<ComponentState>()
+        component.afterStep = { states += manager.statuses.value.single().state }
 
         manager.start()
 
+        assertEquals(listOf(10, 60, 100).map { ComponentState.Downloading(it) }, states)
         assertEquals(ComponentState.Ready, manager.statuses.value.single().state)
-        assertEquals(listOf<Int?>(10, 60, 100), component.reported)
     }
 
     @Test
@@ -57,17 +59,6 @@ class ComponentManagerTest {
     }
 
     @Test
-    fun `a component the device cannot install is not reported as failed`() = runTest {
-        val component = FakeComponent(supported = false)
-        val manager = ComponentManager(listOf(component), CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
-
-        manager.start()
-
-        assertEquals(ComponentState.Unavailable, manager.statuses.value.single().state)
-        assertEquals(0, component.installs)
-    }
-
-    @Test
     fun `a ready component ignores retry`() = runTest {
         val component = FakeComponent(installed = true)
         val manager = ComponentManager(listOf(component), CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
@@ -75,31 +66,31 @@ class ComponentManagerTest {
         manager.start()
         manager.retry(component.id)
 
-        assertEquals(0, component.installs)
+        assertEquals(1, component.checks)
     }
 }
 
 private class FakeComponent(
     override val id: String = "ocr",
-    override val kind: ComponentKind = ComponentKind.ENGINE,
     override val title: String = "Japanese text recognition",
     var installed: Boolean = false,
-    private val supported: Boolean = true,
     var succeeding: Boolean = true,
     private val steps: List<Int?> = listOf(null, 100),
 ) : Component {
+    var checks = 0
     var installs = 0
-    val reported = mutableListOf<Int?>()
+    var afterStep: () -> Unit = {}
 
-    override suspend fun isInstalled(): Boolean = installed
-
-    override suspend fun isSupported(): Boolean = supported
+    override suspend fun isInstalled(): Boolean {
+        checks++
+        return installed
+    }
 
     override suspend fun install(onProgress: (Int?) -> Unit): Boolean {
         installs++
         steps.forEach { step ->
-            reported += step
             onProgress(step)
+            afterStep()
         }
         if (succeeding) installed = true
         return succeeding
