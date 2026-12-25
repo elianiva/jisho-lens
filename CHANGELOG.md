@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- tap a rare kanji such as 𠮟 to open its page. It also gets furigana in study mode, and no stray space follows it in a definition
+- see the radical on the kanji page when you have Wiktionary Kanji. It also adds the stroke count that another dictionary leaves out
+- tap a tag on the kanji page to read what it means
+- read the note from a tag's own dictionary. Another dictionary with the same tag could replace it
+- see the pitch accent when a dictionary writes it as a pattern such as HLL
+- tap every link in a definition. A link alone on its line did nothing
+- read the furigana over every kanji in a definition. Some words showed only the first kanji
+- see "Can't read the dictionary" in the file reader and the photo scan when a lookup fails. They showed the same message as for a missing word
+- see a message when a photo that you share to the app cannot open
+- cancel an import while the app copies the file
+- see the right counts on the home screen when your phone uses digits such as Persian ones
+- get whole words again after the word splitter fails to load once. The lens and the reader split every line into single characters until you restarted the app
+- close the lens at any moment without a crash
+- feel one vibration on a long press. Some buttons gave two
+- see no false progress while you import a dictionary with a title such as "Encyclopedia 3 of 5"
+
 ## [2.1.1] - 2026-12-25
 
 ### Fixed

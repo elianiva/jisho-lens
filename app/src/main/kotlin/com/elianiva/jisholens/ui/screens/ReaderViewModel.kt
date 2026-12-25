@@ -36,6 +36,8 @@ data class ReaderUiState(
     val expanded: Boolean = false,
     val loading: Boolean = false,
     val error: String? = null,
+    /** True when the dictionary could not be read, which is not the same as no entry. */
+    val lookupFailed: Boolean = false,
 ) {
     val line: String? get() = lines.getOrNull(selectedLine)
     val word: ScanWord? get() = candidates.getOrNull(selectedCandidate)
@@ -100,6 +102,7 @@ class ReaderViewModel(
                 candidates = emptyList(),
                 selectedCandidate = 0,
                 expanded = false,
+                lookupFailed = false,
             )
         }
         selectionJob = viewModelScope.launch {
@@ -108,7 +111,8 @@ class ReaderViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                emptyList()
+                _state.update { it.copy(lookupFailed = true) }
+                return@launch
             }
             _state.update {
                 if (it.selectedLine == lineIndex) it.copy(candidates = words) else it

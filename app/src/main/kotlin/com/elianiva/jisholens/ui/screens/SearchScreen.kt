@@ -107,7 +107,7 @@ fun SearchScreen(
     modifier: Modifier = Modifier,
     initialQuery: String? = null,
     onClose: (() -> Unit)? = null,
-    onOpenKanji: ((Char) -> Unit)? = null,
+    onOpenKanji: ((String) -> Unit)? = null,
 ) {
     val viewModel: SearchViewModel = viewModel(
         // A new word from another app is a new search, even in a lookup that is already open.
@@ -190,7 +190,7 @@ fun SearchContent(
     onClose: (() -> Unit)? = null,
     notes: Map<String, String> = emptyMap(),
     onSaveNote: ((String, String) -> Unit)? = null,
-    onOpenKanji: ((Char) -> Unit)? = null,
+    onOpenKanji: ((String) -> Unit)? = null,
     onSpeak: ((String) -> Unit)? = null,
     onSearchDefinitions: (() -> Unit)? = null,
     common: List<Entry> = emptyList(),
@@ -272,7 +272,7 @@ private fun SearchField(
 
 /** The best match, huge on the field: the word, its pitch as beads, and the cat beside them. */
 @Composable
-private fun HeadwordField(entry: Entry, onKanji: ((Char) -> Unit)?) {
+private fun HeadwordField(entry: Entry, onKanji: ((String) -> Unit)?) {
     val density = LocalDensity.current
     val known = LocalWordStudy.current?.isKnown(entry.expression) == true
     val pitch = entry.pitch.firstOrNull()
@@ -294,8 +294,8 @@ private fun HeadwordField(entry: Entry, onKanji: ((Char) -> Unit)?) {
                         .drawBehind {
                             val text = layout?.takeIf { onKanji != null && it.layoutInput.text.text == entry.expression } ?: return@drawBehind
                             val bar = 5.dp.toPx()
-                            entry.expression.forEachIndexed { index, char ->
-                                if (!char.isKanji()) return@forEachIndexed
+                            entry.expression.indices.forEach { index ->
+                                if (!isKanji(entry.expression.codePointAt(index))) return@forEach
                                 val box = text.getBoundingBox(index)
                                 drawRoundRect(low, Offset(box.left + bar, box.bottom - bar), Size(box.width - bar * 2, bar), CornerRadius(bar / 2))
                             }
@@ -336,7 +336,7 @@ private fun SearchBody(
     onOpenDictionaries: (() -> Unit)?,
     notes: Map<String, String>,
     onSaveNote: ((String, String) -> Unit)?,
-    onOpenKanji: ((Char) -> Unit)?,
+    onOpenKanji: ((String) -> Unit)?,
     onSpeak: ((String) -> Unit)?,
     onClear: () -> Unit,
     onSearchDefinitions: (() -> Unit)?,

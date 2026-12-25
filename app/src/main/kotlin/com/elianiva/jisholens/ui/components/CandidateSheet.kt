@@ -336,7 +336,7 @@ fun ExpandedEntrySheet(
     lookUp: suspend (String) -> List<Entry>,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    onKanji: ((Char) -> Unit)? = null,
+    onKanji: ((String) -> Unit)? = null,
     noteFor: (Entry) -> String = { "" },
     onSaveNote: ((String, String) -> Unit)? = null,
     onSpeak: ((String) -> Unit)? = null,

@@ -16,10 +16,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,7 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.elianiva.jisholens.domain.Entry
-import com.elianiva.jisholens.domain.EntryTag
 import com.elianiva.jisholens.domain.WordContext
 import com.elianiva.jisholens.domain.deinflectionPhrase
 import com.elianiva.jisholens.domain.glossLines
@@ -47,7 +44,7 @@ fun EntryCard(
     loadMedia: suspend (dictionaryId: Long, path: String) -> ByteArray?,
     onQuery: (String) -> Unit,
     modifier: Modifier = Modifier,
-    onKanji: ((Char) -> Unit)? = null,
+    onKanji: ((String) -> Unit)? = null,
     note: String = "",
     onSaveNote: ((String) -> Unit)? = null,
     onSpeak: (() -> Unit)? = null,
@@ -91,7 +88,7 @@ fun LazyListScope.entryCardItems(
     rows: List<GlossaryRow>,
     loadMedia: suspend (dictionaryId: Long, path: String) -> ByteArray?,
     onQuery: (String) -> Unit,
-    onKanji: ((Char) -> Unit)? = null,
+    onKanji: ((String) -> Unit)? = null,
     note: String = "",
     onSaveNote: ((String) -> Unit)? = null,
     onSpeak: (() -> Unit)? = null,
@@ -139,7 +136,7 @@ fun LazyListScope.entryCardItems(
 @Composable
 private fun EntryHeader(
     entry: Entry,
-    onKanji: ((Char) -> Unit)?,
+    onKanji: ((String) -> Unit)?,
     onSpeak: (() -> Unit)?,
     context: WordContext?,
     note: String,
@@ -147,7 +144,6 @@ private fun EntryHeader(
     titled: Boolean = true,
 ) {
     var editingNote by remember(entry.expression) { mutableStateOf(false) }
-    var selectedTag by remember { mutableStateOf<EntryTag?>(null) }
     val phrase = remember(entry) { deinflectionPhrase(entry.deinflectionReasons, glossLines(entry.glossary).firstOrNull()) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column {
@@ -202,9 +198,7 @@ private fun EntryHeader(
                 horizontalArrangement = Arrangement.spacedBy(Space.sm),
                 verticalArrangement = Arrangement.spacedBy(Space.sm),
             ) {
-                entry.tags.forEach { tag ->
-                    TagChip(tag = tag, onClick = { selectedTag = it })
-                }
+                entry.tags.forEach { tag -> TagChip(tag) }
             }
         }
         LocalWordStudy.current?.earlier(entry, context)?.let { EarlierMeetingCard(it, Modifier.padding(top = Space.lg)) }
@@ -226,16 +220,6 @@ private fun EntryHeader(
             onSave = { value ->
                 onSaveNote(value)
                 editingNote = false
-            },
-        )
-    }
-    selectedTag?.let { tag ->
-        AlertDialog(
-            onDismissRequest = { selectedTag = null },
-            title = { Text(tag.name) },
-            text = { Text(tag.notes.orEmpty()) },
-            confirmButton = {
-                TextButton(onClick = { selectedTag = null }) { Text("Close") }
             },
         )
     }

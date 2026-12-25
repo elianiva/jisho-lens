@@ -22,15 +22,16 @@ class KanjiStatsTest {
     }
 
     @Test
-    fun `accepts strings and the long key names`() {
-        val parsed = parseKanjiStats(
-            stats("""{"grade":"8","jlptLevel":"2","frequency":"412","strokeCount":"13","radicalName":"水"}"""),
-        )
-        assertEquals(8, parsed.grade)
-        assertEquals(2, parsed.jlpt)
-        assertEquals(412, parsed.frequency)
-        assertEquals(13, parsed.strokes)
-        assertEquals("水", parsed.radical)
+    fun `reads the radical and the strokes that Wiktionary names in Japanese`() {
+        val parsed = parseKanjiStats(stats("""{"部首":"魚 + 8 画","総画":"19画"}"""))
+        assertEquals("魚", parsed.radical)
+        assertEquals(19, parsed.strokes)
+    }
+
+    @Test
+    fun `another dictionary fills only the statistics that are missing`() {
+        val merged = KanjiStats(grade = 1, strokes = 9).orElse(KanjiStats(strokes = 10, radical = "口"))
+        assertEquals(KanjiStats(grade = 1, strokes = 9, radical = "口"), merged)
     }
 
     @Test
@@ -51,7 +52,7 @@ class KanjiStatsTest {
             tags = "jouyou freq",
             meanings = JsonArray(emptyList()),
             stats = stats("""{"strokes":9}"""),
-        ).toDetail(mapOf("freq" to "Frequency"))
+        ).toDetail(mapOf("freq" to "Frequency")::get)
         assertEquals(listOf("ショク", "ジキ"), detail.onyomi)
         assertEquals(listOf("く.う", "た.べる"), detail.kunyomi)
         assertEquals(listOf("jouyou", "freq"), detail.tags.map { it.name })

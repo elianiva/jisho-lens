@@ -404,7 +404,7 @@ fun DictionariesListDark() = Dictionaries(true, ImportState.Idle, Samples.dictio
 @Composable
 fun DictionariesImporting() = Dictionaries(
     false,
-    ImportState.Importing("Jitendex_2026.zip", "Reading terms 118,000 of 295,132"),
+    ImportState.Importing("Jitendex_2026.zip", "Imported 118000 terms"),
     Samples.dictionaries.take(1),
 )
 
@@ -782,7 +782,7 @@ private fun Kanji(state: KanjiUiState) = Frame(false) {
 fun KanjiDetailLight() = Kanji(
     KanjiUiState(
         character = "食",
-        details = listOf(Samples.kanji),
+        detail = Samples.kanji,
         words = Samples.kanjiWords,
         loading = false,
     ),
@@ -794,7 +794,7 @@ fun KanjiDetailDark() = Frame(true) {
     KanjiContent(
         state = KanjiUiState(
             character = "食",
-            details = listOf(Samples.kanji),
+            detail = Samples.kanji,
             words = Samples.kanjiWords,
             loading = false,
         ),

@@ -219,7 +219,7 @@ fun AppRoot(
                                 container = container,
                                 onOpenDictionaries = { navController.navigate(DictionariesRoute) },
                                 initialQuery = route.query,
-                                onOpenKanji = { kanji -> navController.navigate(KanjiRoute(kanji.toString())) },
+                                onOpenKanji = { kanji -> navController.navigate(KanjiRoute(kanji)) },
                             )
                         }
                         composable<ScanHomeRoute> {
@@ -237,7 +237,7 @@ fun AppRoot(
                         composable<ReaderRoute> {
                             ReaderScreen(
                                 container = container,
-                                onOpenKanji = { kanji -> navController.navigate(KanjiRoute(kanji.toString())) },
+                                onOpenKanji = { kanji -> navController.navigate(KanjiRoute(kanji)) },
                             )
                         }
                         composable<KanjiRoute> { entry ->
@@ -247,7 +247,7 @@ fun AppRoot(
                                 character = route.character,
                                 onBack = { navController.popBackStack() },
                                 onOpenWord = { word -> navController.navigate(SearchRoute(word)) },
-                                onOpenKanji = { kanji -> navController.navigate(KanjiRoute(kanji.toString())) },
+                                onOpenKanji = { kanji -> navController.navigate(KanjiRoute(kanji)) },
                                 onOpenDictionaries = { navController.navigate(DictionariesRoute) },
                             )
                         }
@@ -279,7 +279,7 @@ fun AppRoot(
                                 container = container,
                                 imagePath = route.imagePath,
                                 onBack = { navController.popBackStack() },
-                                onOpenKanji = { kanji -> navController.navigate(KanjiRoute(kanji.toString())) },
+                                onOpenKanji = { kanji -> navController.navigate(KanjiRoute(kanji)) },
                             )
                         }
                     }

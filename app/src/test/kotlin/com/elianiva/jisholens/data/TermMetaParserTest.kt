@@ -33,6 +33,16 @@ class TermMetaParserTest {
     }
 
     @Test
+    fun `reads a pattern of high and low morae`() {
+        fun position(pattern: String) =
+            TermMetaParser.pitch("""{"reading":"はし","pitches":[{"position":"$pattern"}]}""").map { it.position }
+        assertEquals(listOf(1), position("HLL"))
+        assertEquals(listOf(2), position("LHL"))
+        assertEquals(listOf(0), position("LHH"))
+        assertEquals(emptyList<Int>(), position("high"))
+    }
+
+    @Test
     fun `ignores pitch data that is not a position`() {
         assertTrue(TermMetaParser.pitch("""{"reading":"はし","pitches":[{"tags":[]}]}""").isEmpty())
         assertTrue(TermMetaParser.pitch("not json").isEmpty())

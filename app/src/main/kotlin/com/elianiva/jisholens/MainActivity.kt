@@ -12,11 +12,9 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import com.elianiva.jisholens.data.AppContainer
 import com.elianiva.jisholens.ui.navigation.AppRoot
-import kotlinx.coroutines.Dispatchers
+import com.elianiva.jisholens.ui.screens.copyPhoto
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
 
 class MainActivity : ComponentActivity() {
     private val pendingScanPath = mutableStateOf<String?>(null)
@@ -60,8 +58,7 @@ class MainActivity : ComponentActivity() {
                 val uri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
                     ?: return
                 lifecycleScope.launch {
-                    val path = withContext(Dispatchers.IO) { copySharedImage(uri) }
-                    pendingScanPath.value = path
+                    pendingScanPath.value = copyPhoto(this@MainActivity, uri)
                 }
             }
             type == "text/plain" -> {
@@ -77,15 +74,4 @@ class MainActivity : ComponentActivity() {
                 .putExtra(LookupActivity.EXTRA_LOOKUP_TEXT, text),
         )
     }
-
-    private fun copySharedImage(uri: Uri): String? = runCatching {
-        val directory = File(cacheDir, "scans").apply { mkdirs() }
-        val target = File(directory, "shared-${System.currentTimeMillis()}.jpg")
-        val input = contentResolver.openInputStream(uri)
-            ?: error("The shared image could not be read")
-        input.use { source ->
-            target.outputStream().use { sink -> source.copyTo(sink) }
-        }
-        target.absolutePath
-    }.getOrNull()
 }

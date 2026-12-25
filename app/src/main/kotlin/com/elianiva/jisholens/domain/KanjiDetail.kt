@@ -5,9 +5,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
 
-/** The five KANJIDIC statistics the detail screen shows. Any of them may be absent. */
+/** The five statistics the detail screen shows. Any of them may be absent. */
 data class KanjiStats(
     val grade: Int? = null,
     val jlpt: Int? = null,
@@ -16,31 +15,33 @@ data class KanjiStats(
     val radical: String? = null,
 ) {
     val isEmpty: Boolean
-        get() = grade == null && jlpt == null && frequency == null && strokes == null && radical == null
+        get() = this == KanjiStats()
+
+    /** These statistics, with [other] filling the ones this dictionary leaves out. */
+    fun orElse(other: KanjiStats) = KanjiStats(
+        grade = grade ?: other.grade,
+        jlpt = jlpt ?: other.jlpt,
+        frequency = frequency ?: other.frequency,
+        strokes = strokes ?: other.strokes,
+        radical = radical ?: other.radical,
+    )
 }
 
 /**
- * Reads the `stats` object of a Yomitan kanji bank row.
- *
- * Yomitan's schema allows any string key, and the KANJIDIC export has used both
- * `freq` and `frequency` and has carried numbers and numeric strings, so the parser
- * accepts the known spellings and both JSON forms.
+ * Reads the `stats` object of a Yomitan kanji bank row. KANJIDIC names its statistics in
+ * English. Wiktionary has two in Japanese: 総画, such as `11画`, and 部首, such as `魚 + 8 画`,
+ * the radical and the strokes beside it.
  */
 fun parseKanjiStats(stats: JsonObject): KanjiStats {
-    fun number(vararg keys: String): Int? = keys.firstNotNullOfOrNull { key ->
-        (stats[key] as? JsonPrimitive)?.intOrNull
-    }
-
-    fun text(vararg keys: String): String? = keys.firstNotNullOfOrNull { key ->
-        (stats[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
-    }
+    fun text(key: String): String? = (stats[key] as? JsonPrimitive)?.contentOrNull
+    fun number(key: String): Int? = text(key)?.toIntOrNull()
 
     return KanjiStats(
         grade = number("grade"),
-        jlpt = number("jlpt", "jlptLevel"),
-        frequency = number("freq", "frequency"),
-        strokes = number("strokes", "strokeCount", "stroke_count"),
-        radical = text("radical", "radicalName"),
+        jlpt = number("jlpt"),
+        frequency = number("freq") ?: number("frequency"),
+        strokes = number("strokes") ?: text("総画")?.removeSuffix("画")?.trim()?.toIntOrNull(),
+        radical = (text("radical") ?: text("部首"))?.substringBefore('+')?.trim()?.takeIf { it.isNotEmpty() },
     )
 }
 
@@ -55,22 +56,18 @@ data class KanjiDetail(
     val stats: KanjiStats,
 )
 
-fun KanjiResult.toDetail(tagNotes: Map<String, String> = emptyMap()): KanjiDetail = KanjiDetail(
+fun KanjiResult.toDetail(tagNotes: (String) -> String?): KanjiDetail = KanjiDetail(
     character = character,
-    onyomi = readings(onyomi),
-    kunyomi = readings(kunyomi),
+    onyomi = words(onyomi),
+    kunyomi = words(kunyomi),
     meanings = meanings,
-    tags = tags.split(' ', ',')
-        .map { it.trim() }
-        .filter { it.isNotEmpty() }
-        .distinct()
-        .map { name -> EntryTag(name = name, notes = tagNotes[name]?.takeIf { it.isNotBlank() }) },
+    tags = words(tags).map { name -> EntryTag(name = name, notes = tagNotes(name)) },
     dictionaryTitle = dictionaryTitle,
     stats = parseKanjiStats(stats),
 )
 
-/** Yomitan keeps readings space-separated; some banks use commas. */
-private fun readings(value: String): List<String> =
+/** Yomitan keeps readings and tags space-separated; some banks use commas. */
+private fun words(value: String): List<String> =
     value.split(' ', ',')
         .map { it.trim() }
         .filter { it.isNotEmpty() }

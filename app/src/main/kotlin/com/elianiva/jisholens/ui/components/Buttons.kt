@@ -205,7 +205,6 @@ fun SoftCircleButton(
     content: @Composable () -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
-    val haptic = LocalHapticFeedback.current
     Box(
         modifier
             .pressScale(source, pressed = 0.9f)
@@ -217,12 +216,7 @@ fun SoftCircleButton(
                 indication = null,
                 role = Role.Button,
                 onLongClickLabel = longClickLabel,
-                onLongClick = onLongClick?.let { long ->
-                    {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        long()
-                    }
-                },
+                onLongClick = onLongClick,
                 onClick = onClick,
             )
             .semantics { this.contentDescription = contentDescription },

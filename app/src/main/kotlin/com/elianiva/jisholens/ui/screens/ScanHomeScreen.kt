@@ -110,6 +110,7 @@ import com.elianiva.jisholens.ui.theme.Space
 import com.elianiva.jisholens.ui.theme.headword
 import com.elianiva.jisholens.ui.theme.palette
 import java.io.File
+import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -146,16 +147,7 @@ fun ScanHomeScreen(
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             scope.launch {
-                val path = try {
-                    withContext(Dispatchers.IO) { copyToCache(context, uri) }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    // A cloud photo fails this way while the phone is offline.
-                    Toast.makeText(context, "Can't open this photo", Toast.LENGTH_SHORT).show()
-                    return@launch
-                }
-                onScan(path)
+                copyPhoto(context, uri)?.let(onScan)
             }
         }
     }
@@ -558,7 +550,7 @@ private fun RollingNumber(value: Int, modifier: Modifier = Modifier) {
         text.forEach { char ->
             if (char.isDigit()) {
                 place--
-                key(place) { Reel(char - '0', place, motion, style) }
+                key(place) { Reel(char.digitToInt(), place, motion, style) }
             } else {
                 Text(char.toString(), style = style)
             }
@@ -649,13 +641,19 @@ private fun WeekBars(counts: List<Int>, today: LocalDate, modifier: Modifier = M
     }
 }
 
-private fun copyToCache(context: Context, uri: Uri): String {
-    val file = File(context.cacheDir, "scans/scan-${System.currentTimeMillis()}.jpg")
-    file.parentFile?.mkdirs()
-    val input = context.contentResolver.openInputStream(uri)
-        ?: error("The selected image could not be read")
-    input.use { source ->
-        file.outputStream().use { sink -> source.copyTo(sink) }
+/** Copies the photo at [uri] into the cache for a scan. Says so and returns null when it cannot be read. */
+suspend fun copyPhoto(context: Context, uri: Uri): String? = try {
+    withContext(Dispatchers.IO) {
+        val file = File(context.cacheDir, "scans/scan-${System.currentTimeMillis()}.jpg")
+        file.parentFile?.mkdirs()
+        val input = context.contentResolver.openInputStream(uri) ?: throw IOException("No photo at $uri")
+        input.use { source -> file.outputStream().use { sink -> source.copyTo(sink) } }
+        file.absolutePath
     }
-    return file.absolutePath
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (_: Exception) {
+    // A cloud photo fails this way while the phone is offline.
+    Toast.makeText(context, "Can't open this photo", Toast.LENGTH_SHORT).show()
+    null
 }

@@ -8,9 +8,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import com.elianiva.jisholens.domain.EntryTag
@@ -27,7 +33,8 @@ private const val JITENDEX_COMMON = "★"
  * levels; grammar tags stay faint. Tags that carry a note open it.
  */
 @Composable
-fun TagChip(tag: EntryTag, onClick: (EntryTag) -> Unit, modifier: Modifier = Modifier) {
+fun TagChip(tag: EntryTag, modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
     val priority = tag.name in priorityTags
     val palette = MaterialTheme.palette
     Text(
@@ -35,11 +42,21 @@ fun TagChip(tag: EntryTag, onClick: (EntryTag) -> Unit, modifier: Modifier = Mod
         modifier = modifier
             .clip(CircleShape)
             .background(if (priority) palette.lime.wash else palette.faint)
-            .then(if (tag.notes != null) Modifier.clickable(onClickLabel = "What this tag means") { onClick(tag) } else Modifier)
+            .then(if (tag.notes != null) Modifier.clickable(onClickLabel = "What this tag means") { open = true } else Modifier)
             .heightIn(min = Sizes.chip)
             .wrapContentHeight()
             .padding(horizontal = Space.md),
         style = MaterialTheme.typography.labelMediumEmphasized,
         color = if (priority) palette.lime.strong else MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(tag.name) },
+            text = { Text(tag.notes.orEmpty()) },
+            confirmButton = {
+                TextButton(onClick = { open = false }) { Text("Close") }
+            },
+        )
+    }
 }

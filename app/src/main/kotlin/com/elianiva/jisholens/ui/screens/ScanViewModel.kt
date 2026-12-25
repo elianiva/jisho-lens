@@ -35,6 +35,8 @@ data class ScanUiState(
     val entries: List<Entry> = emptyList(),
     val loading: Boolean = true,
     val error: String? = null,
+    /** True when the dictionary could not be read, which is not the same as no entry. */
+    val lookupFailed: Boolean = false,
 ) {
     /** The sentence the selected word is in. Null once a link opened another word. */
     val context: WordContext?
@@ -80,7 +82,7 @@ class ScanViewModel(
     fun onTap(imageX: Float, imageY: Float) {
         val lineIndex = lineAt(_state.value.lines, imageX, imageY)
         if (lineIndex < 0) {
-            _state.update { it.copy(selectedLine = -1, words = emptyList(), selectedWord = -1, entries = emptyList()) }
+            _state.update { it.copy(selectedLine = -1, words = emptyList(), selectedWord = -1, entries = emptyList(), lookupFailed = false) }
             return
         }
         selectLine(lineIndex, imageX)
@@ -91,7 +93,7 @@ class ScanViewModel(
         val charIndex = charIndexAt(line, imageX)
         lineJob?.cancel()
         _state.update {
-            it.copy(selectedLine = index, words = emptyList(), selectedWord = -1, entries = emptyList())
+            it.copy(selectedLine = index, words = emptyList(), selectedWord = -1, entries = emptyList(), lookupFailed = false)
         }
         lineJob = viewModelScope.launch {
             val words = try {
@@ -99,7 +101,8 @@ class ScanViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                emptyList()
+                _state.update { it.copy(entries = emptyList(), lookupFailed = true) }
+                return@launch
             }
             val selected = words.indexOfFirst { charIndex in it.start until it.end }
                 .takeIf { it >= 0 }
@@ -120,7 +123,7 @@ class ScanViewModel(
 
     fun selectWord(index: Int) {
         val word = _state.value.words.getOrNull(index) ?: return
-        _state.update { it.copy(selectedWord = index, entries = word.entries) }
+        _state.update { it.copy(selectedWord = index, entries = word.entries, lookupFailed = false) }
     }
 
     fun searchLink(text: String) {
@@ -130,9 +133,10 @@ class ScanViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                emptyList()
+                _state.update { it.copy(entries = emptyList(), lookupFailed = true) }
+                return@launch
             }
-            _state.update { it.copy(entries = entries, selectedWord = -1) }
+            _state.update { it.copy(entries = entries, selectedWord = -1, lookupFailed = false) }
         }
     }
 

@@ -93,7 +93,7 @@ import com.elianiva.jisholens.ui.theme.palette
 @Composable
 fun ReaderScreen(
     container: AppContainer,
-    onOpenKanji: ((Char) -> Unit)? = null,
+    onOpenKanji: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val viewModel: ReaderViewModel = viewModel(
@@ -148,7 +148,7 @@ fun ReaderContent(
     modifier: Modifier = Modifier,
     onSaveNote: ((String, String) -> Unit)? = null,
     onSpeak: ((String) -> Unit)? = null,
-    onOpenKanji: ((Char) -> Unit)? = null,
+    onOpenKanji: ((String) -> Unit)? = null,
 ) {
     // Back clears a selection. The entry sheet and the full entry register their own
     // predictive handlers on top of this one while they show.
@@ -308,7 +308,11 @@ private fun ReaderPage(
                                 }
                             } else {
                                 Box(Modifier.fillMaxWidth().sheetCard(MaterialTheme.colorScheme.surfaceContainerLow)) {
-                                    RowNoEntry(line = state.line.orEmpty(), onClear = onClearSelection)
+                                    RowNoEntry(
+                                        title = if (state.lookupFailed) "Can't read the dictionary" else "No entry for this line",
+                                        line = state.line.orEmpty(),
+                                        onClear = onClearSelection,
+                                    )
                                 }
                             }
                         }
@@ -380,9 +384,9 @@ private fun ReaderLine(
 }
 
 @Composable
-private fun RowNoEntry(line: String, onClear: () -> Unit) {
+private fun RowNoEntry(title: String, line: String, onClear: () -> Unit) {
     Column(Modifier.padding(Space.card), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-        Text("No entry for this line", style = MaterialTheme.typography.titleMediumEmphasized)
+        Text(title, style = MaterialTheme.typography.titleMediumEmphasized)
         Text(
             text = line,
             style = MaterialTheme.typography.bodyMedium.copy(localeList = JapaneseLocale),

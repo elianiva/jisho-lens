@@ -43,7 +43,7 @@ fun RubyText(
     baseStyle: TextStyle = MaterialTheme.typography.headlineMedium,
     readingStyle: TextStyle = MaterialTheme.typography.labelMedium,
     readingColor: Color = MaterialTheme.colorScheme.primary,
-    onKanji: ((Char) -> Unit)? = null,
+    onKanji: ((String) -> Unit)? = null,
 ) {
     if (segments.isEmpty()) return
     val read = segments.any { it.reading != null }
@@ -87,9 +87,10 @@ fun RubyText(
 }
 
 /** One clickable link per kanji, with a thin underline as the only mark of the tap, unless the caller draws its own. */
-internal fun annotatedKanji(text: String, onKanji: (Char) -> Unit, underline: Boolean = true): AnnotatedString = buildAnnotatedString {
-    text.forEach { character ->
-        if (character.isKanji()) {
+internal fun annotatedKanji(text: String, onKanji: (String) -> Unit, underline: Boolean = true): AnnotatedString = buildAnnotatedString {
+    text.codePoints().forEach { codePoint ->
+        val character = String(Character.toChars(codePoint))
+        if (isKanji(codePoint)) {
             withLink(
                 LinkAnnotation.Clickable(
                     tag = "kanji:$character",

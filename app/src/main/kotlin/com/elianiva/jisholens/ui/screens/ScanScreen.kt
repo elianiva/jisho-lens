@@ -81,7 +81,7 @@ fun ScanScreen(
     container: AppContainer,
     imagePath: String,
     onBack: () -> Unit,
-    onOpenKanji: ((Char) -> Unit)? = null,
+    onOpenKanji: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val viewModel: ScanViewModel = viewModel(
@@ -122,7 +122,7 @@ fun ScanContent(
     modifier: Modifier = Modifier,
     notes: Map<String, String> = emptyMap(),
     onSaveNote: ((String, String) -> Unit)? = null,
-    onOpenKanji: ((Char) -> Unit)? = null,
+    onOpenKanji: ((String) -> Unit)? = null,
     onSpeak: ((String) -> Unit)? = null,
 ) = ScanColors {
     val scaffoldState = rememberBottomSheetScaffoldState()
@@ -266,11 +266,11 @@ private fun ScanSheet(
     onQuery: (String) -> Unit,
     notes: Map<String, String>,
     onSaveNote: ((String, String) -> Unit)?,
-    onOpenKanji: ((Char) -> Unit)?,
+    onOpenKanji: ((String) -> Unit)?,
     onSpeak: ((String) -> Unit)?,
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm)) {
-        if (state.words.isEmpty()) {
+        if (state.words.isEmpty() && !state.lookupFailed) {
             Row(
                 modifier = Modifier.padding(vertical = Space.sm),
                 horizontalArrangement = Arrangement.spacedBy(Space.sm),
@@ -278,7 +278,7 @@ private fun ScanSheet(
                 InfoPill("Tap a line", icon = Icons.Rounded.TouchApp, hue = MaterialTheme.palette.sky)
                 InfoPill(if (state.lines.size == 1) "1 line" else "${state.lines.size} lines", icon = Icons.AutoMirrored.Rounded.Notes)
             }
-        } else {
+        } else if (state.words.isNotEmpty()) {
             CandidatePills(
                 candidates = state.words,
                 selected = state.selectedWord,
@@ -306,14 +306,14 @@ private fun ScanSheet(
                     )
                 }
             }
-        } else if (state.words.isNotEmpty() && state.selectedWord >= 0) {
+        } else if (state.lookupFailed || state.words.isNotEmpty() && state.selectedWord >= 0) {
             Row(
                 modifier = Modifier.padding(top = Space.lg, bottom = Space.sm),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.md),
             ) {
-                Mascot(MascotMood.Sleepy)
-                Text("No entry for this word", style = MaterialTheme.typography.titleSmallEmphasized)
+                Mascot(if (state.lookupFailed) MascotMood.Oops else MascotMood.Sleepy)
+                Text(if (state.lookupFailed) "Can't read the dictionary" else "No entry for this word", style = MaterialTheme.typography.titleSmallEmphasized)
             }
         }
     }

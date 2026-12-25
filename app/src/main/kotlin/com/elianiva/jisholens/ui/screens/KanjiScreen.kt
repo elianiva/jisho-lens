@@ -75,7 +75,7 @@ fun KanjiScreen(
     character: String,
     onBack: () -> Unit,
     onOpenWord: (String) -> Unit,
-    onOpenKanji: ((Char) -> Unit)? = null,
+    onOpenKanji: ((String) -> Unit)? = null,
     onOpenDictionaries: (() -> Unit)? = null,
 ) {
     val viewModel: KanjiViewModel = viewModel(
@@ -107,7 +107,7 @@ fun KanjiContent(
     onBack: () -> Unit,
     onOpenWord: (String) -> Unit,
     modifier: Modifier = Modifier,
-    onOpenKanji: ((Char) -> Unit)? = null,
+    onOpenKanji: ((String) -> Unit)? = null,
     notes: Map<String, String> = emptyMap(),
     onSaveNote: ((String, String) -> Unit)? = null,
     onSpeak: ((String) -> Unit)? = null,
@@ -151,7 +151,7 @@ private fun KanjiBody(
     detail: KanjiDetail,
     words: List<Entry>,
     onOpenWord: (String) -> Unit,
-    onOpenKanji: ((Char) -> Unit)?,
+    onOpenKanji: ((String) -> Unit)?,
     notes: Map<String, String>,
     onSaveNote: ((String, String) -> Unit)?,
     onSpeak: ((String) -> Unit)?,
@@ -275,7 +275,7 @@ private fun MeaningCard(detail: KanjiDetail) {
         )
         if (detail.tags.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-                detail.tags.forEach { tag -> TagChip(tag = tag, onClick = {}) }
+                detail.tags.forEach { tag -> TagChip(tag) }
             }
         }
     }

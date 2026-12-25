@@ -9,7 +9,6 @@ import com.elianiva.jisholens.dictionary.GlossaryCompactor
 import com.elianiva.jisholens.dictionary.ImportSummary
 import com.elianiva.jisholens.dictionary.MetadataBackfill
 import com.elianiva.jisholens.dictionary.ScanMatch
-import com.elianiva.jisholens.dictionary.TagRecord
 import com.elianiva.jisholens.dictionary.TermFrequency
 import com.elianiva.jisholens.dictionary.TermResult
 import com.elianiva.jisholens.dictionary.YomitanArchive
@@ -40,8 +39,8 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
     private val writeStore: DictionaryStore by lazy { DictionaryStore(database.sqlite) }
     private val lookup: DictionaryLookup by lazy { DictionaryLookup(database.reader) }
 
-    /** Tags by name, read once; every entry list needs them. */
-    private var tagsByName: Map<String, TagRecord>? = null
+    /** Tag notes by dictionary and name, read once; every entry list needs them. */
+    private var tagNotes: Map<Pair<Long, String>, String>? = null
 
     /**
      * Entries by term id, without their glossary or the conjugation that reached them. A tap
@@ -78,10 +77,11 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
     /** The word a glossary link points at: its exact entries, or the best search hits. */
     suspend fun linked(text: String): List<Entry> = lookup(text).ifEmpty { search(text) }
 
-    /** The kanji rows for [character], with the tag notes this database knows. */
-    suspend fun kanji(character: String): List<KanjiDetail> = onDb {
-        val notes = store.tags().associate { it.name to it.notes }
-        lookup.kanji(character.trim()).map { it.toDetail(notes) }
+    /** The first dictionary's row for [character]. The others fill the statistics it leaves out. */
+    suspend fun kanji(character: String): KanjiDetail? = onDb {
+        lookup.kanji(character.trim())
+            .map { row -> row.toDetail { name -> tagNote(row.dictionaryId, name) } }
+            .reduceOrNull { first, next -> first.copy(stats = first.stats.orElse(next.stats)) }
     }
 
     /** A short list of words whose expression contains [character], most common first. */
@@ -195,8 +195,14 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
     /** The dictionaries changed, so cached rows, lines, entries, and tags are stale. Reader thread only. */
     private fun changed() {
         lookup.invalidate()
-        tagsByName = null
+        tagNotes = null
         entriesById.clear()
+    }
+
+    /** What [dictionaryId] says its tag [name] means. Two dictionaries can give one name two meanings. */
+    private fun tagNote(dictionaryId: Long, name: String): String? {
+        val notes = tagNotes ?: store.tags().associate { (it.dictionaryId to it.name) to it.notes }.also { tagNotes = it }
+        return notes[dictionaryId to name]?.takeIf { it.isNotBlank() }
     }
 
     private fun entries(terms: List<TermResult>): List<Entry> {
@@ -210,7 +216,6 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
             if (cached != null) found[term.termId] = cached else missing.add(term)
         }
         if (missing.isNotEmpty()) {
-            val tags = tagsByName ?: store.tags().associateBy { it.name }.also { tagsByName = it }
             val meta = termMeta(missing)
             for (term in missing) {
                 if (term.termId in found) continue
@@ -222,7 +227,7 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
                     reading = term.reading,
                     ruby = Furigana.align(term.expression, term.reading),
                     tags = splitTags(term).map { name ->
-                        EntryTag(name = name, notes = tags[name]?.notes?.takeIf { it.isNotBlank() })
+                        EntryTag(name = name, notes = tagNote(term.dictionaryId, name))
                     },
                     glossary = JsonArray(emptyList()),
                     frequency = meta.frequency(term.expression, term.reading),

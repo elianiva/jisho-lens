@@ -39,9 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -90,7 +88,7 @@ fun CompactEntryCard(
     entry: Entry,
     onExpand: (() -> Unit)?,
     modifier: Modifier = Modifier,
-    onKanji: ((Char) -> Unit)? = null,
+    onKanji: ((String) -> Unit)? = null,
     note: String = "",
     onEditNote: (() -> Unit)? = null,
     expandDescription: String = "Open the full entry",
@@ -100,7 +98,6 @@ fun CompactEntryCard(
     context: WordContext? = null,
     actions: (@Composable () -> Unit)? = null,
 ) {
-    val haptic = LocalHapticFeedback.current
     val palette = MaterialTheme.palette
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val senses = remember(entry) { glossLines(entry.glossary) }
@@ -119,12 +116,7 @@ fun CompactEntryCard(
                 enabled = onExpand != null,
                 onClickLabel = expandDescription,
                 onLongClickLabel = longPressLabel,
-                onLongClick = onLongPress?.let { press ->
-                    {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        press()
-                    }
-                },
+                onLongClick = onLongPress,
                 onClick = { onExpand?.invoke() },
             )
             .padding(Space.card),

@@ -35,7 +35,7 @@ object TermMetaParser {
         return array.mapNotNull { entry ->
             val position = when (entry) {
                 is JsonPrimitive -> entry.intOrNull
-                is JsonObject -> (entry["position"] as? JsonPrimitive)?.intOrNull
+                is JsonObject -> (entry["position"] as? JsonPrimitive)?.let { it.intOrNull ?: drop(it.contentOrNull.orEmpty()) }
                 else -> null
             } ?: return@mapNotNull null
             val tags = (entry as? JsonObject)?.get("tags")?.let { tagsElement ->
@@ -44,4 +44,7 @@ object TermMetaParser {
             PitchAccent(reading = reading, position = position, tags = tags)
         }
     }
+    /** The mora after which a pattern of high and low morae drops: 1 for `HLL`, 0 for `LHHH`. */
+    private fun drop(pattern: String): Int? =
+        if (pattern.isNotEmpty() && pattern.all { it == 'H' || it == 'L' }) pattern.indexOf("HL") + 1 else null
 }

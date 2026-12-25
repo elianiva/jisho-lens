@@ -17,13 +17,11 @@ import kotlinx.coroutines.launch
 
 data class KanjiUiState(
     val character: String,
-    val details: List<KanjiDetail> = emptyList(),
+    val detail: KanjiDetail? = null,
     val words: List<Entry> = emptyList(),
     val loading: Boolean = true,
     val error: String? = null,
-) {
-    val detail: KanjiDetail? get() = details.firstOrNull()
-}
+)
 
 class KanjiViewModel(
     private val repository: DictionaryRepository,
@@ -43,14 +41,14 @@ class KanjiViewModel(
         viewModelScope.launch {
             _state.update { it.copy(character = character, loading = true, error = null) }
             try {
-                val details = repository.kanji(character)
+                val detail = repository.kanji(character)
                 val words = repository.kanjiWords(character)
-                _state.update { it.copy(details = details, words = words, loading = false) }
+                _state.update { it.copy(detail = detail, words = words, loading = false) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 _state.update {
-                    it.copy(loading = false, details = emptyList(), words = emptyList(), error = error.message ?: "The kanji could not be read")
+                    it.copy(loading = false, detail = null, words = emptyList(), error = error.message ?: "The kanji could not be read")
                 }
             }
         }

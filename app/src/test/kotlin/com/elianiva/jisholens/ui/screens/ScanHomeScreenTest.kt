@@ -7,12 +7,14 @@ import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import com.elianiva.jisholens.JishoLensApp
 import com.elianiva.jisholens.dictionary.DictionaryRecord
+import com.elianiva.jisholens.ui.components.WithoutDecorativeMotion
 import com.elianiva.jisholens.ui.theme.JishoLensTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -69,5 +71,26 @@ class ScanHomeScreenTest {
         compose.waitUntil(5_000) { ShadowToast.shownToastCount() > 0 }
         assertEquals("Can't open this photo", ShadowToast.getTextOfLatestToast())
         assertTrue(scanned.isEmpty())
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "fa-w411dp-h891dp-xxhdpi")
+    fun `the counts show their own digits where the phone writes Persian ones`() {
+        compose.setContent {
+            JishoLensTheme(dynamicColor = false) {
+                WithoutDecorativeMotion {
+                    ScanHomeContent(
+                        hasDictionary = true,
+                        onOpenDictionaries = {},
+                        onCamera = {},
+                        onGallery = {},
+                        known = setOf("a", "b", "c", "d"),
+                    )
+                }
+            }
+        }
+        // The reel for 4 holds the 4 and the 5 that waits below it.
+        compose.onNodeWithContentDescription("4").assertExists()
+        compose.onNodeWithText("4", useUnmergedTree = true).assertExists()
     }
 }

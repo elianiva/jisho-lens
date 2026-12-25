@@ -28,8 +28,9 @@ class LensPageReader(private val ocr: OcrEngine) {
      * Both run on a background thread. Returns what the whole page held.
      */
     suspend fun read(page: Bitmap, onBoxes: (OcrBoxes) -> Unit = {}, onLines: (List<LensLine>) -> Unit = {}): LensReading {
-        if (withContext(Dispatchers.Default) { page.isProtected() }) return LensReading.Protected
         return try {
+            // Inside the try: closing the lens recycles the page, and a recycled page throws.
+            if (withContext(Dispatchers.Default) { page.isProtected() }) return LensReading.Protected
             val lock = Any()
             var read = emptyArray<LensLine?>()
             var lines = emptyList<LensLine>()

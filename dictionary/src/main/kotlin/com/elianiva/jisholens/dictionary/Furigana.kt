@@ -98,7 +98,8 @@ object Furigana {
         in '\u3400'..'\u4DBF' -> true
         in '\u4E00'..'\u9FFF' -> true
         in '\uF900'..'\uFAFF' -> true
-        in '\uD840'..'\uD87F' -> true
+        // The two halves of a rare kanji such as 𠮟.
+        in '\uD840'..'\uD87F', in '\uDC00'..'\uDFFF' -> true
         else -> false
     }
 }

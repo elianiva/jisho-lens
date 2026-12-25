@@ -50,4 +50,9 @@ class FuriganaTest {
         assertEquals("たべさせられた", Furigana.surfaceReading("食べさせられた", taberu))
         assertEquals("おいしかった", Furigana.surfaceReading("美味しかった", Furigana.align("美味しい", "おいしい")))
     }
+
+    @Test
+    fun `a rare kanji takes only its own reading`() {
+        assertEquals(listOf(RubySegment("𠮟", "しか"), RubySegment("る", null)), Furigana.align("𠮟る", "しかる"))
+    }
 }

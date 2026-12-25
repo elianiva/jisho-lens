@@ -66,6 +66,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.elianiva.jisholens.dictionary.FtsText
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -485,15 +486,7 @@ private fun BlockElement(
         )
         "table" -> TableElement(element, dictionaryId, loadMedia, onQuery, modifier)
         "img" -> DictionaryImage(element, dictionaryId, loadMedia, modifier)
-        "ruby" -> {
-            val segments = rubySegments(element)
-            RubyText(
-                segments = segments,
-                modifier = modifier,
-                baseStyle = glossaryStyle(),
-                readingStyle = MaterialTheme.typography.labelSmall,
-            )
-        }
+        "a", "ruby" -> GlossaryContent(JsonArray(listOf(element)), dictionaryId, loadMedia, onQuery, modifier)
         "details" -> {
             Column(modifier) {
                 childrenOf(content).forEach { child ->
@@ -711,10 +704,11 @@ private fun AnnotatedString.Builder.appendInline(element: JsonElement, onQuery: 
             // Pieces of English read as separate words, but Japanese runs together: a space
             // here would split 数分間 into 数 分 間.
             if (index > 0) {
-                val before = visibleText(element[index - 1]).lastOrNull()
-                val after = visibleText(child).firstOrNull()
-                if (before != null && after != null && !before.isWhitespace() && !after.isWhitespace() &&
-                    !(isJapanese(before) && isJapanese(after)) && before !in "([{（「『" && after !in ")]}）」』,.;:!?、。"
+                val left = visibleText(element[index - 1])
+                val right = visibleText(child)
+                if (left.isNotEmpty() && right.isNotEmpty() && !left.last().isWhitespace() && !right.first().isWhitespace() &&
+                    !(isJapanese(left.codePointBefore(left.length)) && isJapanese(right.codePointAt(0))) &&
+                    left.last() !in "([{（「『" && right.first() !in ")]}）」』,.;:!?、。"
                 ) {
                     append(' ')
                 }
@@ -746,13 +740,19 @@ private fun AnnotatedString.Builder.appendInline(element: JsonElement, onQuery: 
                 "rt", "rp" -> Unit
                 // The base goes in the text; FuriganaText draws the reading above it.
                 "ruby" -> {
-                    val children = (element["content"] as? JsonArray).orEmpty()
-                    val base = children.firstOrNull { tagOf(it as? JsonObject ?: JsonObject(emptyMap())) != "rt" }
-                    val reading = children.firstOrNull { tagOf(it as? JsonObject ?: JsonObject(emptyMap())) == "rt" }
-                    val start = length
-                    appendInline(base ?: JsonNull, onQuery, linkColor)
-                    val readingText = plainText(reading ?: JsonNull).trim()
-                    if (readingText.isNotEmpty() && length > start) addStringAnnotation(RUBY, readingText, start, length)
+                    // One element can hold several pairs, such as 漢 with かん, then 字 with じ.
+                    var start = length
+                    childrenOf(element["content"]).forEach { child ->
+                        when ((child as? JsonObject)?.let(::tagOf)) {
+                            "rp" -> Unit
+                            "rt" -> {
+                                val reading = plainText(child).trim()
+                                if (reading.isNotEmpty() && length > start) addStringAnnotation(RUBY, reading, start, length)
+                                start = length
+                            }
+                            else -> appendInline(child, onQuery, linkColor)
+                        }
+                    }
                 }
                 "a" -> {
                     val href = (element["href"] as? JsonPrimitive)?.contentOrNull
@@ -822,24 +822,9 @@ private fun internalQuery(href: String): String? {
         ?: uri.fragment?.substringAfter("kanji=")?.takeIf { it.isNotBlank() }
 }
 
-private fun rubySegments(element: JsonObject): List<com.elianiva.jisholens.dictionary.RubySegment> {
-    val children = (element["content"] as? JsonArray).orEmpty()
-    val base = children.firstOrNull { tagOf(it as? JsonObject ?: JsonObject(emptyMap())) != "rt" }
-    val reading = children.firstOrNull { tagOf(it as? JsonObject ?: JsonObject(emptyMap())) == "rt" }
-    val baseText = plainText(base ?: JsonNull)
-    val readingText = plainText(reading ?: JsonNull)
-    return listOf(com.elianiva.jisholens.dictionary.RubySegment(baseText, readingText.ifBlank { null }))
-}
-
 /** Kana, kanji, and Japanese punctuation, which run together without spaces. */
-private fun isJapanese(char: Char): Boolean {
-    val block = Character.UnicodeBlock.of(char)
-    return block == Character.UnicodeBlock.HIRAGANA ||
-        block == Character.UnicodeBlock.KATAKANA ||
-        block == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS ||
-        block == Character.UnicodeBlock.CJK_SYMBOLS_AND_PUNCTUATION ||
-        block == Character.UnicodeBlock.HALFWIDTH_AND_FULLWIDTH_FORMS
-}
+private fun isJapanese(codePoint: Int): Boolean =
+    FtsText.isJapanese(codePoint) || codePoint in 0x3000..0x303F || codePoint in 0xFF00..0xFFEF
 
 /** The text an inline element shows: furigana and its parentheses are left out. */
 private fun visibleText(element: JsonElement): String = when (element) {
