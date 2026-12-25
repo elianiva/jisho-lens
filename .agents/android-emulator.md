@@ -118,9 +118,9 @@ Snapshot restore does not work under TCG. The emulator logs
 `error while loading state for instance 0x0 of device 'ram'`, then cold boots
 anyway. Budget a full boot for every emulator start.
 
-The SDK install pulls about 7 GB: cmdline-tools, emulator 37.2.13,
-platform-tools, `platforms;android-34`, `build-tools;34.0.0`, and one
-`android-30;default;x86_64` system image.
+The SDK install pulls about 7 GB: emulator 37.2.13, platform-tools, and one
+`android-30;default;x86_64` system image. `.agents/setup` installs the command
+line tools first.
 
 ## Desktop tab
 
@@ -148,11 +148,3 @@ For scripted work, stay headless. `adb exec-out screencap` plus
 - `-accel tcg,tb-size=128` is rejected with `Invalid parameter 'tb-size'`.
 - `-gpu host` needs a GPU the orb does not have. Keep `-gpu swiftshader_indirect`.
 - Gradle Managed Devices needs KVM too, so it fails the same way.
-- `/dev/kvm` created with `mknod` stays unusable, because nothing in the kernel
-  backs it.
-
-## Cheaper options for Compose
-
-For UI checks that do not need a device, use Robolectric or a JVM screenshot
-library such as Roborazzi or Paparazzi. They run in seconds and skip KVM, the
-emulator, and the five-minute boot.

@@ -34,14 +34,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: android-actions/setup-android@v4
-        with:
-          packages: "platform-tools platforms;android-37.2 build-tools;36.0.0"
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: ./.github/actions/setup-android
       - name: Lint
         run: ./gradlew :app:lintStableRelease --console=plain
 
@@ -51,14 +44,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: android-actions/setup-android@v4
-        with:
-          packages: "platform-tools platforms;android-37.2 build-tools;36.0.0"
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: ./.github/actions/setup-android
       - name: Test
         run: ./gradlew :app:testPreviewDebugUnitTest --console=plain
 
@@ -96,14 +82,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: android-actions/setup-android@v4
-        with:
-          packages: "platform-tools platforms;android-37.2 build-tools;36.0.0"
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: ./.github/actions/setup-android
       # The build opts this test task out of the cache, because Roborazzi writes
       # the screenshots outside its outputs, so it records on every run.
       - name: Render every preview and app screen
@@ -123,14 +102,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: android-actions/setup-android@v4
-        with:
-          packages: "platform-tools platforms;android-37.2 build-tools;36.0.0"
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: ./.github/actions/setup-android
       - name: Build
         run: ./gradlew :app:assemblePreviewDebug :app:assembleStableRelease :app:bundleStableRelease --console=plain
       # Kuromoji reads its dictionary relative to its own package. If R8 renames the

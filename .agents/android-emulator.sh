@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Android emulator for Amp orbs, using software (TCG) CPU emulation because orbs
-# expose no /dev/kvm. Reading the whole file before you run it is worth the minute.
+# expose no /dev/kvm. Run .agents/setup first: it installs the command line tools.
 #
 #   bash .agents/android-emulator.sh install   # SDK, system image, AVD (~7 GB, once)
 #   bash .agents/android-emulator.sh start     # supervised service, waits for boot
@@ -30,30 +30,15 @@ export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools
 # mid-boot. API 30 boots at 1536 MB, which fits.
 API="${API:-30}"
 IMAGE="system-images;android-$API;default;x86_64"
-BUILD_TOOLS="build-tools;34.0.0"
-PLATFORM="platforms;android-34"
 AVD_NAME="${AVD_NAME:-orb-emulator}"
 GUEST_MB="${GUEST_MB:-1536}"
 SERVICE_NAME="${SERVICE_NAME:-android-emulator}"
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_ID="com.elianiva.preview"
-CMDLINE_TOOLS_ZIP="commandlinetools-linux-13114758_latest.zip"
-CMDLINE_TOOLS_URL="https://dl.google.com/android/repository/$CMDLINE_TOOLS_ZIP"
 
 install_sdk() {
-  if [ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
-    echo "==> installing Android command line tools into $ANDROID_HOME"
-    mkdir -p "$ANDROID_HOME/cmdline-tools"
-    local tmp
-    tmp="$(mktemp -d)"
-    curl -sSL -o "$tmp/tools.zip" "$CMDLINE_TOOLS_URL"
-    unzip -q "$tmp/tools.zip" -d "$ANDROID_HOME/cmdline-tools"
-    mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
-    rm -rf "$tmp"
-  fi
-
   yes | sdkmanager --licenses >/dev/null 2>&1 || true
-  sdkmanager --install "emulator" "platform-tools" "$PLATFORM" "$BUILD_TOOLS" "$IMAGE" >/dev/null
+  sdkmanager --install "emulator" "platform-tools" "$IMAGE" >/dev/null
 }
 
 create_avd() {
@@ -110,14 +95,11 @@ start_emulator() {
 
 wait_for_boot() {
   adb start-server >/dev/null 2>&1 || true
-  local start elapsed boot
+  local start elapsed
   start=$(date +%s)
   while :; do
-    # adb fails with "device offline" for the first minutes; pipefail + set -e
-    # would abort the script here without the trailing || true.
-    boot="$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
     elapsed=$(( $(date +%s) - start ))
-    if [ "$boot" = "1" ]; then
+    if booted; then
       echo "==> boot completed in ${elapsed}s"
       adb shell input keyevent 82 >/dev/null 2>&1 || true
       # System UI ANRs often enough under TCG that dialogs would cover the app.

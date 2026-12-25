@@ -106,14 +106,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: android-actions/setup-android@v4
-        with:
-          packages: "platform-tools platforms;android-37.2 build-tools;36.0.0"
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: ./.github/actions/setup-android
 
       # A release that is not signed cannot be installed, so a missing secret
       # stops the build here instead of publishing an unsigned artifact.
@@ -174,9 +167,12 @@ jobs:
           if-no-files-found: error
 
   release:
-    # Publishing writes the release, so it repeats the owner check instead of
-    # trusting the gate alone.
-    if: github.repository_owner == 'elianiva'
+    # A re-run of this job alone keeps the gate's old result, so the owner check
+    # runs again here, for the user who started the re-run.
+    if: >-
+      github.repository_owner == 'elianiva' &&
+      github.actor == 'elianiva' &&
+      github.triggering_actor == 'elianiva'
     needs: [gate, build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -186,8 +182,6 @@ jobs:
       # The release notes are the CHANGELOG.md section for the version, so the
       # release says what the changelog says. The commit is the tag's commit.
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.gate.outputs.tag }}
       - uses: actions/download-artifact@v8
         with:
           name: release-${{ needs.gate.outputs.version }}
