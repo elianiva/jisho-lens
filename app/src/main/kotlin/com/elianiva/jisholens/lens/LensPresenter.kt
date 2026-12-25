@@ -239,6 +239,8 @@ class LensPresenter(
             }
             if (!settled) continue
             waitingLines?.let(::showLines)
+            // The new lines can hold the one a finger waits on. That selects its word, so look it up next.
+            if (token != selectionToken) continue
             val word = words.firstOrNull() ?: return
             if (record || recordPending) record(word)
             return

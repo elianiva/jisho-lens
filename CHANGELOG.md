@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - keep the sentence on Anki cards that you add from the file reader. The card left it out
+- look up the word under your finger when you slide to a line that the lens has not read yet. The lens could stay on "Looking up"
 
 ## [2.1.0] - 2026-12-24
 
