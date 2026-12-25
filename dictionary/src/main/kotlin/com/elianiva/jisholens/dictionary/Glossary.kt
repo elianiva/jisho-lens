@@ -298,15 +298,6 @@ object Glossary {
             if (character == '<') hasMarkup = true
             position++
         }
-        if (!escaped) {
-            while (position < last) {
-                if (json[position] == '<') {
-                    hasMarkup = true
-                    break
-                }
-                position++
-            }
-        }
 
         if (!hasMarkup) {
             if (!escaped) {

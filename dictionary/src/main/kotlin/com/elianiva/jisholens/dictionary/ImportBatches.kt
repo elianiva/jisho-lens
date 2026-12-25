@@ -33,8 +33,6 @@ internal class TermBatch(
     private val sequences = LongArray(capacity)
     private val hasSequence = BooleanArray(capacity)
     private val termTags = arrayOfNulls<String>(capacity)
-    private val expressionReverse = arrayOfNulls<String>(capacity)
-    private val readingReverse = arrayOfNulls<String>(capacity)
     private val glossaryPartsOfSpeech = arrayOfNulls<String>(capacity)
 
     /** The id of row 0. The rest follow in order; the writer sets it, since a worker cannot know it. */
@@ -50,8 +48,8 @@ internal class TermBatch(
         INSERT INTO terms (
             id, dictionaryId, expression, reading, definitionTags, rules, score,
             glossaryBlock, glossaryOffset, glossaryLength,
-            sequence, termTags, expressionReverse, readingReverse, glossaryPartsOfSpeech
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            sequence, termTags, glossaryPartsOfSpeech
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """
 
     fun add(
@@ -65,8 +63,6 @@ internal class TermBatch(
         glossaryLength: Int,
         sequence: Long?,
         termTags: String,
-        expressionReverse: String,
-        readingReverse: String,
         glossaryPartsOfSpeech: String,
     ) {
         expressions[size] = expression
@@ -80,8 +76,6 @@ internal class TermBatch(
         sequences[size] = sequence ?: 0L
         hasSequence[size] = sequence != null
         this.termTags[size] = termTags
-        this.expressionReverse[size] = expressionReverse
-        this.readingReverse[size] = readingReverse
         this.glossaryPartsOfSpeech[size] = glossaryPartsOfSpeech
         size++
     }
@@ -99,8 +93,6 @@ internal class TermBatch(
         arguments.add(glossaryLengths[row])
         arguments.add(if (hasSequence[row]) sequences[row] else null)
         arguments.add(termTags[row])
-        arguments.add(expressionReverse[row])
-        arguments.add(readingReverse[row])
         arguments.add(glossaryPartsOfSpeech[row])
     }
 
@@ -354,22 +346,18 @@ internal class MediaBatch(
     private val ids = LongArray(capacity)
     private val paths = arrayOfNulls<String>(capacity)
     private val mediaTypes = arrayOfNulls<String>(capacity)
-    private val widths = IntArray(capacity)
-    private val heights = IntArray(capacity)
     private val data = arrayOfNulls<ByteArray>(capacity)
 
     override var size = 0
         private set
 
     override val sql: String =
-        "INSERT INTO media (id, dictionaryId, path, mediaType, width, height, data) VALUES (?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO media (id, dictionaryId, path, mediaType, data) VALUES (?, ?, ?, ?, ?)"
 
-    fun add(id: Long, path: String, mediaType: String, width: Int?, height: Int?, bytes: ByteArray) {
+    fun add(id: Long, path: String, mediaType: String, bytes: ByteArray) {
         ids[size] = id
         paths[size] = path
         mediaTypes[size] = mediaType
-        widths[size] = width ?: 0
-        heights[size] = height ?: 0
         data[size] = bytes
         size++
     }
@@ -379,9 +367,6 @@ internal class MediaBatch(
         arguments.add(dictionaryId)
         arguments.add(paths[row])
         arguments.add(mediaTypes[row])
-        val hasSize = widths[row] != 0
-        arguments.add(if (hasSize) widths[row] else null)
-        arguments.add(if (hasSize) heights[row] else null)
         arguments.add(data[row])
     }
 

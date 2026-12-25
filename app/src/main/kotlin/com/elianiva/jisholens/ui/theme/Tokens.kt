@@ -24,7 +24,6 @@ object Space {
     val xxl = 24.dp
     val xxxl = 32.dp
     val huge = 48.dp
-    val giant = 64.dp
 
     /** From the edge of the screen to its content and its cards: Material's phone margin. */
     val screen = lg
@@ -46,9 +45,6 @@ object Space {
 
     /** Between blocks of one card, such as the header and the meanings. */
     val block = lg
-
-    /** Between sections of a screen, and above a section's heading. */
-    val section = xxxl
 }
 
 /**
@@ -80,7 +76,6 @@ object Radius {
 object Sizes {
     val iconSm = 16.dp
     val icon = 20.dp
-    val iconLg = 24.dp
 
     /** Every chip, pill, and tag: one height, so chips in a row line up. */
     val chip = 28.dp
@@ -93,9 +88,6 @@ object Sizes {
 
     /** A circle button that leads a toolbar or ends a card's actions. */
     val circleButton = 52.dp
-
-    /** A divider. */
-    val hairline = 1.dp
 
     /** The ring around a card or a control. */
     val outline = 1.5.dp

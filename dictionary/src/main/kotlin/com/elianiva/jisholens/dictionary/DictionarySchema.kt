@@ -69,8 +69,6 @@ object DictionarySchema {
             glossaryLength INTEGER NOT NULL,
             sequence INTEGER,
             termTags TEXT NOT NULL DEFAULT '',
-            expressionReverse TEXT NOT NULL DEFAULT '',
-            readingReverse TEXT NOT NULL DEFAULT '',
             glossaryPartsOfSpeech TEXT
         )
         """,
@@ -182,15 +180,8 @@ object DictionarySchema {
         "index_tags_name",
         "index_media_dictionaryId",
         "index_media_path",
-    )
-
-    /**
-     * Prefix wildcards need the reversed columns to be searchable by suffix.
-     * Only dictionaries that declare support pay for these indexes.
-     */
-    val reverseIndexStatements: List<String> = listOf(
-        "CREATE INDEX IF NOT EXISTS index_terms_expressionReverse ON terms(expressionReverse)",
-        "CREATE INDEX IF NOT EXISTS index_terms_readingReverse ON terms(readingReverse)",
+        "index_terms_expressionReverse",
+        "index_terms_readingReverse",
     )
 
     private fun name(statement: String) = statement.substringAfter("INDEX IF NOT EXISTS ").substringBefore(" ON ")
@@ -241,12 +232,8 @@ object DictionarySchema {
      * dictionary beside a small pitch import, stay as they are.
      */
     fun dropIndexes(database: SqliteDatabase, tables: Set<String>) {
-        (indexStatements + reverseIndexStatements)
+        indexStatements
             .filter { table(it) in tables }
             .forEach { database.execute("DROP INDEX IF EXISTS ${name(it)}") }
-    }
-
-    fun createReverseIndexes(database: SqliteDatabase) {
-        reverseIndexStatements.forEach { database.execute(it) }
     }
 }

@@ -164,13 +164,10 @@ class YomitanImportTest {
             val styles = database.query("SELECT styles FROM dictionaries").first().first()
             assertEquals("li { color: red; }", styles)
 
-            val media = database.query("SELECT path, mediaType, width, height FROM media")
-                .associateBy({ it[0] as String }, { Triple(it[1] as String, it[2], it[3]) })
-            assertEquals("image/png", media.getValue("media/1.png").first)
-            assertEquals(2L, media.getValue("media/1.png").second)
-            assertEquals(3L, media.getValue("media/1.png").third)
-            assertEquals("image/svg+xml", media.getValue("media/logo.svg").first)
-            assertNull(media.getValue("media/logo.svg").second)
+            val media = database.query("SELECT path, mediaType FROM media")
+                .associateBy({ it[0] as String }, { it[1] as String })
+            assertEquals("image/png", media.getValue("media/1.png"))
+            assertEquals("image/svg+xml", media.getValue("media/logo.svg"))
         }
     }
 
@@ -385,8 +382,6 @@ class YomitanImportTest {
             val media = store.media(dictionary.id, "media/1.png")
             assertNotNull(media)
             assertEquals("image/png", media.mediaType)
-            assertEquals(2, media.width)
-            assertEquals(3, media.height)
             assertEquals(24, media.data.size)
             assertEquals("li { color: red; }", store.styles(dictionary.id))
         }

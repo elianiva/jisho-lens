@@ -54,12 +54,6 @@ internal class GlossaryReader(
             .associate { (it[0] as Number).toLong() to it[1] as ByteArray }
     }
 
-    fun glossary(location: GlossaryLocation): JsonArray {
-        parsed[location]?.let { return it }
-        val data = block(location.block) ?: return EMPTY
-        return parse(data, location)
-    }
-
     /** The raw JSON text of [location], for indexing. */
     fun text(location: GlossaryLocation): String? {
         val data = block(location.block) ?: return null

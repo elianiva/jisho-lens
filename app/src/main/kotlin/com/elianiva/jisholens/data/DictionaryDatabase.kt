@@ -52,8 +52,6 @@ class DictionaryDatabase(context: Context) {
 
     fun fileSize(): Long = file.length()
 
-    fun exists(): Boolean = file.exists()
-
     companion object {
         const val DB_NAME = "jisho.db"
     }

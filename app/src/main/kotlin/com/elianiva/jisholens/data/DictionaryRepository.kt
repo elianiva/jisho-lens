@@ -142,7 +142,7 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
         val matches = lookup.scanAt(text, offset, limit = limit)
         val entriesById = entries(matches.flatMap { it.results })
             .associateBy { it.termId }
-        rankCandidates(matches.map { match -> match.toScanWord(entriesById) })
+        matches.map { match -> match.toScanWord(entriesById) }.map { it.copy(entries = rankEntries(it.entries)) }
     }
 
     suspend fun setEnabled(id: Long, enabled: Boolean) {
@@ -184,10 +184,6 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
     suspend fun media(dictionaryId: Long, path: String): ByteArray? = onDb {
         store.media(dictionaryId, path)?.data
     }
-
-    suspend fun styles(dictionaryId: Long): String? = onDb { store.styles(dictionaryId) }
-
-    fun fileSize(): Long = database.fileSize()
 
     /** A read: lookups, listings, and every cache. */
     private suspend fun <T> onDb(block: () -> T): T = withContext(readDispatcher) { block() }

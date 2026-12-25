@@ -72,9 +72,6 @@ class YomitanImporter(
                 listOf(countsJson(imported), dictionaryId),
             )
             DictionarySchema.createIndexes(database)
-            if (needsReverseIndexes()) {
-                DictionarySchema.createReverseIndexes(database)
-            }
             dictionaryId to imported
         }
 
@@ -256,8 +253,6 @@ class YomitanImporter(
                         glossaryLength = glossaries.size,
                         sequence = if (v3) row.long(6) else null,
                         termTags = if (v3) row.string(7).orEmpty() else "",
-                        expressionReverse = if (index.prefixWildcardsSupported) reverse(expression) else "",
-                        readingReverse = if (index.prefixWildcardsSupported) reverse(reading) else "",
                         glossaryPartsOfSpeech = glossaryPartsOfSpeech(rules, definitionTags) {
                             if (v3 && row.isArray(5)) {
                                 Glossary.partOfSpeechTags(row.source, row.start(5), row.end(5))
@@ -381,8 +376,7 @@ class YomitanImporter(
         for (name in names) {
             checkCancelled()
             val bytes = archive.readBytes(name)
-            val size = ImageSize.read(bytes)
-            batch.add(nextId++, name, mimeType(name), size?.first, size?.second, bytes)
+            batch.add(nextId++, name, mimeType(name), bytes)
             if (batch.size == batchSize) flush(batch)
         }
         flush(batch)
@@ -422,24 +416,8 @@ class YomitanImporter(
         if (archive.mediaNames().isNotEmpty()) add("media")
     }
 
-    private fun needsReverseIndexes(): Boolean =
-        (database.query(
-            "SELECT COUNT(*) FROM dictionaries WHERE prefixWildcardsSupported = 1",
-        ).first().first() as Number).toInt() > 0
-
     private fun nextId(table: String): Long =
         (database.query("SELECT COALESCE(MAX(id), 0) + 1 FROM $table").first().first() as Number).toLong()
-
-    private fun reverse(value: String): String {
-        val builder = StringBuilder(value.length)
-        var index = value.length
-        while (index > 0) {
-            val codePoint = value.codePointBefore(index)
-            builder.appendCodePoint(codePoint)
-            index -= Character.charCount(codePoint)
-        }
-        return builder.toString()
-    }
 
     private fun mimeType(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
         "apng", "png" -> "image/png"

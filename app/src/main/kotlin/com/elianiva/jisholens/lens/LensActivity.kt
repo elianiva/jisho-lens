@@ -25,7 +25,6 @@ import androidx.lifecycle.lifecycleScope
 import com.elianiva.jisholens.JishoLensApp
 import com.elianiva.jisholens.MainActivity
 import com.elianiva.jisholens.data.TextSpeaker
-import com.elianiva.jisholens.lens.LensOverlayContent
 import com.elianiva.jisholens.ui.components.LocalWordStudy
 import com.elianiva.jisholens.ui.components.rememberWordStudy
 import com.elianiva.jisholens.ui.theme.JishoLensTheme

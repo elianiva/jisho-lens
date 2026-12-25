@@ -47,8 +47,6 @@ class JsonRow internal constructor(val source: String) {
         return source.substring(start + 1, last)
     }
 
-    fun string(index: Int, fallback: String): String = string(index) ?: fallback
-
     /** Raw JSON text of a column, used to store or compress nested values unchanged. */
     fun raw(index: Int): String = source.substring(start(index), end(index))
 

@@ -299,28 +299,6 @@ class LensPresenter(
      */
     fun read(page: Bitmap) {
         touch()
-        readJob?.cancel()
-        selectionToken++
-        detected = null
-        pendingTap = null
-        waitingLines = null
-        warmJob?.cancel()
-        warmed.clear()
-        _state.update {
-            it.copy(
-                scanning = true,
-                reading = false,
-                boxes = emptyList(),
-                message = null,
-                selectedLine = -1,
-                candidates = emptyList(),
-                selectedCandidate = 0,
-                expanded = false,
-                lookingUp = false,
-                lines = emptyList(),
-                lineWords = emptyMap(),
-            )
-        }
         readJob = scope.launch {
             val reads = this
             var done = false

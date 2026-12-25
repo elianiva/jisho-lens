@@ -44,21 +44,6 @@ internal object Fixtures {
         return bytes
     }
 
-    fun gif(width: Int, height: Int): ByteArray {
-        val bytes = ByteArray(12)
-        bytes[0] = 'G'.code.toByte()
-        bytes[1] = 'I'.code.toByte()
-        bytes[2] = 'F'.code.toByte()
-        bytes[3] = '8'.code.toByte()
-        bytes[4] = '9'.code.toByte()
-        bytes[5] = 'a'.code.toByte()
-        bytes[6] = (width and 0xFF).toByte()
-        bytes[7] = (width shr 8).toByte()
-        bytes[8] = (height and 0xFF).toByte()
-        bytes[9] = (height shr 8).toByte()
-        return bytes
-    }
-
     private fun writeBigEndian(bytes: ByteArray, offset: Int, value: Int) {
         bytes[offset] = (value shr 24).toByte()
         bytes[offset + 1] = (value shr 16).toByte()

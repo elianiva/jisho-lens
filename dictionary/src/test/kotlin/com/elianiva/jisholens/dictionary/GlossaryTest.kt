@@ -111,20 +111,3 @@ class GlossaryTest {
         )
     }
 }
-
-class ImageSizeTest {
-    @Test
-    fun `reads png dimensions`() {
-        assertEquals(320 to 200, ImageSize.read(Fixtures.png(320, 200)))
-    }
-
-    @Test
-    fun `reads gif dimensions`() {
-        assertEquals(64 to 32, ImageSize.read(Fixtures.gif(64, 32)))
-    }
-
-    @Test
-    fun `returns null for unknown formats`() {
-        assertEquals(null, ImageSize.read("<svg></svg>".toByteArray()))
-    }
-}

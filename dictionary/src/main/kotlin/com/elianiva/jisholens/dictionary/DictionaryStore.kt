@@ -30,8 +30,6 @@ class MediaRecord(
     val dictionaryId: Long,
     val path: String,
     val mediaType: String,
-    val width: Int?,
-    val height: Int?,
     val data: ByteArray,
 )
 
@@ -118,10 +116,6 @@ class DictionaryStore(private val database: SqliteDatabase) {
 
     fun setPriority(id: Long, priority: Int) {
         database.execute("UPDATE dictionaries SET priority = ? WHERE id = ?", listOf(priority, id))
-    }
-
-    fun setAlias(id: Long, alias: String?) {
-        database.execute("UPDATE dictionaries SET alias = ? WHERE id = ?", listOf(alias, id))
     }
 
     /** Swaps this dictionary with its neighbour in the current order. */
@@ -234,7 +228,7 @@ class DictionaryStore(private val database: SqliteDatabase) {
 
     fun media(dictionaryId: Long, path: String): MediaRecord? {
         val rows = database.query(
-            "SELECT dictionaryId, path, mediaType, width, height, data FROM media WHERE dictionaryId = ? AND path = ? LIMIT 1",
+            "SELECT dictionaryId, path, mediaType, data FROM media WHERE dictionaryId = ? AND path = ? LIMIT 1",
             listOf(dictionaryId, path),
         )
         val row = rows.firstOrNull() ?: return null
@@ -242,9 +236,7 @@ class DictionaryStore(private val database: SqliteDatabase) {
             dictionaryId = (row[0] as Number).toLong(),
             path = row[1] as String,
             mediaType = row[2] as String,
-            width = (row[3] as Number?)?.toInt(),
-            height = (row[4] as Number?)?.toInt(),
-            data = row[5] as ByteArray,
+            data = row[3] as ByteArray,
         )
     }
 
@@ -268,12 +260,6 @@ class DictionaryStore(private val database: SqliteDatabase) {
             database.execute("DELETE FROM media WHERE dictionaryId = ?", listOf(id))
             database.execute("DELETE FROM dictionaries WHERE id = ?", listOf(id))
         }
-    }
-
-    fun removeByTitle(title: String): Boolean {
-        val record = findByTitle(title) ?: return false
-        delete(record.id)
-        return true
     }
 
     private companion object {
