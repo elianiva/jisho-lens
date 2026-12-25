@@ -184,18 +184,19 @@ private fun participle(phrase: String): String {
     val split = phrase.indexOf(' ')
     val first = if (split < 0) phrase else phrase.substring(0, split)
     val rest = if (split < 0) "" else phrase.substring(split)
-    return participles[first] ?: pastTense(first) + rest
+    return (participles[first] ?: pastTense(first)) + rest
 }
 
 private fun presentParticiple(phrase: String): String {
     val split = phrase.indexOf(' ')
     val first = if (split < 0) phrase else phrase.substring(0, split)
     val rest = if (split < 0) "" else phrase.substring(split)
-    return presentParticiples[first] ?: when {
+    val inflected = presentParticiples[first] ?: when {
         first.endsWith("ie") -> first.dropLast(2) + "ying"
         first.endsWith("e") && first.length > 2 -> first.dropLast(1) + "ing"
         else -> first + "ing"
-    } + rest
+    }
+    return inflected + rest
 }
 
 private fun pastTense(word: String): String = pasts[word] ?: when {

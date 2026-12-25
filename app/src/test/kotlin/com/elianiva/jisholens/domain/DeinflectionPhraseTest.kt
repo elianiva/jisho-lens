@@ -38,6 +38,12 @@ class DeinflectionPhraseTest {
     }
 
     @Test
+    fun `the words after an irregular verb stay`() {
+        assertEquals("be eaten up", deinflectionPhrase(listOf("passive"), "to eat up")?.meaning)
+        assertEquals("is making a blunder", deinflectionPhrase(listOf("teiru"), "to make a blunder")?.meaning)
+    }
+
+    @Test
     fun `polite is part of the chain but not the phrase`() {
         val phrase = deinflectionPhrase(listOf("past", "polite"), "to eat")
         assertEquals(listOf("polite", "past"), phrase?.steps)
