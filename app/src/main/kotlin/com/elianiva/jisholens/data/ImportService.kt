@@ -81,7 +81,9 @@ class ImportService : Service() {
             val total = displaySize(uri)
             controller.update(ImportState.Copying(name, 0, total))
             cachedFile = copyToCache(uri, name, total)
-            controller.update(ImportState.Done(importArchive(cachedFile, name)))
+            val summary = importArchive(cachedFile, name)
+            controller.update(ImportState.Done(summary))
+            notifyResult("Import complete", summary.title)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: ImportCancelledException) {
@@ -114,7 +116,10 @@ class ImportService : Service() {
                 }
                 last = downloadAndImport(download, label)
             }
-            last?.let { controller.update(ImportState.Done(it, count = downloads.size)) }
+            last?.let {
+                controller.update(ImportState.Done(it, count = downloads.size))
+                notifyResult("Import complete", if (downloads.size == 1) it.title else "${downloads.size} dictionaries")
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: ImportCancelledException) {
@@ -167,13 +172,12 @@ class ImportService : Service() {
             shouldContinue = { !controller.cancelRequested },
         )
         container.refreshDictionaries()
-        notify("Import complete", summary.title)
         return summary
     }
 
     private fun fail(error: Exception, fallback: String) {
         container.importController.update(ImportState.Failed(error.message ?: fallback))
-        notify("Import failed", error.message ?: fallback)
+        notifyResult("Import failed", error.message ?: fallback)
     }
 
     private fun finishSession() {
@@ -244,10 +248,22 @@ class ImportService : Service() {
         } else {
             0
         }
+        NotificationManagerCompat.from(this).cancel(RESULT_NOTIFICATION_ID)
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
     }
 
-    private fun notify(message: String, detail: String?) {
+    private fun notify(message: String, detail: String?) = post(NOTIFICATION_ID, notification(message, detail))
+
+    /** Has an id of its own, because the progress notification goes away with the service. */
+    private fun notifyResult(message: String, detail: String) = post(
+        RESULT_NOTIFICATION_ID,
+        baseNotification(message, detail)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setAutoCancel(true)
+            .build(),
+    )
+
+    private fun post(id: Int, notification: Notification) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
@@ -255,28 +271,31 @@ class ImportService : Service() {
             return
         }
         runCatching {
-            NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification(message, detail))
+            NotificationManagerCompat.from(this).notify(id, notification)
         }
     }
 
-    private fun notification(message: String, detail: String?): Notification {
-        val open = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    private fun baseNotification(message: String, detail: String?) = NotificationCompat.Builder(this, CHANNEL_ID)
+        .setContentTitle(message)
+        .setContentText(detail)
+        .setContentIntent(
+            PendingIntent.getActivity(
+                this,
+                0,
+                Intent(this, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            ),
         )
+
+    private fun notification(message: String, detail: String?): Notification {
         val cancel = PendingIntent.getService(
             this,
             1,
             Intent(this, ImportService::class.java).setAction(ACTION_CANCEL),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        return baseNotification(message, detail)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(message)
-            .setContentText(detail)
-            .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setProgress(0, 0, true)
@@ -292,6 +311,7 @@ class ImportService : Service() {
     companion object {
         private const val CHANNEL_ID = "dictionary-import"
         private const val NOTIFICATION_ID = 41
+        private const val RESULT_NOTIFICATION_ID = 42
         private const val ACTION_START = "com.elianiva.jisholens.action.IMPORT"
         private const val ACTION_DOWNLOAD = "com.elianiva.jisholens.action.DOWNLOAD_DICTIONARY"
         private const val ACTION_CANCEL = "com.elianiva.jisholens.action.CANCEL_IMPORT"

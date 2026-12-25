@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - look up the word under your finger when you slide to a line that the lens has not read yet. The lens could stay on "Looking up"
 - see a message when the app cannot open a photo from the gallery, such as a cloud photo while you are offline. The app crashed
 - read every word of a conjugated meaning. The passive of "eat up" showed "be eaten" instead of "be eaten up"
+- see a notification when an import or a download finishes or fails. It disappeared as soon as the app posted it
 
 ## [2.1.0] - 2026-12-24
 
