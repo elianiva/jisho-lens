@@ -1,0 +1,926 @@
+/// The reader window, the quick panel, and the settings screen, in the Android app's look: a rail
+/// in the theme's color down the left edge, a colored field with a pale sheet over it, and the cat
+/// peeking over the sheet's edge.
+namespace jisho.desktop
+
+/// The reader window's lines column, so words wrap at a known width.
+pub const LINES_W: f32 = 360.0
+pub const PANEL_W: f32 = 440.0
+pub const PANEL_H: f32 = 600.0
+/// The rail down the main window's left edge.
+pub const RAIL_W: f32 = 92.0
+
+/// The hotkey ids, as `Window.register_hotkey` takes them.
+pub const HOTKEY_QUICK: u32 = 1u32
+pub const HOTKEY_LENS: u32 = 2u32
+/// Esc, ←, and → while the lens shows. macOS may refuse to bring the app forward, so the lens
+/// does not always hold the keyboard, and these reach it from any app.
+pub const HOTKEY_LENS_BACK: u32 = 3u32
+pub const HOTKEY_LENS_LEFT: u32 = 4u32
+pub const HOTKEY_LENS_RIGHT: u32 = 5u32
+/// Esc while the hover card shows.
+pub const HOTKEY_PEEK_BACK: u32 = 6u32
+
+/// The size of a selected tab's loaf, and of a reading coin.
+priv const LOAF_W: f32 = 72.0
+priv const LOAF_H: f32 = 60.0
+priv const BEAD: f32 = 30.0
+/// The cat over the sheet's edge, on its 200 by 131 grid.
+priv const CAT_W: f32 = 120.0
+
+priv fn font(face: u8, size: f32) -> ui.Font { ui.Font { face, size_pt: size, explicit_face: true } }
+
+/// This frame's styles. A `StyleId` lasts one frame, so `draw` builds these each time.
+priv struct Kit {
+    p: Palette,
+    field: ui.StyleId, sheet: ui.StyleId, rail: ui.StyleId, card: ui.StyleId, inset: ui.StyleId, search: ui.StyleId, path: ui.StyleId,
+    title: ui.StyleId, big_title: ui.StyleId, body: ui.StyleId, small: ui.StyleId, muted: ui.StyleId, label: ui.StyleId, dict: ui.StyleId,
+    head: ui.StyleId, gloss: ui.StyleId, coin: ui.StyleId, coin_text: ui.StyleId,
+    bead_low: ui.StyleId, bead_high: ui.StyleId, bead_text: ui.StyleId, bead_small: ui.StyleId,
+    rose: ui.StyleId, rose_text: ui.StyleId, soda: ui.StyleId, candy_text: ui.StyleId, round: ui.StyleId, round_text: ui.StyleId,
+    pill: ui.StyleId, pill_text: ui.StyleId, seg: ui.StyleId, seg_on: ui.StyleId, seg_text: ui.StyleId, seg_on_text: ui.StyleId,
+    mint: ui.StyleId, sun: ui.StyleId, lilac: ui.StyleId, sky: ui.StyleId, tag: ui.StyleId, berry: ui.StyleId, lime: ui.StyleId,
+    mint_text: ui.StyleId, sun_text: ui.StyleId, lilac_text: ui.StyleId, sky_text: ui.StyleId, tag_text: ui.StyleId, berry_text: ui.StyleId, lime_text: ui.StyleId,
+    arrow: ui.StyleId, lemon_coin: ui.StyleId, faint_coin: ui.StyleId,
+    word: ui.StyleId, word_on: ui.StyleId, word_text: ui.StyleId, word_on_text: ui.StyleId, gap_text: ui.StyleId,
+    line_row: ui.StyleId, line_row_on: ui.StyleId, tab: ui.StyleId, tab_text: ui.StyleId, tab_on_text: ui.StyleId,
+    kanji_tile: ui.StyleId, kanji_big: ui.StyleId, kanji_chip: ui.StyleId, kanji_text: ui.StyleId, book_row: ui.StyleId,
+    word_size: f32,
+    /// Sizes that the compact widgets, the lens card and the quick panel, set smaller.
+    chip_h: f32, pill_h: f32, bead: f32, coin_size: f32, tile: f32, gap: f32, chip_font: f32, chip_pad: f32,
+}
+
+priv fn hover(p: Palette, c: ui.Color) -> ui.Color { ui.Color.over_srgb(c, p.ink, 0.06) }
+priv fn press(p: Palette, c: ui.Color) -> ui.Color { ui.Color.over_srgb(c, p.ink, 0.12) }
+priv fn chip_style(bg: ui.Color, h: f32, pad: f32) -> ui.Style { ui.Style { bg: .Some(bg), radius: h / 2.0, pad: ui.Insets.xy(pad, 0.0) } }
+priv fn chip_text(c: ui.Color, size: f32) -> ui.Style { ui.Style { color: .Some(c), font: font(FACE_STRONG, size) } }
+/// Something to press: it darkens under the pointer and squashes a little while held.
+priv fn press_style(p: Palette, bg: ui.Color, radius: f32) -> ui.Style {
+    ui.Style { bg: .Some(bg), hover_bg: .Some(hover(p, bg)), pressed_bg: .Some(press(p, bg)), radius, pad: ui.Insets.xy(SPACE_LG, SPACE_SM) }
+}
+priv fn text_style(c: ui.Color, face: u8, size: f32) -> ui.Style { ui.Style { color: .Some(c), font: font(face, size) } }
+priv fn centered(c: ui.Color, face: u8, size: f32) -> ui.Style { ui.Style { color: .Some(c), font: font(face, size), text_align: .Some(ui.TextAlign.Center) } }
+
+priv fn z(compact: bool, big: f32, small: f32) -> f32 { if compact { small } else { big } }
+
+/// The styles for palette `p`. `compact` sets the type and spacing at the Android card's scale,
+/// for the small floating widgets.
+priv fn kit<Msg>(mut v: ui.View<Msg>, p: Palette, word_size: f32, compact: bool) -> Kit {
+    let c = compact
+    let chip_h = z(c, CHIP_H, 22.0)
+    let chip_pad = z(c, SPACE_MD, SPACE_SM + SPACE_XXS)
+    let chip_font = z(c, 12.0, 11.0)
+    let top = ui.CornerRadii.new(RADIUS_LG + SPACE_XS, RADIUS_LG + SPACE_XS, 0.0, 0.0)
+    Kit {
+        p,
+        field: v.style(ui.Style { bg: .Some(p.field) }),
+        sheet: v.style(ui.Style { bg: .Some(p.sheet), radii: .Some(top) }),
+        rail: v.style(ui.Style { bg: .Some(p.nav) }),
+        card: v.style(ui.Style { bg: .Some(p.card), radius: z(c, RADIUS_LG, RADIUS_MD), pad: ui.Insets.all(z(c, SPACE_XXL, SPACE_LG)) }),
+        inset: v.style(ui.Style { bg: .Some(p.card), radius: RADIUS_LG, pad: ui.Insets.all(SPACE_MD), clip_children: true }),
+        search: v.style(ui.Style {
+            bg: .Some(p.sheet), radius: 22.0, pad: ui.Insets { left: 46.0, right: SPACE_LG, top: SPACE_SM, bottom: SPACE_SM, specified: true },
+            color: .Some(p.ink), caret_ink: .Some(p.rose), font: font(FACE_BODY, 15.0),
+        }),
+        path: v.style(ui.Style {
+            bg: .Some(p.card), radius: 18.0, pad: ui.Insets.xy(SPACE_LG, SPACE_SM), color: .Some(p.ink),
+            caret_ink: .Some(p.rose), font: font(FACE_BODY, 14.0),
+        }),
+        title: v.style(text_style(p.ink, FACE_TITLE, 17.0)),
+        big_title: v.style(text_style(p.ink, FACE_TITLE, 28.0)),
+        body: v.style(text_style(p.ink, FACE_STRONG, 15.0)),
+        small: v.style(text_style(p.ink, FACE_BODY, 13.0)),
+        muted: v.style(text_style(p.muted, FACE_BODY, 13.0)),
+        label: v.style(text_style(p.muted, FACE_STRONG, 12.0)),
+        dict: v.style(text_style(p.ink, FACE_STRONG, z(c, 13.0, 12.0))),
+        head: v.style(text_style(p.ink, FACE_HEAD, z(c, 44.0, 30.0))),
+        gloss: v.style(text_style(p.ink, FACE_BODY, z(c, 15.0, 13.0))),
+        coin: v.style(ui.Style { bg: .Some(p.mint_wash), radius: z(c, COIN, 20.0) / 2.0 }),
+        coin_text: v.style(centered(p.ink, FACE_STRONG, z(c, 12.0, 11.0))),
+        bead_low: v.style(ui.Style { bg: .Some(p.faint), radius: z(c, BEAD, 22.0) / 2.0 }),
+        bead_high: v.style(ui.Style { bg: .Some(p.lemon), radius: z(c, BEAD, 22.0) / 2.0 }),
+        bead_text: v.style(centered(p.ink, FACE_HEAD, z(c, 15.0, 11.0))),
+        bead_small: v.style(centered(p.ink, FACE_HEAD, z(c, 11.0, 8.5))),
+        rose: v.style(press_style(p, p.rose, 20.0)),
+        rose_text: v.style(text_style(p.on_rose, FACE_STRONG, 14.0)),
+        soda: v.style(ui.Style { pad: ui.Insets.xy(z(c, SPACE_LG, SPACE_MD), 0.0), ..press_style(p, p.soda, z(c, 20.0, 15.0)) }),
+        candy_text: v.style(text_style(p.on_candy, FACE_STRONG, z(c, 14.0, 12.0))),
+        round: v.style(ui.Style { bg: .Some(p.faint), hover_bg: .Some(hover(p, p.faint)), pressed_bg: .Some(press(p, p.faint)), radius: 18.0 }),
+        round_text: v.style(centered(p.ink, FACE_STRONG, 14.0)),
+        pill: v.style(press_style(p, p.faint, 18.0)),
+        pill_text: v.style(text_style(p.ink, FACE_STRONG, 13.0)),
+        seg: v.style(ui.Style { radius: 18.0, pad: ui.Insets.xy(SPACE_LG, SPACE_SM), hover_bg: .Some(hover(p, p.sheet)) }),
+        seg_on: v.style(ui.Style { bg: .Some(p.rose), radius: 18.0, pad: ui.Insets.xy(SPACE_LG, SPACE_SM) }),
+        seg_text: v.style(text_style(p.ink, FACE_STRONG, 13.0)),
+        seg_on_text: v.style(text_style(p.on_rose, FACE_STRONG, 13.0)),
+        mint: v.style(chip_style(p.mint_wash, chip_h, chip_pad)), sun: v.style(chip_style(p.sun_wash, chip_h, chip_pad)), lilac: v.style(chip_style(p.lilac_wash, chip_h, chip_pad)),
+        sky: v.style(chip_style(p.sky_wash, chip_h, chip_pad)), tag: v.style(chip_style(p.faint, chip_h, chip_pad)), berry: v.style(chip_style(p.berry_wash, chip_h, chip_pad)), lime: v.style(chip_style(p.lime_wash, chip_h, chip_pad)),
+        mint_text: v.style(chip_text(p.mint, chip_font)), sun_text: v.style(chip_text(p.sun, chip_font)), lilac_text: v.style(chip_text(p.lilac, chip_font)),
+        sky_text: v.style(chip_text(p.sky, chip_font)), tag_text: v.style(chip_text(p.muted, chip_font)), berry_text: v.style(chip_text(p.berry, chip_font)), lime_text: v.style(chip_text(p.lime, chip_font)),
+        arrow: v.style(text_style(p.muted, FACE_STRONG, chip_font + 1.0)),
+        lemon_coin: v.style(ui.Style { bg: .Some(p.lemon), radius: 17.0 }),
+        faint_coin: v.style(ui.Style { bg: .Some(p.faint), radius: 17.0 }),
+        word: v.style(ui.Style { radius: RADIUS_XS / 2.0, pad: ui.Insets.xy(1.0, SPACE_XXS), hover_bg: .Some(p.faint), pressed_bg: .Some(p.mint_wash) }),
+        word_on: v.style(ui.Style { bg: .Some(p.pink), radius: RADIUS_XS / 2.0, pad: ui.Insets.xy(1.0, SPACE_XXS) }),
+        word_text: v.style(text_style(p.ink, FACE_BODY, word_size)),
+        word_on_text: v.style(text_style(p.on_candy, FACE_STRONG, word_size)),
+        gap_text: v.style(text_style(p.muted, FACE_BODY, word_size)),
+        line_row: v.style(ui.Style { radius: RADIUS_MD, pad: ui.Insets.all(SPACE_MD), hover_bg: .Some(hover(p, p.card)) }),
+        line_row_on: v.style(ui.Style { bg: .Some(p.sheet), radius: RADIUS_MD, pad: ui.Insets.all(SPACE_MD) }),
+        tab: v.style(ui.Style { hover_opacity: .Some(1.0), opacity: 0.86 }),
+        tab_text: v.style(centered(p.on_nav, FACE_STRONG, 12.0)),
+        tab_on_text: v.style(centered(p.ink, FACE_STRONG, 12.0)),
+        kanji_tile: v.style(ui.Style { bg: .Some(p.lemon), radius: RADIUS_MD + SPACE_XS }),
+        kanji_big: v.style(centered(p.on_candy, FACE_HEAD, 56.0)),
+        kanji_chip: v.style(ui.Style { bg: .Some(p.soda), hover_bg: .Some(hover(p, p.soda)), pressed_bg: .Some(press(p, p.soda)), radius: z(c, 20.0, 15.0) }),
+        kanji_text: v.style(centered(p.on_candy, FACE_HEAD, z(c, 20.0, 15.0))),
+        book_row: v.style(ui.Style { bg: .Some(p.card), radius: RADIUS_MD + SPACE_XS, pad: ui.Insets.xy(SPACE_LG, SPACE_MD) }),
+        word_size,
+        chip_h, pill_h: z(c, 40.0, 30.0), bead: z(c, BEAD, 22.0), coin_size: z(c, COIN, 20.0), tile: z(c, 40.0, 30.0), gap: z(c, SPACE_LG, SPACE_MD), chip_font, chip_pad,
+    }
+}
+
+priv fn chip<Msg>(mut v: ui.View<Msg>, key: str, text: str, bg: ui.StyleId, fg: ui.StyleId) {
+    v.row(key, ui.Box { w: .Hug, h: .Hug, min_h: CHIP_H, align: .Center, style: bg }) { mut v => v.text("t", text, fg) }
+}
+
+/// A chip at the kit's height.
+priv fn kchip(mut v: ui.View<Msg>, k: Kit, key: str, text: str, bg: ui.StyleId, fg: ui.StyleId) {
+    v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: k.chip_h }, align: .Center, style: bg }) { mut v => v.text("t", text, fg) }
+}
+
+priv fn pill<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, text: str, bg: ui.StyleId, fg: ui.StyleId, move msg: Msg) {
+    v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: 40.0 }, align: .Center, style: bg }) { mut v =>
+        v.on_click(move msg)
+        v.text("t", text, fg)
+    }
+}
+
+/// A round button holding one glyph or character.
+priv fn round_button<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, text: str, k: Kit, move msg: Msg) {
+    v.col(key, ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 36.0 }, align: .Center, justify: .Center, style: k.round }) { mut v =>
+        v.on_click(move msg)
+        v.text("t", text, k.round_text)
+    }
+}
+
+/// The cat in `fur`. `peek` joins it to the sheet under it, which takes the sheet's color.
+priv fn cat_box<Msg>(mut v: ui.View<Msg>, key: str, w: f32, k: Kit, fur: ui.Color, peek: bool, mood: Mood) {
+    let p = k.p
+    v.canvas(key, ui.Size { w, h: w * 131.0 / 200.0 }, |mut ctx, _t| {
+        cat(mut ctx, Grid { s: w / 200.0, dx: 0.0, dy: 0.0 }, fur, p.pink, p.ink, peek, mood, if mood == Mood.Happy { 0.0 } else { -0.4 })
+    })
+}
+
+/// The cat over the sheet's edge. It smiles while the pointer is on it.
+priv fn peeking_cat(mut v: ui.View<Msg>, k: Kit, w: f32) {
+    let id = v.scope_id().child("cat")
+    let happy = v.hover_within(id)
+    v.row("cat", ui.Box { w: .Hug, h: .Hug }) { mut v =>
+        v.on_click(Msg.Pet)
+        cat_box(mut v, "c", w, k, k.p.sheet, true, if happy { Mood.Happy } else { Mood.Awake })
+    }
+}
+
+priv fn glyph_box<Msg>(mut v: ui.View<Msg>, key: str, kind: Glyph, size: f32, ink: ui.Color, hole: ui.Color) {
+    v.canvas(key, ui.Size { w: size, h: size }, |mut ctx, _t| { glyph(mut ctx, kind, size, ink, hole) })
+}
+
+/// A switch whose knob is a cat's face, awake when on and asleep when off.
+priv fn toggle<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, on: bool, k: Kit, move msg: Msg) {
+    let p = k.p
+    v.row(key, ui.Box { w: .Hug, h: .Hug }) { mut v =>
+        v.on_click(move msg)
+        v.canvas("t", ui.Size { w: 46.0, h: 26.0 }, |mut ctx, _t| {
+            bar(mut ctx, ui.canvas.Pt.new(13.0, 13.0), ui.canvas.Pt.new(33.0, 13.0), 26.0, if on { p.rose } else { p.faint })
+            let x = if on { 33.0 } else { 13.0 }
+            dot(mut ctx, ui.canvas.Pt.new(x, 13.0), 10.5, p.sheet)
+            let face = ui.canvas.StrokeStyle { width: 1.6, ink: p.on_candy, caps: ui.CAP_ROUND }
+            if on {
+                dot(mut ctx, ui.canvas.Pt.new(x - 3.6, 12.0), 1.4, p.on_candy)
+                dot(mut ctx, ui.canvas.Pt.new(x + 3.6, 12.0), 1.4, p.on_candy)
+            } else {
+                ctx.quad_bezier(ui.canvas.Pt.new(x - 5.2, 11.6), ui.canvas.Pt.new(x - 3.6, 13.4), ui.canvas.Pt.new(x - 2.0, 11.6), face)
+                ctx.quad_bezier(ui.canvas.Pt.new(x + 2.0, 11.6), ui.canvas.Pt.new(x + 3.6, 13.4), ui.canvas.Pt.new(x + 5.2, 11.6), face)
+            }
+            ctx.quad_bezier(ui.canvas.Pt.new(x - 2.0, 14.8), ui.canvas.Pt.new(x - 1.0, 16.4), ui.canvas.Pt.new(x, 14.8), face)
+            ctx.quad_bezier(ui.canvas.Pt.new(x, 14.8), ui.canvas.Pt.new(x + 1.0, 16.4), ui.canvas.Pt.new(x + 2.0, 14.8), face)
+        })
+    }
+}
+
+/// A run of text inside a line: a word, by index, or the text between words.
+priv struct Piece { text: str, word: Option<u64> }
+
+priv fn push_gap(text: str, mut out: Vec<Piece>, from: u64, to: u64) {
+    let i = from
+    while i < to {
+        let d = std.text.decode_char(text, i)
+        let ch = text[i..i + d.len]
+        // Leading spaces would indent the first row.
+        if !(ch.trim().is_empty() && out.is_empty()) { out.push(Piece { text: ch.clone(), word: .None }) }
+        i += d.len
+    }
+}
+
+/// The line as words and the characters between them, each character on its own so it can wrap.
+priv fn pieces(l: Line) -> Vec<Piece> {
+    let out: Vec<Piece> = []
+    let at: u64 = 0
+    for j in 0..l.words.len() {
+        let w = l.words[j]
+        if w.start < at { continue }
+        push_gap(l.text, mut out, at, w.start)
+        if w.known { out.push(Piece { text: l.text[w.start..w.end].clone(), word: .Some(j) }) } else { push_gap(l.text, mut out, w.start, w.end) }
+        at = w.end
+    }
+    push_gap(l.text, mut out, at, l.text.len())
+    out
+}
+
+/// Breaks items `widths` wide into rows no wider than `width`, `gap` apart.
+pub fn flow(widths: [f32], width: f32, gap: f32) -> Vec<Vec<u64>> {
+    let rows: Vec<Vec<u64>> = [[]]
+    let used: f32 = 0.0
+    for i in 0..widths.len() {
+        let extra = if rows[rows.len() - 1].is_empty() { 0.0 } else { gap }
+        if used + extra + widths[i] > width && !rows[rows.len() - 1].is_empty() { rows.push([]); used = 0.0 }
+        else { used += extra }
+        rows[rows.len() - 1].push(i)
+        used += widths[i]
+    }
+    rows
+}
+
+/// A line's words, wrapped at `width`. A click on a word sends `Pick`.
+priv fn line_words(mut v: ui.View<Msg>, k: Kit, l: Line, pane: Pane, index: u64, focus: Option<Focus>, width: f32) {
+    let parts = pieces(l)
+    let f_word = font(FACE_BODY, k.word_size)
+    let f_on = font(FACE_STRONG, k.word_size)
+    let widths: Vec<f32> = []
+    for i in 0..parts.len() {
+        let on = parts[i].word is .Some(j) && focus == .Some(Focus { line: index, word: j })
+        widths.push(v.measure_text(parts[i].text, if on { f_on } else { f_word }) + if parts[i].word is .Some(_) { 2.0 } else { 0.0 })
+    }
+    let rows = flow(widths, width, 0.0)
+    v.col("words", ui.Box { gap: 0.0 }) { mut v =>
+        for r in 0..rows.len() {
+            v.row_ix(r, ui.Box { w: .Hug, align: .Center }) { mut v =>
+                for i in rows[r] {
+                    let piece = parts[i]
+                    match piece.word {
+                        .Some(j) => {
+                            let on = focus == .Some(Focus { line: index, word: j })
+                            v.row_ix(i, ui.Box { w: .Hug, style: if on { k.word_on } else { k.word } }) { mut v =>
+                                v.on_click(Msg.Pick { pane, line: index, word: j })
+                                v.text("w", piece.text, if on { k.word_on_text } else { k.word_text })
+                            }
+                        },
+                        .None => v.row_ix(i, ui.Box { w: .Hug, pad: ui.Insets.xy(0.0, SPACE_XXS) }) { mut v => v.text("g", piece.text, k.gap_text) },
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The reading as a row of coins. When the pitch accent is known, high morae sit up on lemon and
+/// low ones drop onto faint, with a dot for the particle after the word, as on Android.
+priv fn beads(mut v: ui.View<Msg>, k: Kit, reading: str, pitch: Option<i64>) {
+    let m = morae(reading)
+    if m.is_empty() { return }
+    let step = k.bead / 3.0
+    v.row("beads", ui.Box { w: .Hug, gap: k.bead / 9.0, align: .Start }) { mut v =>
+        for i in 0..m.len() {
+            let high = pitch is .Some(p) && is_high(i + 1, p)
+            let pad = match pitch {
+                .Some(_) => if high { ui.Insets { left: 0.0, right: 0.0, top: 0.0, bottom: step, specified: true } } else { ui.Insets { left: 0.0, right: 0.0, top: step, bottom: 0.0, specified: true } },
+                .None => ui.Insets.unset(),
+            }
+            v.col_ix(i, ui.Box { w: .Hug, pad }) { mut v =>
+                v.col("b", ui.Box { w: .Fixed { pt: k.bead }, h: .Fixed { pt: k.bead }, align: .Center, justify: .Center, style: if high { k.bead_high } else { k.bead_low } }) { mut v =>
+                    v.text("t", m[i], if m[i].len() > 3 { k.bead_small } else { k.bead_text })
+                }
+            }
+        }
+        if pitch is .Some(p) {
+            let shape = pitch_shape(p, m.len())
+            if shape == PitchShape.Heiban || shape == PitchShape.Odaka {
+                let high = shape == PitchShape.Heiban
+                let pad = if high { ui.Insets { left: 0.0, right: 0.0, top: (k.bead - step) / 2.0, bottom: step, specified: true } } else { ui.Insets { left: 0.0, right: 0.0, top: step + (k.bead - step) / 2.0, bottom: 0.0, specified: true } }
+                v.col("particle", ui.Box { w: .Hug, pad }) { mut v =>
+                    v.col("d", ui.Box { w: .Fixed { pt: step }, h: .Fixed { pt: step }, style: if high { k.lemon_coin } else { k.faint_coin } }) { mut _v => {} }
+                }
+            }
+        }
+    }
+}
+
+priv fn rank_text(value: f64) -> str { "↗ ${grouped(value.to_i64())}" }
+
+/// The pitch pattern's chip, in the hue the Android app gives each pattern.
+priv fn pitch_chip(k: Kit, shape: PitchShape) -> (ui.StyleId, ui.StyleId) {
+    match shape {
+        PitchShape.Heiban => (k.sky, k.sky_text),
+        PitchShape.Atamadaka => (k.berry, k.berry_text),
+        PitchShape.Nakadaka => (k.sun, k.sun_text),
+        PitchShape.Odaka => (k.mint, k.mint_text),
+    }
+}
+
+/// One item in a run of chips that wraps.
+priv struct Bit { text: str, bg: ui.StyleId, fg: ui.StyleId, arrow: bool = false }
+
+priv fn bits(mut v: ui.View<Msg>, key: str, k: Kit, items: [Bit], width: f32) {
+    if items.is_empty() { return }
+    let f = font(FACE_STRONG, k.chip_font)
+    let fa = font(FACE_STRONG, k.chip_font + 1.0)
+    let widths = [if b.arrow { v.measure_text(b.text, fa) } else { v.measure_text(b.text, f) + k.chip_pad * 2.0 } for b in items]
+    let rows = flow(widths, width, SPACE_SM)
+    v.col(key, ui.Box { gap: SPACE_SM }) { mut v =>
+        for r in 0..rows.len() {
+            v.row_ix(r, ui.Box { w: .Hug, gap: SPACE_SM, align: .Center }) { mut v =>
+                for i in rows[r] {
+                    let b = items[i]
+                    v.row_ix(i, ui.Box { w: .Hug }) { mut v => if b.arrow { v.text("a", b.text, k.arrow) } else { kchip(mut v, k, "c", b.text, b.bg, b.fg) } }
+                }
+            }
+        }
+    }
+}
+
+/// A dictionary's name after the flower stamp.
+priv fn dict_label(mut v: ui.View<Msg>, key: str, k: Kit, title: str) {
+    let p = k.p
+    v.row(key, ui.Box { w: .Hug, gap: SPACE_SM, align: .Center }) { mut v =>
+        v.canvas("f", ui.Size { w: 16.0, h: 16.0 }, |mut ctx, _t| { flower(mut ctx, 16.0, p.mint, p.card) })
+        v.text("t", short_title(title), k.dict)
+    }
+}
+
+/// One entry card, `width` wide inside its padding.
+priv fn entry_card(mut v: ui.View<Msg>, k: Kit, e: Entry, pane: Pane, ix: u64, width: f32) {
+    let p = k.p
+    v.col_ix(ix, ui.Box { gap: k.gap, style: k.card }) { mut v =>
+        if !e.sources.is_empty() { dict_label(mut v, "dict", k, e.sources[0].dictionary) }
+        v.row("top", ui.Box { align: .Start, gap: SPACE_MD }) { mut v =>
+            v.col("word", ui.Box { w: .Hug, gap: SPACE_SM }) { mut v =>
+                v.text("h", e.expression, k.head)
+                if e.reading != e.expression || e.pitch is .Some(_) { beads(mut v, k, e.reading, e.pitch) }
+            }
+            v.spacer("s", .Fill, .Fixed { pt: 1.0 })
+            v.row("copy", ui.Box { w: .Hug, h: .Fixed { pt: k.pill_h }, align: .Center, style: k.soda }) { mut v =>
+                v.on_click(Msg.Copy { text: e.expression.clone() })
+                v.text("t", "Copy", k.candy_text)
+            }
+        }
+        if !e.reasons.is_empty() {
+            let chain: Vec<Bit> = [Bit { text: e.from.clone(), bg: k.sun, fg: k.sun_text }]
+            for r in e.reasons {
+                chain.push(Bit { text: "→", bg: k.tag, fg: k.arrow, arrow: true })
+                chain.push(Bit { text: r.clone(), bg: k.lilac, fg: k.lilac_text })
+            }
+            bits(mut v, "chain", k, chain, width)
+        }
+        let marks: Vec<Bit> = []
+        if e.pitch is .Some(at) {
+            let shape = pitch_shape(at, morae(e.reading).len())
+            let (bg, fg) = pitch_chip(k, shape)
+            marks.push(Bit { text: shape.name(), bg, fg })
+        }
+        if !e.ranks.is_empty() { marks.push(Bit { text: rank_text(e.ranks[0].value), bg: k.tag, fg: k.tag_text }) }
+        if e.common { marks.push(Bit { text: "common", bg: k.lime, fg: k.lime_text }) }
+        bits(mut v, "marks", k, marks, width)
+        for si in 0..e.sources.len() {
+            let src = e.sources[si]
+            v.col_ix(si, ui.Box { gap: SPACE_MD }) { mut v =>
+                if si > 0 { dict_label(mut v, "dict", k, src.dictionary) }
+                for n in 0..src.senses.len() {
+                    let sense = src.senses[n]
+                    v.col_ix(n, ui.Box { gap: SPACE_SM }) { mut v =>
+                        let same = n > 0 && src.senses[n - 1].tags == sense.tags
+                        if !sense.tags.is_empty() && !same {
+                            let tags = [Bit { text: t.clone(), bg: k.mint, fg: k.mint_text } for t in sense.tags]
+                            bits(mut v, "tags", k, tags[..std.num.min(tags.len(), 4u64)], width)
+                        }
+                        v.row("sense", ui.Box { gap: SPACE_MD, align: .Start }) { mut v =>
+                            v.col("coin", ui.Box { w: .Fixed { pt: k.coin_size }, h: .Fixed { pt: k.coin_size }, align: .Center, justify: .Center, style: k.coin }) { mut v =>
+                                v.text("n", "${n + 1}", k.coin_text)
+                            }
+                            v.col("lines", ui.Box { gap: SPACE_XS, pad: ui.Insets { left: 0.0, right: 0.0, top: SPACE_XXS, bottom: 0.0, specified: true } }) { mut v =>
+                                for g in 0..sense.lines.len() {
+                                    v.row_ix(g, ui.Box { gap: SPACE_SM, align: .Start }) { mut v =>
+                                        if sense.lines.len() > 1 {
+                                            v.canvas("dot", ui.Size { w: 6.0, h: 20.0 }, |mut ctx, _t| { dot(mut ctx, ui.canvas.Pt.new(3.0, 11.0), 2.6, p.mint) })
+                                        }
+                                        v.text("g", sense.lines[g], k.gloss)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if !e.kanji.is_empty() {
+            v.row("kanji", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
+                for i in 0..e.kanji.len() {
+                    let ch = e.kanji[i]
+                    v.col_ix(i, ui.Box { w: .Fixed { pt: k.tile }, h: .Fixed { pt: k.tile }, align: .Center, justify: .Center, style: k.kanji_chip }) { mut v =>
+                        v.on_click(Msg.Kanji { pane, character: ch.clone() })
+                        v.text("k", ch, k.kanji_text)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A dictionary title without its edition, such as "JMdict" for "JMdict [2026-12-28]".
+pub fn short_title(title: str) -> str {
+    let cut = try { title.find(" [")? } catch { _ => title.len() }
+    title[..cut].clone()
+}
+
+priv fn kanji_card(mut v: ui.View<Msg>, k: Kit, card: KanjiCard, pane: Pane, width: f32) {
+    v.row("kanji-card", ui.Box { gap: SPACE_XXL, align: .Start, style: k.card }) { mut v =>
+        v.col("tile", ui.Box { w: .Fixed { pt: 88.0 }, h: .Fixed { pt: 88.0 }, align: .Center, justify: .Center, style: k.kanji_tile }) { mut v =>
+            v.text("big", card.character, k.kanji_big)
+        }
+        v.col("about", ui.Box { gap: SPACE_MD }) { mut v =>
+            dict_label(mut v, "d", k, card.dictionary)
+            let reads: Vec<Bit> = []
+            for r in card.onyomi { reads.push(Bit { text: r.clone(), bg: k.sky, fg: k.sky_text }) }
+            for r in card.kunyomi { reads.push(Bit { text: r.clone(), bg: k.mint, fg: k.mint_text }) }
+            bits(mut v, "reads", k, reads, width - 88.0 - SPACE_XXL - 36.0 - SPACE_XXL)
+            v.text("m", std.text.join(card.meanings.clone(), ", "), k.gloss)
+        }
+        round_button(mut v, "close", "×", k, Msg.CloseKanji { pane })
+    }
+}
+
+/// What a pane shows when it has no entry: the cat, awake or asleep, over a short line. On the
+/// sheet it takes the faint candy, and on a card the sheet's color.
+priv fn cat_note(mut v: ui.View<Msg>, key: str, k: Kit, text: str, mood: Mood, on_card: bool) {
+    v.col(key, ui.Box { gap: SPACE_MD, align: .Center, pad: ui.Insets.all(SPACE_XXL) }) { mut v =>
+        cat_box(mut v, "cat", 96.0, k, if on_card { k.p.sheet } else { k.p.faint }, false, mood)
+        if !text.is_empty() { v.text("t", text, k.muted) }
+    }
+}
+
+priv fn look_view(mut v: ui.View<Msg>, k: Kit, look: Look, pane: Pane, empty: str, width: f32) {
+    if look.kanji is .Some(card) { kanji_card(mut v, k, card, pane, width) }
+    if look.entries.is_empty() {
+        if !look.word.is_empty() { cat_note(mut v, "none", k, "No entry for ${look.word}", Mood.Sleepy, false) }
+        else if !empty.is_empty() { cat_note(mut v, "hint", k, empty, Mood.Awake, false) }
+        return
+    }
+    for i in 0..look.entries.len() { entry_card(mut v, k, look.entries[i], pane, i, width) }
+}
+
+priv fn status_line(mut v: ui.View<Msg>, k: Kit, key: str, st: Status) {
+    match st {
+        Status.Idle => {},
+        Status.Busy { message } => chip(mut v, key, message, k.sky, k.sky_text),
+        Status.Failed { message } => chip(mut v, key, message, k.berry, k.berry_text),
+        Status.Finished { message } => chip(mut v, key, message, k.mint, k.mint_text),
+    }
+}
+
+/// Keys as lemon caps, then what they do.
+priv fn keys_hint(mut v: ui.View<Msg>, k: Kit, key: str, keys: str, what: str) {
+    v.row(key, ui.Box { w: .Hug, gap: SPACE_SM, align: .Center }) { mut v =>
+        v.row("k", ui.Box { w: .Hug, h: .Fixed { pt: CHIP_H }, align: .Center, style: k.sun }) { mut v => v.text("t", keys, k.sun_text) }
+        v.text("w", what, k.small)
+    }
+}
+
+/// The hotkey names as the system writes them.
+priv fn quick_keys() -> str { if std.os.target_os() == 1u8 { "⌃⌥J" } else { "Ctrl+Alt+J" } }
+priv fn lens_keys() -> str { if std.os.target_os() == 1u8 { "⌃⌥L" } else { "Ctrl+Alt+L" } }
+
+/// One tab on the rail: its glyph over its name, on a cat loaf in the sheet's color when picked.
+priv fn rail_tab(mut v: ui.View<Msg>, k: Kit, key: str, kind: Glyph, name: str, on: bool, move msg: Msg) {
+    let p = k.p
+    v.stack(key, ui.Box { w: .Fixed { pt: LOAF_W }, h: .Fixed { pt: LOAF_H }, style: if on { ui.StyleId.none() } else { k.tab } }) { mut v =>
+        v.on_click(move msg)
+        if on { v.canvas("loaf", ui.Size { w: LOAF_W, h: LOAF_H }, |mut ctx, _t| { loaf(mut ctx, LOAF_W, LOAF_H, p.sheet) }) }
+        v.col("in", ui.Box { h: .Fill, gap: SPACE_XXS, align: .Center, pad: ui.Insets { left: 0.0, right: 0.0, top: LOAF_EARS + SPACE_XS, bottom: 0.0, specified: true } }) { mut v =>
+            glyph_box(mut v, "g", kind, 24.0, if on { p.ink } else { p.on_nav }, if on { p.sheet } else { p.nav })
+            v.text("t", name, if on { k.tab_on_text } else { k.tab_text })
+        }
+    }
+}
+
+/// The logo: the cat on a tile in the theme's color.
+priv fn logo(mut v: ui.View<Msg>, k: Kit) {
+    let p = k.p
+    let tile = v.style(ui.Style { bg: .Some(p.logo), radius: 15.0 })
+    v.col("logo", ui.Box { w: .Fixed { pt: 50.0 }, h: .Fixed { pt: 50.0 }, align: .Center, justify: .End, style: tile }) { mut v =>
+        v.canvas("cat", ui.Size { w: 42.0, h: 30.0 }, |mut ctx, _t| {
+            cat(mut ctx, Grid { s: 0.21, dx: 0.0, dy: 2.5 }, ui.Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, p.pink, oklch(0.3, 0.055, 215.0), true, Mood.Awake, 0.0)
+        })
+    }
+}
+
+priv fn rail(mut v: ui.View<Msg>, k: Kit, s: State) {
+    let p = k.p
+    v.col("rail", ui.Box { w: .Fixed { pt: RAIL_W }, h: .Fill, gap: SPACE_MD, align: .Center, style: k.rail, pad: ui.Insets { left: 0.0, right: 0.0, top: SPACE_XXL, bottom: SPACE_XXL, specified: true } }) { mut v =>
+        logo(mut v, k)
+        v.spacer("gap", .Fixed { pt: 1.0 }, .Fixed { pt: SPACE_SM })
+        rail_tab(mut v, k, "read", Glyph.Read, "Read", s.screen == Screen.Reader, Msg.Show { screen: Screen.Reader })
+        rail_tab(mut v, k, "settings", Glyph.Settings, "Settings", s.screen == Screen.Settings, Msg.Show { screen: Screen.Settings })
+        v.spacer("s", .Fixed { pt: 1.0 }, .Fill)
+        // The screen lens, a round button like the one on the Android app's home screen.
+        let lens = v.style(ui.Style { bg: .Some(p.sheet), hover_bg: .Some(hover(p, p.sheet)), pressed_bg: .Some(press(p, p.sheet)), radius: 26.0 })
+        v.col("lens", ui.Box { w: .Hug, gap: SPACE_XS, align: .Center }) { mut v =>
+            v.col("b", ui.Box { w: .Fixed { pt: 52.0 }, h: .Fixed { pt: 52.0 }, align: .Center, justify: .Center, style: lens }) { mut v =>
+                v.on_click(Msg.Lens)
+                glyph_box(mut v, "g", Glyph.Lookup, 26.0, p.rose, p.sheet)
+            }
+            v.text("t", "Scan", k.tab_text)
+        }
+    }
+}
+
+/// The search field with the cat's magnifier in it.
+priv fn search_field(mut v: ui.View<Msg>, k: Kit, value: str, pane: Pane) {
+    let p = k.p
+    v.stack("search", ui.Box { w: .Fill, h: .Fixed { pt: 44.0 } }) { mut v =>
+        let spec = ui.FieldSpec { w: .Fill, h: .Fixed { pt: 44.0 }, style: k.search }
+        if pane == Pane.Reader { v.field("query", "Search", value, spec, { move t => Msg.Query { text: t } }) }
+        else { v.field("query", "Look up a word", value, spec, { move t => Msg.PanelQuery { text: t } }) }
+        v.row("icon", ui.Box { w: .Hug, h: .Fixed { pt: 44.0 }, align: .Center, pad: ui.Insets { left: SPACE_LG, right: 0.0, top: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+            glyph_box(mut v, "g", Glyph.Lookup, 20.0, p.ink, p.sheet)
+        }
+    }
+}
+
+priv fn header(mut v: ui.View<Msg>, k: Kit, s: State) {
+    let p = k.p
+    let wash = v.style(ui.Style { bg: .Some(ui.Color.mix_srgb(p.field, p.sheet, 0.5)), radius: 22.0, pad: ui.Insets { left: SPACE_LG, right: SPACE_SM, top: 0.0, bottom: 0.0, specified: true } })
+    v.row("header", ui.Box { align: .End, gap: SPACE_LG, pad: ui.Insets { left: SPACE_XXL, right: SPACE_XXL, top: SPACE_MD, bottom: 0.0, specified: true } }) { mut v =>
+        v.row("bar", ui.Box { gap: SPACE_MD, align: .Center, pad: ui.Insets { left: 0.0, right: 0.0, top: 0.0, bottom: SPACE_LG, specified: true } }) { mut v =>
+            if s.screen == Screen.Settings {
+                v.text("title", "Settings", k.big_title)
+                v.spacer("s", .Fill, .Fixed { pt: 44.0 })
+            } else {
+                search_field(mut v, k, s.query, Pane.Reader)
+                v.row("clip", ui.Box { w: .Hug, h: .Fixed { pt: 44.0 }, gap: SPACE_SM, align: .Center, style: wash }) { mut v =>
+                    glyph_box(mut v, "g", Glyph.Clip, 18.0, p.ink, ui.Color.mix_srgb(p.field, p.sheet, 0.5))
+                    v.text("t", "Clipboard", k.pill_text)
+                    toggle(mut v, "on", s.watch, k, Msg.ToggleWatch)
+                }
+            }
+        }
+        peeking_cat(mut v, k, CAT_W)
+    }
+}
+
+priv fn lines_column(mut v: ui.View<Msg>, k: Kit, s: State) {
+    v.col("lines", ui.Box { w: .Fixed { pt: LINES_W }, h: .Fill, gap: SPACE_SM, style: k.inset }) { mut v =>
+        v.row("bar", ui.Box { gap: SPACE_SM, align: .Center, pad: ui.Insets.xy(SPACE_SM, SPACE_XS) }) { mut v =>
+            v.text("t", "Lines", k.title)
+            if !s.lines.is_empty() { chip(mut v, "n", "${s.lines.len()}", k.sun, k.sun_text) }
+            v.spacer("s", .Fill, .Fixed { pt: 1.0 })
+            if !s.lines.is_empty() { pill(mut v, "clear", "Clear", k.pill, k.pill_text, Msg.ClearLines) }
+        }
+        if s.lines.is_empty() {
+            v.col("empty", ui.Box { gap: SPACE_LG, align: .Center }) { mut v =>
+                cat_note(mut v, "cat", k, if s.watch { "Copy Japanese text" } else { "Clipboard is off" }, Mood.Sleepy, true)
+                if s.hotkeys {
+                    v.col("keys", ui.Box { w: .Hug, gap: SPACE_SM }) { mut v =>
+                        if s.peek.fd >= 0i32 && s.hover { keys_hint(mut v, k, "hover", "⇧", "Look up a word under the pointer") }
+                        keys_hint(mut v, k, "quick", quick_keys(), "Look up the clipboard")
+                        keys_hint(mut v, k, "lens", lens_keys(), "Read the screen")
+                    }
+                }
+            }
+            return
+        }
+        v.scroll("list", ui.Box { h: .Fill, gap: SPACE_XS }) { mut v =>
+            for i in 0..s.lines.len() {
+                let on = s.focus is .Some(f) && f.line == i
+                v.col_ix(i, ui.Box { gap: SPACE_XS, style: if on { k.line_row_on } else { k.line_row } }) { mut v =>
+                    line_words(mut v, k, s.lines[i], Pane.Reader, i, s.focus, LINES_W - SPACE_MD * 4.0)
+                }
+            }
+        }
+    }
+}
+
+
+/// The lens's keys, which arrive in whichever window the system sends them to.
+priv fn grab_keys(mut v: ui.View<Msg>) {
+    v.key(ui.KeyIn.Hotkey { id: HOTKEY_LENS_BACK }, ui.Mods {}, Msg.LensBack)
+    v.key(ui.KeyIn.Hotkey { id: HOTKEY_LENS_LEFT }, ui.Mods {}, Msg.Step { pane: Pane.Lens, delta: -1 })
+    v.key(ui.KeyIn.Hotkey { id: HOTKEY_LENS_RIGHT }, ui.Mods {}, Msg.Step { pane: Pane.Lens, delta: 1 })
+    v.key(ui.KeyIn.Hotkey { id: HOTKEY_PEEK_BACK }, ui.Mods {}, Msg.PeekClose)
+}
+
+/// The reader window.
+pub fn draw_main(s: State, mut v: ui.View<Msg>) {
+    let k = kit(mut v, if s.night { Palette.night(s.unit) } else { Palette.paper(s.unit) }, 20.0, false)
+    v.key(ui.KeyIn.Hotkey { id: HOTKEY_QUICK }, ui.Mods {}, Msg.Quick)
+    v.key(ui.KeyIn.Hotkey { id: HOTKEY_LENS }, ui.Mods {}, Msg.Lens)
+    grab_keys(mut v)
+    v.key(ui.KeyIn.Char { ch: 'f' }, ui.Mods { cmd: true }, Msg.Query { text: "" })
+    v.key(ui.KeyIn.Right, ui.Mods {}, Msg.Step { pane: Pane.Reader, delta: 1 })
+    v.key(ui.KeyIn.Left, ui.Mods {}, Msg.Step { pane: Pane.Reader, delta: -1 })
+    let card_w = v.width() - RAIL_W - LINES_W - SPACE_LG * 3.0 - SPACE_XXL * 2.0 - SPACE_SM
+    v.row("root", ui.Box { h: .Fill, style: k.field }) { mut v =>
+        rail(mut v, k, s)
+        v.col("main", ui.Box { h: .Fill }) { mut v =>
+            header(mut v, k, s)
+            v.col("sheet", ui.Box { h: .Fill, style: k.sheet }) { mut v =>
+                if s.screen == Screen.Settings { settings_view(mut v, k, s); return }
+                v.row("body", ui.Box { h: .Fill, gap: SPACE_LG, pad: ui.Insets.all(SPACE_LG) }) { mut v =>
+                    lines_column(mut v, k, s)
+                    v.scroll("look", ui.Box { h: .Fill, gap: SPACE_MD }) { mut v =>
+                        if !s.fault.is_empty() {
+                            v.col("fault", ui.Box { gap: SPACE_SM, style: k.card }) { mut v =>
+                                v.text("t", "Jisho Lens cannot look words up", k.title)
+                                v.text("b", s.fault, k.small)
+                            }
+                        } else if s.books.is_empty() {
+                            v.col("start", ui.Box { gap: SPACE_LG, align: .Center, pad: ui.Insets.all(SPACE_XXL) }) { mut v =>
+                                cat_box(mut v, "cat", 120.0, k, k.p.faint, false, Mood.Awake)
+                                v.text("t", "Add a dictionary to start", k.title)
+                                pill(mut v, "add", "Add a dictionary", k.rose, k.rose_text, Msg.Show { screen: Screen.Settings })
+                            }
+                        } else {
+                            look_view(mut v, k, s.look, Pane.Reader, if s.lines.is_empty() { "" } else { "Pick a word" }, card_w)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The quick panel.
+pub fn draw_panel(s: State, mut v: ui.View<Msg>) {
+    let k = kit(mut v, if s.night { Palette.night(s.unit) } else { Palette.paper(s.unit) }, 18.0, true)
+    let p = s.panel
+    v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.HidePanel)
+    v.key(ui.KeyIn.Right, ui.Mods {}, Msg.Step { pane: Pane.Panel, delta: 1 })
+    v.key(ui.KeyIn.Left, ui.Mods {}, Msg.Step { pane: Pane.Panel, delta: -1 })
+    v.key(ui.KeyIn.Enter, ui.Mods { cmd: true }, Msg.Keep)
+    let inner = PANEL_W - SPACE_LG * 2.0
+    v.col("panel", ui.Box { h: .Fill, style: k.field }) { mut v =>
+        v.row("header", ui.Box { align: .End, gap: SPACE_MD, pad: ui.Insets { left: SPACE_LG, right: SPACE_LG, top: SPACE_LG, bottom: 0.0, specified: true } }) { mut v =>
+            v.row("bar", ui.Box { pad: ui.Insets { left: 0.0, right: 0.0, top: 0.0, bottom: SPACE_MD, specified: true } }) { mut v =>
+                search_field(mut v, k, p.query, Pane.Panel)
+            }
+            peeking_cat(mut v, k, 84.0)
+        }
+        v.col("sheet", ui.Box { h: .Fill, gap: SPACE_MD, style: k.sheet, pad: ui.Insets.all(SPACE_LG) }) { mut v =>
+            status_line(mut v, k, "lens", p.lens)
+            for i in 0..p.lines.len() {
+                v.col_ix(i, ui.Box { style: k.inset }) { mut v =>
+                    line_words(mut v, k, p.lines[i], Pane.Panel, i, p.focus, inner - SPACE_MD * 2.0)
+                }
+            }
+            v.scroll("look", ui.Box { h: .Fill, gap: SPACE_MD }) { mut v =>
+                look_view(mut v, k, p.look, Pane.Panel, "", inner - SPACE_XXL * 2.0)
+            }
+            v.row("foot", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
+                pill(mut v, "lens", "Read screen", k.pill, k.pill_text, Msg.Lens)
+                pill(mut v, "image", "Read image", k.pill, k.pill_text, Msg.ReadImage)
+                v.spacer("s", .Fill, .Fixed { pt: 1.0 })
+                if !p.lines.is_empty() { pill(mut v, "keep", "Keep", k.rose, k.rose_text, Msg.Keep) }
+            }
+        }
+    }
+}
+
+/// A count with thousands separated: 520,771.
+pub fn grouped(n: i64) -> str {
+    let digits = "$n"
+    let out = ""
+    for i in 0..digits.len() {
+        if i > 0 && (digits.len() - i) % 3 == 0 && digits.byte(i - 1) != 45u8 { out.push(",") }
+        out.push(digits[i..i + 1])
+    }
+    out
+}
+
+/// A dictionary's counts, one chip each.
+priv fn counts(b: Book) -> Vec<str> {
+    let parts: Vec<str> = []
+    if b.terms > 0 { parts.push("${grouped(b.terms)} words") }
+    if b.kanji > 0 { parts.push("${grouped(b.kanji)} kanji") }
+    if b.meta > 0 { parts.push("${grouped(b.meta)} ranks") }
+    parts
+}
+
+/// The theme picker: a circle in each theme's field color. The picked one grows ears and a tick.
+priv fn units(mut v: ui.View<Msg>, k: Kit, s: State) {
+    let p = k.p
+    v.row("units", ui.Box { w: .Hug, gap: SPACE_MD, align: .Center }) { mut v =>
+        for n in 0..UNITS.to_u64() {
+            let u = n.to_u8()
+            let on = s.unit == u
+            let c = unit_field(u)
+            v.row_ix(n, ui.Box { w: .Hug }) { mut v =>
+                v.on_click(Msg.Unit { unit: u })
+                v.canvas("c", ui.Size { w: 40.0, h: 44.0 }, |mut ctx, _t| {
+                    if on {
+                        ctx.tri_solid(ui.canvas.Pt.new(4.0, 18.0), ui.canvas.Pt.new(6.0, 3.0), ui.canvas.Pt.new(17.0, 8.0), c, 0u32)
+                        ctx.tri_solid(ui.canvas.Pt.new(36.0, 18.0), ui.canvas.Pt.new(34.0, 3.0), ui.canvas.Pt.new(23.0, 8.0), c, 0u32)
+                    }
+                    dot(mut ctx, ui.canvas.Pt.new(20.0, 24.0), 18.0, c)
+                    if on {
+                        let st = ui.canvas.StrokeStyle { width: 3.0, ink: p.on_candy, caps: ui.CAP_ROUND }
+                        ctx.line(ui.canvas.Pt.new(13.5, 24.5), ui.canvas.Pt.new(18.0, 29.0), st)
+                        ctx.line(ui.canvas.Pt.new(18.0, 29.0), ui.canvas.Pt.new(27.0, 19.5), st)
+                    }
+                })
+            }
+        }
+    }
+}
+
+/// Two or more choices in one pill, the picked one in rose.
+priv fn segments(mut v: ui.View<Msg>, k: Kit, key: str, items: [(str, bool, Msg)]) {
+    let track = v.style(ui.Style { bg: .Some(k.p.sheet), radius: 20.0, pad: ui.Insets.all(SPACE_XXS) })
+    v.row(key, ui.Box { w: .Hug, align: .Center, style: track }) { mut v =>
+        for i in 0..items.len() {
+            let (name, on, msg) = items[i]
+            v.row_ix(i, ui.Box { w: .Hug, h: .Fixed { pt: 36.0 }, align: .Center, style: if on { k.seg_on } else { k.seg } }) { mut v =>
+                v.on_click(msg.clone())
+                v.text("t", name, if on { k.seg_on_text } else { k.seg_text })
+            }
+        }
+    }
+}
+
+priv fn settings_view(mut v: ui.View<Msg>, k: Kit, s: State) {
+    v.scroll("settings", ui.Box { h: .Fill, gap: SPACE_LG, pad: ui.Insets.all(SPACE_XXL) }) { mut v =>
+        v.col("look", ui.Box { gap: SPACE_LG, style: k.card, max_w: 760.0 }) { mut v =>
+            units(mut v, k, s)
+            segments(mut v, k, "night", [("Day", !s.night, Msg.Night { on: false }), ("Night", s.night, Msg.Night { on: true })])
+        }
+        v.row("books-bar", ui.Box { gap: SPACE_SM, align: .Center, max_w: 760.0, pad: ui.Insets { left: SPACE_SM, right: 0.0, top: SPACE_SM, bottom: 0.0, specified: true } }) { mut v =>
+            v.text("t", "Dictionaries", k.title)
+            if !s.books.is_empty() { chip(mut v, "n", "${s.books.len()}", k.sky, k.sky_text) }
+            v.spacer("s", .Fill, .Fixed { pt: 1.0 })
+            status_line(mut v, k, "status", s.import)
+            if std.os.target_os() != 0u8 { pill(mut v, "browse", "+ Import dictionary", k.rose, k.rose_text, Msg.Browse) }
+        }
+        if std.os.target_os() == 0u8 {
+            v.row("path", ui.Box { gap: SPACE_SM, align: .Center, max_w: 760.0 }) { mut v =>
+                v.field("path", "Path to a .zip file", s.import_path, ui.FieldSpec { w: .Fill, h: .Fixed { pt: 40.0 }, style: k.path }, { move t => Msg.ImportPath { text: t } })
+                pill(mut v, "go", "+ Import dictionary", k.rose, k.rose_text, Msg.Import)
+            }
+        }
+        if s.books.is_empty() { cat_note(mut v, "none", k, "No dictionaries yet", Mood.Sleepy, false) }
+        for i in 0..s.books.len() {
+            let b = s.books[i]
+            v.row_ix(i, ui.Box { gap: SPACE_MD, align: .Center, style: k.book_row, max_w: 760.0 }) { mut v =>
+                v.col("n", ui.Box { w: .Fixed { pt: 34.0 }, h: .Fixed { pt: 34.0 }, align: .Center, justify: .Center, style: if b.enabled { k.lemon_coin } else { k.faint_coin } }) { mut v =>
+                    v.text("t", "${i + 1}", k.coin_text)
+                }
+                v.col("name", ui.Box { gap: SPACE_XS }) { mut v =>
+                    v.text("t", short_title(b.title), if b.enabled { k.body } else { k.muted })
+                    v.row("c", ui.Box { w: .Hug, gap: SPACE_XS }) { mut v =>
+                        let cs = counts(b)
+                        for j in 0..cs.len() { v.row_ix(j, ui.Box { w: .Hug }) { mut v => chip(mut v, "c", cs[j], k.tag, k.tag_text) } }
+                    }
+                }
+                if s.removing == .Some(b.id) {
+                    pill(mut v, "keep", "Keep", k.pill, k.pill_text, Msg.KeepBook)
+                    pill(mut v, "rm", "Remove", k.rose, k.rose_text, Msg.Remove { id: b.id })
+                } else {
+                    if i > 0 { round_button(mut v, "up", "↑", k, Msg.Shift { id: b.id, delta: -1 }) }
+                    round_button(mut v, "ask", "×", k, Msg.AskRemove { id: b.id })
+                    toggle(mut v, "on", b.enabled, k, Msg.Enable { id: b.id, on: !b.enabled })
+                }
+            }
+        }
+        v.col("keys", ui.Box { gap: SPACE_MD, style: k.card, max_w: 760.0 }) { mut v =>
+            v.text("t", "Keys", k.title)
+            if s.peek.fd >= 0i32 {
+                v.row("hover", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
+                    keys_hint(mut v, k, "k", "⇧", "Look up a word under the pointer")
+                    v.spacer("s", .Fill, .Fixed { pt: 1.0 })
+                    if s.hover && !s.trusted { pill(mut v, "allow", "Allow text from apps", k.pill, k.pill_text, Msg.AllowText) }
+                    toggle(mut v, "on", s.hover, k, Msg.ToggleHover)
+                }
+            }
+            if s.hotkeys {
+                keys_hint(mut v, k, "quick", quick_keys(), "Look up the clipboard")
+                keys_hint(mut v, k, "lens", lens_keys(), "Read the screen")
+            } else {
+                v.text("n", "No global keys on this system", k.muted)
+            }
+            keys_hint(mut v, k, "step", "← →", "Move between words")
+            keys_hint(mut v, k, "esc", "Esc", "Close the panel")
+        }
+    }
+}
+
+/// A box at `r`, over everything under it in a stack.
+priv fn at_rect(mut v: ui.View<Msg>, ix: u64, r: ui.Rect, style: ui.StyleId) {
+    v.col_ix(ix, ui.Box { h: .Fill, pad: ui.Insets { left: r.x, top: r.y, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+        v.col("b", ui.Box { w: .Fixed { pt: r.w }, h: .Fixed { pt: r.h }, style }) { mut _v => {} }
+    }
+}
+
+priv fn with_alpha(c: ui.Color, a: f32) -> ui.Color { ui.Color { a, ..c } }
+
+/// A word's entry as a small card: the word's line in the header with the cat peeking over the
+/// sheet, and the entries under it. The lens and the hover card both show it.
+priv fn word_card(mut v: ui.View<Msg>, k: Kit, line: Line, f: Focus, look: Look, pane: Pane, w: f32, max_h: f32) {
+    let style = v.style(ui.Style { bg: .Some(k.p.field), radius: RADIUS_LG + SPACE_XS, clip_children: true })
+    v.col("card", ui.Box { w: .Fixed { pt: w }, h: .Hug, max_h, style }) { mut v =>
+        // A click on the card stays on the card.
+        v.on_click(Msg.Pet)
+        v.row("header", ui.Box { align: .End, gap: SPACE_SM, pad: ui.Insets { left: SPACE_MD, right: SPACE_MD, top: SPACE_SM, bottom: 0.0, specified: true } }) { mut v =>
+            v.col("words", ui.Box { pad: ui.Insets { left: 0.0, right: 0.0, top: 0.0, bottom: SPACE_XS, specified: true } }) { mut v =>
+                line_words(mut v, k, line, pane, f.line, .Some(f), w - SPACE_MD * 2.0 - 56.0 - SPACE_SM)
+            }
+            peeking_cat(mut v, k, 56.0)
+        }
+        v.scroll("look", ui.Box { h: .Hug, gap: SPACE_SM, style: k.sheet, pad: ui.Insets.all(SPACE_SM) }) { mut v =>
+            look_view(mut v, k, look, pane, "", w - SPACE_SM * 2.0 - SPACE_LG * 2.0)
+        }
+    }
+}
+
+/// The hover card, at the top of its window under a word or at the bottom over one.
+pub fn draw_peek(s: State, mut v: ui.View<Msg>) {
+    let k = kit(mut v, if s.night { Palette.night(s.unit) } else { Palette.paper(s.unit) }, 18.0, true)
+    let p = s.peek
+    v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.PeekClose)
+    grab_keys(mut v)
+    let .Some(f) = p.focus else { return }
+    if p.lines.is_empty() { return }
+    v.col("peek", ui.Box { h: .Fill, justify: if p.above { .End } else { .Start } }) { mut v =>
+        word_card(mut v, k, p.lines[0], f, p.look, Pane.Peek, v.width(), v.height())
+    }
+}
+
+/// The screen lens: the frozen screen with its lines washed, a toolbar on top, and the picked
+/// word's entry beside its line, as the Android app's lens does.
+pub fn draw_lens(s: State, mut v: ui.View<Msg>) {
+    let k = kit(mut v, if s.night { Palette.night(s.unit) } else { Palette.paper(s.unit) }, 18.0, true)
+    let p = k.p
+    let l = s.lens
+    let w = v.width()
+    let h = v.height()
+    v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.LensBack)
+    v.key(ui.KeyIn.Hotkey { id: HOTKEY_LENS }, ui.Mods {}, Msg.Lens)
+    grab_keys(mut v)
+    v.key(ui.KeyIn.Right, ui.Mods {}, Msg.Step { pane: Pane.Lens, delta: 1 })
+    v.key(ui.KeyIn.Left, ui.Mods {}, Msg.Step { pane: Pane.Lens, delta: -1 })
+    let black = v.style(ui.Style { bg: .Some(ui.Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }) })
+    let dim = v.style(ui.Style { bg: .Some(ui.Color { r: 0.0, g: 0.0, b: 0.0, a: if l.focus is .Some(_) { 0.28 } else { 0.12 } }) })
+    let line_wash = v.style(ui.Style { bg: .Some(ui.Color { r: 1.0, g: 1.0, b: 1.0, a: 0.22 }), radius: 6.0 })
+    let line_on = v.style(ui.Style { bg: .Some(with_alpha(p.soda, 0.45)), radius: 6.0 })
+    let word_hover = v.style(ui.Style { bg: .Some(with_alpha(p.pink, 0.5)), radius: 5.0 })
+    let word_on = v.style(ui.Style { bg: .Some(with_alpha(p.rose, 0.55)), radius: 5.0 })
+    let bar = v.style(ui.Style { bg: .Some(p.sheet), radius: 26.0, pad: ui.Insets { left: SPACE_SM, right: SPACE_SM, top: SPACE_SM, bottom: SPACE_SM, specified: true } })
+    let k_scale = lens_scale(l, w)
+    v.col("lens", ui.Box { h: .Fill }) { mut v =>
+        v.stack("page", ui.Box { h: .Fill, style: black }) { mut v =>
+            if !l.image.is_none() { v.image("frozen", ui.Size { w, h }, l.image) }
+            v.col("dim", ui.Box { h: .Fill, style: dim }) { mut _v => {} }
+            for i in 0..std.num.min(l.lines.len(), l.spots.len()) {
+                let on = l.focus is .Some(f) && f.line == i
+                at_rect(mut v, i, lens_rect(l.spots[i].box, k_scale).inset(-3.0), if on { line_on } else { line_wash })
+            }
+            if l.hover is .Some(f) && l.hover != l.focus {
+                if lens_word_rect(l, f, w) is .Some(r) { at_rect(mut v, 100000, r.inset(-2.0), word_hover) }
+            }
+            if l.focus is .Some(f) {
+                if lens_word_rect(l, f, w) is .Some(r) { at_rect(mut v, 100001, r.inset(-2.0), word_on) }
+            }
+            // The toolbar.
+            v.col("top", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { left: 0.0, right: 0.0, top: SPACE_XXL, bottom: 0.0, specified: true } }) { mut v =>
+                v.row("bar", ui.Box { w: .Hug, gap: SPACE_SM, align: .Center, style: bar }) { mut v =>
+                    v.canvas("cat", ui.Size { w: 42.0, h: 28.0 }, |mut ctx, _t| {
+                        cat(mut ctx, Grid { s: 0.21, dx: 0.0, dy: 0.5 }, p.field, p.pink, p.ink, false, if l.status is Status.Busy { .. } { Mood.Sleepy } else { Mood.Awake }, 0.0)
+                    })
+                    match l.status {
+                        Status.Idle => chip(mut v, "n", if l.lines.len() == 1 { "1 line" } else { "${l.lines.len()} lines" }, k.mint, k.mint_text),
+                        _ => status_line(mut v, k, "n", l.status),
+                    }
+                    if !l.lines.is_empty() { pill(mut v, "keep", "Keep", k.rose, k.rose_text, Msg.LensKeep) }
+                    round_button(mut v, "close", "×", k, Msg.LensClose)
+                }
+            }
+            if l.focus is .Some(f) {
+                let r = lens_card(l, w, h)
+                v.col("place", ui.Box { h: .Fill, pad: ui.Insets { left: r.x, top: r.y, right: 0.0, bottom: 0.0, specified: true } }) { mut v =>
+                    word_card(mut v, k, l.lines[f.line], f, l.look, Pane.Lens, r.w, r.h)
+                }
+            }
+        }
+        v.on_input({ move e => match e.kind {
+            ui.InputKind.Down { button, .. } => if button == ui.Button.Left { .Send(Msg.LensAt { x: e.x, y: e.y, w: e.rect.w, h: e.rect.h, down: true }) } else { .Pass },
+            ui.InputKind.Move => .Send(Msg.LensAt { x: e.x, y: e.y, w: e.rect.w, h: e.rect.h, down: false }),
+            _ => .Pass,
+        } })
+    }
+}

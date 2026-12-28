@@ -1,0 +1,215 @@
+/// The worker thread. Imports take many seconds and reading the screen takes one or two, so both
+/// run here while the window keeps answering.
+namespace jisho.desktop
+
+/// Where the worker finds its files.
+pub struct Places {
+    pub db: str,
+    /// The folder with `det.onnx`, `rec.onnx`, `line.onnx`, and `dict.txt`.
+    pub models: str,
+    /// ONNX Runtime's shared library.
+    pub runtime: str,
+    /// Where a screen capture goes before it is read.
+    pub capture: str,
+}
+
+pub enum Job {
+    Import { archive: str }
+    /// Reads an image, such as one on the clipboard.
+    Read { png: Vec<u8> }
+    /// Freezes the whole display, then finds every line on it. `x`, `y`, `w`, and `h` give the
+    /// display in points, with `y` from the top of the main display.
+    Scan { x: f32, y: f32, w: f32, h: f32 }
+    /// Reads the strip `strip` around the pointer, with the card at `mask` blanked out, for
+    /// hover lookup in an app that gives no text.
+    Peek { strip: ui.Rect, mask: ui.Rect }
+    /// Loads the OCR models ahead of their first use.
+    Warm
+}
+
+pub enum Done {
+    Step { message: str }
+    Imported { title: str }
+    ImportFailed { message: str }
+    Text { text: str }
+    ReadFailed { message: str }
+    /// The reader cancelled the capture, or the strip held no text.
+    Nothing
+    /// The frozen display, as straight RGBA pixels.
+    Frozen { rgba: Vec<u8>, w: u64, h: u64 }
+    /// The lines found on the frozen display, with their boxes in its pixels.
+    Scanned { lines: Vec<jisho.ocr.Line> }
+    ScanFailed { message: str }
+    /// What the hover watcher found under the pointer.
+    Probe { probe: Probe }
+    /// The lines of a strip, with their boxes in its pixels.
+    Peeked { strip: ui.Rect, lines: Vec<jisho.ocr.Line>, w: u64, h: u64 }
+    PeekFailed
+}
+
+priv layer SendProgress(done: std.sync.Sink<Done>): jisho.yomitan.Progress {
+    fn step(message: str) -> bool { let _ = done.try_send(Done.Step { message: message.clone() }); true }
+}
+
+/// Takes jobs until `jobs` closes.
+pub fn work(jobs: std.sync.Channel<Job>, done: std.sync.Sink<Done>, places: Places)
+    needs { std.sys.Fs, std.sys.Clock, std.sys.Process, std.tasks.Tasks, jisho.ocr.Ort }
+{
+    let engine: Option<jisho.ocr.Engine> = .None
+    loop {
+        let job = try { jobs.recv()? } catch { _ => break }
+        match move job {
+            Job.Import { archive } => { let _ = done.try_send(import(places.db, archive, done)) },
+            Job.Read { png } => { let _ = done.try_send(read(mut engine, places, png.view_of())) },
+            Job.Scan { x, y, w, h } => scan(mut engine, places, done, x, y, w, h),
+            Job.Peek { strip, mask } => { let _ = done.try_send(peek(mut engine, places, strip, mask)) },
+            Job.Warm => { let _ = ensure_engine(mut engine, places) },
+        }
+    }
+    if move engine is .Some(e) { jisho.ocr.Engine.close(e) }
+}
+
+priv fn import(path: str, archive: str, done: std.sync.Sink<Done>) -> Done needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
+    let data = std.bytes.Bytes.new()
+    try { std.sys.Fs.read_into(archive, mut data)? } catch { _ => return Done.ImportFailed { message: "Cannot read $archive" } }
+    let db = try { bsqlite.Database.open_rw_trusted(path)? } catch { e => return Done.ImportFailed { message: bsqlite.error_text(e) } }
+    defer bsqlite.Database.close(move db)
+    let out = try {
+        let _ = db.exec("PRAGMA journal_mode = WAL")?
+        jisho.db.ensure_schema(mut db)?
+        provide { SendProgress(done) } { jisho.yomitan.import(mut db, data.view_of(), std.sys.Clock.wall().ns / 1000000)? }
+    } catch {
+        jisho.yomitan.FormatError { message } => return Done.ImportFailed { message },
+        jisho.yomitan.Cancelled { .. } => return Done.ImportFailed { message: "Cancelled" },
+        jisho.db.OtherLayout { .. } => return Done.ImportFailed { message: "Another version wrote the database" },
+        e => return Done.ImportFailed { message: bsqlite.error_text(e) },
+    }
+    Done.Imported { title: out.title.clone() }
+}
+
+/// Opens the recognizer the first time it is needed.
+priv fn ensure_engine(mut engine: Option<jisho.ocr.Engine>, places: Places) -> str needs { std.sys.Fs, jisho.ocr.Ort } {
+    if engine is .Some(_) { return "" }
+    let opened = try {
+        jisho.ocr.Engine.open(
+            places.runtime, std.sys.Fs.read("${places.models}/det.onnx")?, std.sys.Fs.read("${places.models}/rec.onnx")?,
+            std.sys.Fs.read("${places.models}/line.onnx")?, std.sys.Fs.read_text("${places.models}/dict.txt")?, 2,
+        )?
+    } catch {
+        jisho.ocr.Error { message } => return "Text recognition did not start: $message",
+        _ => return "Text recognition is missing its models in ${places.models}",
+    }
+    engine = .Some(opened)
+    ""
+}
+
+/// Every line in `picture`, in the order the detector found them.
+priv fn recognize(e: jisho.ocr.Engine, picture: image.Image) -> Vec<jisho.ocr.Line> needs { jisho.ocr.Ort } fails { jisho.ocr.Error } {
+    let page = jisho.ocr.Page { width: picture.w.to_u64(), height: picture.h.to_u64() }
+    let scale: f32 = if page.width * page.height > 1500000u64 { 0.5 } else { 1.0 }
+    let lines: Vec<jisho.ocr.Line> = []
+    for box in e.detect(picture.pixels, page, scale)? {
+        if e.read(picture.pixels, page, box)? is .Some(line) { if !line.text.trim().is_empty() { lines.push(move line) } }
+    }
+    lines
+}
+
+/// Recognizes the text in a PNG and joins its lines in reading order: columns right to left
+/// when most lines run vertically, rows top to bottom otherwise.
+priv fn read(mut engine: Option<jisho.ocr.Engine>, places: Places, png: [u8]) -> Done needs { std.sys.Fs, jisho.ocr.Ort } {
+    let fault = ensure_engine(mut engine, places)
+    if !fault.is_empty() { return Done.ReadFailed { message: fault } }
+    let .Some(e) = engine else { return Done.Nothing }
+    let picture = try { image.decode(png, image.Caps.default())? } catch { _ => return Done.ReadFailed { message: "The capture is not an image" } }
+    let lines = try { recognize(e, picture)? } catch { jisho.ocr.Error { message } => return Done.ReadFailed { message } }
+    let text = join_lines(lines)
+    if text.is_empty() { Done.Nothing } else { Done.Text { text } }
+}
+
+/// Captures the screen strip `x`, `y`, `w`, `h` in points as a PNG, or `[]` when it cannot.
+priv fn capture(places: Places, x: f32, y: f32, w: f32, h: f32) -> Vec<u8> needs { std.sys.Fs, std.sys.Process } {
+    let path = places.capture
+    try { std.sys.Fs.remove(path)? } catch { _ => {} }
+    let argv: Vec<str> = if std.os.target_os() == 1u8 {
+        let r = "${x.to_i64()},${y.to_i64()},${w.to_i64()},${h.to_i64()}"
+        ["/usr/sbin/screencapture", "-x", "-R", r, path.clone()]
+    } else {
+        ["grim", "-g", "${x.to_i64()},${y.to_i64()} ${w.to_i64()}x${h.to_i64()}", path.clone()]
+    }
+    let ran = try { let _ = std.sys.Process.run(std.sys.argv_command(argv))?; true } catch { _ => false }
+    if !ran { return [] }
+    try { std.sys.Fs.read(path)? } catch { _ => [] }
+}
+
+/// Reads a strip around the pointer. The card may cover part of it, so its pixels turn white first.
+priv fn peek(mut engine: Option<jisho.ocr.Engine>, places: Places, strip: ui.Rect, mask: ui.Rect) -> Done needs { std.sys.Fs, std.sys.Process, jisho.ocr.Ort } {
+    let png = capture(places, strip.x, strip.y, strip.w, strip.h)
+    if png.is_empty() { return Done.PeekFailed }
+    let picture = try { image.decode(png.view_of(), image.Caps.default())? } catch { _ => return Done.PeekFailed }
+    if mask.w > 0.0 && strip.w > 0.0 {
+        let k = picture.w.to_f32() / strip.w
+        let x0 = std.num.max(0.0, (mask.x - strip.x) * k).to_u64()
+        let y0 = std.num.max(0.0, (mask.y - strip.y) * k).to_u64()
+        let x1 = std.num.min(picture.w.to_f32(), (mask.x + mask.w - strip.x) * k)
+        let y1 = std.num.min(picture.h.to_f32(), (mask.y + mask.h - strip.y) * k)
+        let row = picture.w.to_u64() * 4
+        if x1 > 0.0 && y1 > 0.0 {
+            for y in y0..y1.to_u64() {
+                for i in y * row + x0 * 4..y * row + x1.to_u64() * 4 { picture.pixels[i] = 255u8 }
+            }
+        }
+    }
+    let fault = ensure_engine(mut engine, places)
+    if !fault.is_empty() { return Done.PeekFailed }
+    let .Some(e) = engine else { return Done.PeekFailed }
+    let w = picture.w.to_u64()
+    let h = picture.h.to_u64()
+    try { Done.Peeked { strip, lines: recognize(e, picture)?, w, h } } catch { _ => Done.PeekFailed }
+}
+
+/// Freezes the display without asking for a strip, sends the frame, then reads it.
+priv fn scan(mut engine: Option<jisho.ocr.Engine>, places: Places, done: std.sync.Sink<Done>, x: f32, y: f32, w: f32, h: f32)
+    needs { std.sys.Fs, std.sys.Process, jisho.ocr.Ort }
+{
+    let png = capture(places, x, y, w, h)
+    if png.is_empty() {
+        let _ = done.try_send(Done.ScanFailed { message: "Cannot capture the screen" })
+        return
+    }
+    scan_png(mut engine, places, done, png.view_of())
+}
+
+/// Sends a captured PNG as the frozen frame, then the lines on it.
+pub fn scan_png(mut engine: Option<jisho.ocr.Engine>, places: Places, done: std.sync.Sink<Done>, png: [u8]) needs { std.sys.Fs, jisho.ocr.Ort } {
+    let picture = try { image.decode(png, image.Caps.default())? } catch {
+        _ => { let _ = done.try_send(Done.ScanFailed { message: "The capture is not an image" }); return }
+    }
+    let _ = done.try_send(Done.Frozen { rgba: picture.pixels.clone(), w: picture.w.to_u64(), h: picture.h.to_u64() })
+    let fault = ensure_engine(mut engine, places)
+    if !fault.is_empty() { let _ = done.try_send(Done.ScanFailed { message: fault }); return }
+    let .Some(e) = engine else { return }
+    let _ = done.try_send(try { Done.Scanned { lines: recognize(e, picture)? } } catch { jisho.ocr.Error { message } => Done.ScanFailed { message } })
+}
+
+/// The lines as one text, in the order a reader reads them.
+pub fn join_lines(lines: [jisho.ocr.Line]) -> str {
+    let vertical: u64 = 0
+    for l in lines { if l.vertical { vertical += 1 } }
+    let order = [i for i in 0..lines.len()]
+    if vertical * 2 > lines.len() {
+        // Columns run right to left; within a column, top to bottom.
+        order.sort_by { (a: u64, b: u64) -> Ordering =>
+            let by_column = lines[b].box.right.cmp(lines[a].box.right)
+            if by_column != Ordering.Equal { by_column } else { lines[a].box.top.cmp(lines[b].box.top) }
+        }
+    }
+    let out = ""
+    for i in order {
+        let t = lines[i].text.trim()
+        if t.is_empty() { continue }
+        // Japanese runs on across a line break; other scripts need a space.
+        if !out.is_empty() && !(has_japanese(t) && has_japanese(out)) { out.push(" ") }
+        out.push(t)
+    }
+    out
+}

@@ -1,0 +1,111 @@
+/// Where things sit on the frozen screen: the word under the pointer, a word's box, and the card
+/// beside it. The lines' boxes are in the capture's pixels and the window is in points, so every
+/// box scales by the window's width over the capture's.
+namespace jisho.desktop
+
+/// The card's width, and its tallest height.
+pub const LENS_CARD_W: f32 = 340.0
+pub const LENS_CARD_H: f32 = 420.0
+/// How far from the screen's edges the card stays.
+priv const EDGE: f32 = 16.0
+/// The top of the room under the lens's toolbar.
+priv const BELOW_BAR: f32 = 84.0
+
+/// Points per capture pixel in a window `w` points wide.
+pub fn lens_scale(l: Lens, w: f32) -> f32 { if l.img_w == 0 || w <= 0.0 { 1.0 } else { w / l.img_w.to_f32() } }
+
+/// `b` in the window's points.
+pub fn lens_rect(b: jisho.ocr.Box, k: f32) -> ui.Rect {
+    ui.Rect.new(b.left.to_f32() * k, b.top.to_f32() * k, (b.right - b.left).to_f32() * k, (b.bottom - b.top).to_f32() * k)
+}
+
+/// The byte offset of each character of `text`, and its end.
+priv fn char_starts(text: str) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let at: u64 = 0
+    while at < text.len() {
+        out.push(at)
+        at += std.text.decode_char(text, at).len
+    }
+    out
+}
+
+/// The character box for character `t` of `n` when the reader found `boxes` boxes. They are one
+/// to one unless the reader merged or split some, when the nearest by share stands in.
+priv fn box_of(t: u64, n: u64, boxes: u64) -> u64 { if boxes == n || n == 0 { t } else { std.num.min(t * boxes / n, boxes - 1) } }
+
+/// The known word under the point `x`, `y` in a window `w` points wide.
+pub fn lens_word_at(l: Lens, x: f32, y: f32, w: f32) -> Option<Focus> {
+    let k = lens_scale(l, w)
+    for i in 0..std.num.min(l.lines.len(), l.spots.len()) {
+        let spot = l.spots[i]
+        if !lens_rect(spot.box, k).inset(-4.0).contains(x, y) || spot.chars.is_empty() { continue }
+        // The nearest character box.
+        let best: u64 = 0
+        let best_d: f32 = 1.0e30
+        for b in 0..spot.chars.len() {
+            let r = lens_rect(spot.chars[b], k)
+            let dx = r.x + r.w / 2.0 - x
+            let dy = r.y + r.h / 2.0 - y
+            if dx * dx + dy * dy < best_d { best_d = dx * dx + dy * dy; best = b }
+        }
+        let starts = char_starts(l.lines[i].text)
+        if starts.is_empty() { continue }
+        let n = starts.len()
+        let t = if spot.chars.len() == n { best } else { std.num.min(best * n / spot.chars.len(), n - 1) }
+        let off = starts[t]
+        let words = l.lines[i].words
+        for j in 0..words.len() {
+            if words[j].known && words[j].start <= off && off < words[j].end { return .Some(Focus { line: i, word: j }) }
+        }
+        return .None
+    }
+    .None
+}
+
+/// The box around word `f`, in points, in a window `width` points wide.
+pub fn lens_word_rect(l: Lens, f: Focus, width: f32) -> Option<ui.Rect> {
+    if f.line >= l.lines.len() || f.line >= l.spots.len() { return .None }
+    let line = l.lines[f.line]
+    if f.word >= line.words.len() { return .None }
+    let spot = l.spots[f.line]
+    let k = lens_scale(l, width)
+    if spot.chars.is_empty() { return .Some(lens_rect(spot.box, k)) }
+    let w = line.words[f.word]
+    let starts = char_starts(line.text)
+    let lo: f32 = 1.0e30
+    let top: f32 = 1.0e30
+    let hi: f32 = -1.0e30
+    let bottom: f32 = -1.0e30
+    for t in 0..starts.len() {
+        if starts[t] < w.start || starts[t] >= w.end { continue }
+        let r = lens_rect(spot.chars[box_of(t, starts.len(), spot.chars.len())], k)
+        lo = std.num.min(lo, r.x)
+        top = std.num.min(top, r.y)
+        hi = std.num.max(hi, r.x + r.w)
+        bottom = std.num.max(bottom, r.y + r.h)
+    }
+    if hi < lo { return .Some(lens_rect(spot.box, k)) }
+    .Some(ui.Rect.new(lo, top, hi - lo, bottom - top))
+}
+
+priv fn clamp(x: f32, lo: f32, hi: f32) -> f32 { if hi < lo { lo } else if x < lo { lo } else if x > hi { hi } else { x } }
+
+/// Where the card for the picked word goes in a window `w` by `h`: beside the word's line when
+/// there is room, so the line stays readable, and over or under it otherwise.
+pub fn lens_card(l: Lens, w: f32, h: f32) -> ui.Rect {
+    let ch = std.num.min(LENS_CARD_H, h - BELOW_BAR - EDGE)
+    let .Some(f) = l.focus else { return ui.Rect.zero() }
+    let .Some(word) = lens_word_rect(l, f, w) else { return ui.Rect.zero() }
+    let line = lens_rect(l.spots[f.line].box, lens_scale(l, w))
+    let y = clamp(word.y - 72.0, BELOW_BAR, h - ch - EDGE)
+    if line.x + line.w + EDGE + LENS_CARD_W + EDGE <= w { return ui.Rect.new(line.x + line.w + EDGE, y, LENS_CARD_W, ch) }
+    if line.x - EDGE - LENS_CARD_W >= EDGE { return ui.Rect.new(line.x - EDGE - LENS_CARD_W, y, LENS_CARD_W, ch) }
+    let x = clamp(word.x + word.w / 2.0 - LENS_CARD_W / 2.0, EDGE, w - LENS_CARD_W - EDGE)
+    let below = line.y + line.h + EDGE
+    if below + ch + EDGE <= h { return ui.Rect.new(x, below, LENS_CARD_W, ch) }
+    let above = line.y - EDGE - ch
+    if above >= BELOW_BAR { return ui.Rect.new(x, above, LENS_CARD_W, ch) }
+    // A line taller than the room around it: the card goes to the side with more room.
+    ui.Rect.new(if word.x > w / 2.0 { EDGE } else { w - LENS_CARD_W - EDGE }, y, LENS_CARD_W, ch)
+}

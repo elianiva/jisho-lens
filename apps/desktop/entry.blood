@@ -1,0 +1,159 @@
+/// Entries as the reader sees them: the rows that one headword spreads over, grouped by
+/// headword and then by dictionary.
+namespace jisho.desktop
+
+/// One numbered meaning, with its part-of-speech tags.
+pub struct Sense { pub tags: Vec<str>, pub lines: Vec<str> }
+
+/// What one dictionary says about a headword.
+pub struct Source { pub dictionary: str, pub senses: Vec<Sense> }
+
+/// A headword and everything the dictionaries say about it.
+pub struct Entry {
+    pub expression: str,
+    pub reading: str,
+    pub ruby: Vec<jisho.text.RubySegment>,
+    /// A dictionary marks the word as common.
+    pub common: bool,
+    /// The conjugations that lead from the looked-up text here, first to last.
+    pub reasons: Vec<str>,
+    /// The text that was looked up, when it differs from the headword.
+    pub from: str,
+    pub sources: Vec<Source>,
+    /// The kanji in the headword, each once.
+    pub kanji: Vec<str>,
+    /// Frequency ranks, which `Conn.meta` fills in.
+    pub ranks: Vec<Rank> = [],
+    /// The pitch accent's downstep, which `Conn.meta` fills in.
+    pub pitch: Option<i64> = .None,
+}
+
+/// Tags that mark a common word in JMdict, Jitendex, and their kin.
+priv fn is_common_tag(tag: str) -> bool { tag == "⭐" || tag == "★" || tag == "P" || tag == "common" || tag == "ichi" }
+
+/// A tag worth a chip: sense numbers and popularity marks have their own places.
+priv fn keep_tag(tag: str, have: Vec<str>) -> bool {
+    if tag.is_empty() || is_common_tag(tag) || have.contains(tag) { return false }
+    let number: Option<u64> = try { std.num.parse_u64(tag)? }
+    number is .None
+}
+
+/// The tags of a row, from its definition tags and the word classes that the core read.
+priv fn sense_tags(t: jisho.lookup.Term) -> Vec<str> {
+    let out: Vec<str> = []
+    for tag in t.definition_tags.split(" ") { if keep_tag(tag, out) { out.push(tag.clone()) } }
+    // `rules` name the conjugation class for deinflection, and the definition tags name it already.
+    let rules = t.rules.split(" ")
+    for code in t.parts { if !rules.contains(code) && keep_tag(code, out) { out.push(code.clone()) } }
+    out
+}
+
+/// The conjugations from the dictionary form to the looked-up text, as a learner builds it:
+/// 食べる, causative, passive, past. Steps in parentheses only join two rules.
+priv fn learner_reasons(reasons: [str]) -> Vec<str> {
+    let out: Vec<str> = []
+    let i = reasons.len()
+    while i > 0 {
+        i -= 1
+        if !reasons[i].starts_with("(") { out.push(reasons[i].clone()) }
+    }
+    out
+}
+
+/// A tag's name without its romanized gloss: "noun" for "noun (common) (futsuumeishi)".
+pub fn short_tag(name: str) -> str {
+    let cut = try { name.find(" (")? } catch { _ => name.len() }
+    if cut == 0 { name.clone() } else { name[..cut].clone() }
+}
+
+priv fn kanji_of(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let at: u64 = 0
+    while at < text.len() {
+        let d = std.text.decode_char(text, at)
+        let c = text[at..at + d.len]
+        if jisho.text.is_kanji(d.c) && !out.contains(c) { out.push(c.clone()) }
+        at += d.len
+    }
+    out
+}
+
+/// Groups `terms` by headword and reading in the order they came, then by dictionary.
+pub fn entries(terms: [jisho.lookup.Term]) -> Vec<Entry> {
+    let out: Vec<Entry> = []
+    for t in terms {
+        let json = std.bytes.of_str(t.glossary)
+        let sense = Sense { tags: sense_tags(t), lines: jisho.glossary.lines(json) }
+        let common = false
+        for tag in t.term_tags.split(" ") { if is_common_tag(tag) { common = true } }
+        let found: Option<u64> = .None
+        for i in 0..out.len() { if out[i].expression == t.expression && out[i].reading == t.reading { found = .Some(i); break } }
+        let i = match found {
+            .Some(i) => i
+            .None => {
+                let reasons: Vec<str> = []
+                let from = ""
+                if t.form is .Some(f) { reasons = learner_reasons(f.reasons); from = f.original.clone() }
+                out.push(Entry {
+                    expression: t.expression.clone(), reading: t.reading.clone(),
+                    ruby: jisho.text.align(t.expression, t.reading), common: false, reasons, from,
+                    sources: [], kanji: kanji_of(t.expression),
+                })
+                out.len() - 1
+            }
+        }
+        if common { out[i].common = true }
+        let s: Option<u64> = .None
+        for j in 0..out[i].sources.len() { if out[i].sources[j].dictionary == t.dictionary { s = .Some(j); break } }
+        match s {
+            .Some(j) => out[i].sources[j].senses.push(move sense)
+            .None => out[i].sources.push(Source { dictionary: t.dictionary.clone(), senses: [move sense] })
+        }
+    }
+    out
+}
+
+/// The first sense of an entry on one line, for a compact row.
+pub fn Entry.gist(e: Entry) -> str {
+    for s in e.sources { for sense in s.senses { for line in sense.lines { return line.clone() } } }
+    ""
+}
+
+/// Small ゃ, ゅ, ょ, the small vowels, and small ゎ, in hiragana and katakana.
+priv fn is_small_kana(c: u32) -> bool {
+    let base = if c >= 0x30A1u32 && c <= 0x30EEu32 { c - 0x60u32 } else { c }
+    base == 0x3083u32 || base == 0x3085u32 || base == 0x3087u32 || base == 0x308Eu32
+        || base == 0x3041u32 || base == 0x3043u32 || base == 0x3045u32 || base == 0x3047u32 || base == 0x3049u32
+}
+
+/// The morae of a reading: each kana on its own, with a small ゃ, ゅ, ょ, or vowel joined to the
+/// kana before it. っ and ー count as morae of their own.
+pub fn morae(reading: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let at: u64 = 0
+    while at < reading.len() {
+        let d = std.text.decode_char(reading, at)
+        let ch = reading[at..at + d.len]
+        if is_small_kana(d.c) && !out.is_empty() { out[out.len() - 1].push(ch) } else { out.push(ch.clone()) }
+        at += d.len
+    }
+    out
+}
+
+/// The four pitch patterns, by where the pitch drops.
+@derive(Copy, Eq)
+pub enum PitchShape { Heiban, Atamadaka, Nakadaka, Odaka }
+
+/// The pattern of a downstep after mora `position` in a word of `count` morae.
+pub fn pitch_shape(position: i64, count: u64) -> PitchShape {
+    if position == 0 { PitchShape.Heiban } else if position == 1 { PitchShape.Atamadaka } else if position.to_u64() >= count { PitchShape.Odaka } else { PitchShape.Nakadaka }
+}
+
+pub fn PitchShape.name(s: PitchShape) -> str {
+    match s { PitchShape.Heiban => "Heiban", PitchShape.Atamadaka => "Atamadaka", PitchShape.Nakadaka => "Nakadaka", PitchShape.Odaka => "Odaka" }
+}
+
+/// Whether mora `i`, counted from 1, is high in a word whose pitch drops after mora `position`.
+pub fn is_high(i: u64, position: i64) -> bool {
+    if position == 0 { i > 1 } else if position == 1 { i == 1 } else { i > 1 && i.to_i64() <= position }
+}

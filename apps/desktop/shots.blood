@@ -1,0 +1,118 @@
+/// `jisho-lens --shots DIR` renders the windows offscreen into PNGs, one per state worth
+/// reviewing, so the look can be checked on a machine without a display.
+namespace jisho.desktop
+
+priv fn snap(mut r: ui.app.Runner<Win, Msg>, mut s: State, mut c: Conn, jobs: std.sync.Channel<Job>, done: std.sync.Channel<Done>, dir: str, name: str, win: Win)
+    needs { ui.WindowHost, ui.desktop.Host, MacAx, std.sys.Fs }
+{
+    // Several turns let text measure and layout settle.
+    for _ in 0..4u64 {
+        r.invalidate_all()
+        r.wake_now()
+        let _ = r.next(
+            mut s,
+            { st, mut sh => {
+                sh.window_with(Win.Main, "Jisho Lens", ui.app.WindowSpec { kind: .Standard { initial_size: ui.app.Size { w: 1040.0, h: 680.0 } } })
+                sh.window_with(Win.Panel, "Panel", ui.app.WindowSpec { kind: .Standard { initial_size: ui.app.Size { w: PANEL_W, h: PANEL_H } } })
+                sh.window_with(Win.Lens, "Lens", ui.app.WindowSpec { kind: .Standard { initial_size: ui.app.Size { w: 1040.0, h: 680.0 } } })
+                sh.window_with(Win.Peek, "Peek", ui.app.WindowSpec { kind: .Standard { initial_size: ui.app.Size { w: PEEK_W, h: PEEK_H } } })
+            } },
+            { w, st, mut v => draw(w, st, mut v) },
+            { mut st, move m, mut cmds => on(mut st, mut c, Ctx { host: 0, dialogs: false }, jobs, done, move m, mut cmds) },
+        )
+        if s.lens.upload {
+            s.lens.upload = false
+            let _ = r.with_window(Win.Lens, |mut sh| { s.lens.image = sh.replace_image(s.lens.image, s.lens.rgba.view_of(), s.lens.img_w, s.lens.img_h) })
+            s.lens.rgba = []
+        }
+    }
+    let _ = r.with_window(win, |mut sh| { let _ = sh.screenshot("$dir/$name.png") })
+}
+
+priv fn send(mut s: State, mut c: Conn, jobs: std.sync.Channel<Job>, done: std.sync.Channel<Done>, move msg: Msg) needs { ui.WindowHost, ui.desktop.Host, MacAx, std.sys.Fs } {
+    let cmds = ui.Cmds.new<Msg>()
+    on(mut s, mut c, Ctx { host: 0, dialogs: false }, jobs, done, move msg, mut cmds)
+}
+
+pub fn shots(mut s: State, mut c: Conn, dir: str, places: Places, files: FontFiles) -> u8 needs { ui.WindowHost, ui.desktop.Host, MacAx, std.sys.Fs, jisho.ocr.Ort } {
+    try { std.sys.Fs.make_dir_all(dir)? } catch { _ => {} }
+    let jobs = std.sync.Channel.new<Job>(0)
+    let done = std.sync.Channel.new<Done>(0)
+    let r = ui.app.Runner.open_headless<Win, Msg>(.Retina2x)
+    r.set_quit_policy(.Explicit)
+    r.set_fonts(fonts(files))
+    s.hotkeys = true
+    s.lines = []
+    snap(mut r, mut s, mut c, jobs, done, dir, "reader-empty", Win.Main)
+    for text in ["猫が窓の外を見ている。", "昨日は友達に無理やり納豆を食べさせられた。", "「どうして泣いてるの？」と彼女は小さな声で聞いた。"] {
+        s.add_line(Line { text: text.clone(), words: c.words(text), origin: Origin.Clipboard })
+    }
+    send(mut s, mut c, jobs, done, Msg.Pick { pane: Pane.Reader, line: 1, word: word_index(s.lines[1], "食べさせられた") })
+    snap(mut r, mut s, mut c, jobs, done, dir, "reader-word", Win.Main)
+    send(mut s, mut c, jobs, done, Msg.Kanji { pane: Pane.Reader, character: "食" })
+    snap(mut r, mut s, mut c, jobs, done, dir, "reader-kanji", Win.Main)
+    send(mut s, mut c, jobs, done, Msg.Query { text: "taberu" })
+    snap(mut r, mut s, mut c, jobs, done, dir, "reader-search", Win.Main)
+    send(mut s, mut c, jobs, done, Msg.Query { text: "" })
+    s.panel.lines = [Line { text: "彼女は小さな声で聞いた", words: c.words("彼女は小さな声で聞いた"), origin: Origin.Lens }]
+    send(mut s, mut c, jobs, done, Msg.Pick { pane: Pane.Panel, line: 0, word: word_index(s.panel.lines[0], "聞いた") })
+    snap(mut r, mut s, mut c, jobs, done, dir, "panel-word", Win.Panel)
+    s.panel.lines = []
+    s.panel.look = Look {}
+    s.panel.lens = Status.Busy { message: "Drag over the text to read" }
+    snap(mut r, mut s, mut c, jobs, done, dir, "panel-reading", Win.Panel)
+    send(mut s, mut c, jobs, done, Msg.Show { screen: Screen.Settings })
+    s.import = Status.Busy { message: "Writing terms 3 of 9" }
+    snap(mut r, mut s, mut c, jobs, done, dir, "books", Win.Main)
+    send(mut s, mut c, jobs, done, Msg.Show { screen: Screen.Reader })
+    s.night = true
+    snap(mut r, mut s, mut c, jobs, done, dir, "reader-night", Win.Main)
+    s.night = false
+    // The hover card as Shift over べ in 食べさせられた gives it: 13 kana and kanji of 3 bytes come first.
+    let held = "昨日は友達に無理やり納豆を食べさせられた。"
+    let _ = done.try_send(Done.Probe { probe: Probe.Text { text: held.clone(), offset: 42, x: 520.0, y: 300.0, char: ui.Rect.new(512.0, 290.0, 18.0, 22.0) } })
+    send(mut s, mut c, jobs, done, Msg.Tick)
+    snap(mut r, mut s, mut c, jobs, done, dir, "peek-word", Win.Peek)
+    // The lens over a real capture: the reader as it rendered above.
+    let png = try { std.sys.Fs.read("$dir/reader-word.png")? } catch { _ => [] }
+    let engine: Option<jisho.ocr.Engine> = .None
+    let sink = done.sink()
+    scan_png(mut engine, places, sink, png.view_of())
+    std.sync.Sink.release(move sink)
+    s.pending += 1
+    send(mut s, mut c, jobs, done, Msg.Tick)
+    snap(mut r, mut s, mut c, jobs, done, dir, "lens-lines", Win.Lens)
+    for i in 0..s.lens.lines.len() {
+        let j = word_index(s.lens.lines[i], "食べさせられた")
+        if s.lens.lines[i].words.len() > j && s.lens.lines[i].word(j) == "食べさせられた" {
+            send(mut s, mut c, jobs, done, Msg.Pick { pane: Pane.Lens, line: i, word: j })
+        }
+    }
+    if s.lens.focus is .Some(f) { s.lens.hover = step(s.lens.lines, s.lens.focus, 3) }
+    snap(mut r, mut s, mut c, jobs, done, dir, "lens-word", Win.Lens)
+    if move engine is .Some(e) { jisho.ocr.Engine.close(e) }
+    s.books = []
+    snap(mut r, mut s, mut c, jobs, done, dir, "reader-start", Win.Main)
+    r.close()
+    std.sync.Channel.release(move jobs)
+    std.sync.Channel.release(move done)
+    0u8
+}
+
+priv fn word_index(l: Line, text: str) -> u64 {
+    for i in 0..l.words.len() { if l.word(i) == text { return i } }
+    0
+}
+
+/// The faces every window registers: the Android app's fonts when they are there, and the
+/// system's Japanese families otherwise. Allo holds no kana, so Japanese in body text falls
+/// back to the system's Japanese font, as on Android.
+pub fn fonts(files: FontFiles) -> ui.app.FontSet {
+    let f = ui.app.FontSet.new()
+    let os = std.os.target_os()
+    f.add(FACE_BODY, files.body ?? body_family(os), 0u8)
+    f.add(FACE_STRONG, files.strong ?? body_family(os), 2u8)
+    f.add(FACE_TITLE, files.title ?? body_family(os), 3u8)
+    f.add(FACE_HEAD, files.head ?? head_family(os), 3u8)
+    f
+}

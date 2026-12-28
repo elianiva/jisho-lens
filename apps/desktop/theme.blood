@@ -1,0 +1,205 @@
+/// The look: the Android app's Virtual Singer palette in OKLCH, its spacing and corner steps, and
+/// the faces that render Japanese on every system.
+namespace jisho.desktop
+
+/// Spacing on a 4 pt grid, as in the Android app's `Tokens.kt`. Each step is at least 25% larger
+/// than the one before, and the space around a group is at least twice the space inside it.
+pub const SPACE_XXS: f32 = 2.0
+pub const SPACE_XS: f32 = 4.0
+pub const SPACE_SM: f32 = 8.0
+pub const SPACE_MD: f32 = 12.0
+pub const SPACE_LG: f32 = 16.0
+pub const SPACE_XXL: f32 = 24.0
+pub const SPACE_XXXL: f32 = 32.0
+
+/// Corner radii. A shape inside another takes the outer radius less the padding between them.
+pub const RADIUS_XS: f32 = 8.0
+pub const RADIUS_SM: f32 = 12.0
+pub const RADIUS_MD: f32 = 20.0
+pub const RADIUS_LG: f32 = 28.0
+
+/// Every chip, pill, and tag has one height, so chips in a row line up.
+pub const CHIP_H: f32 = 28.0
+/// A sense number on a round wash.
+pub const COIN: f32 = 24.0
+
+/// Face slots. The system faces lack kana on Linux, so every text names one of these.
+pub const FACE_BODY: u8 = 16u8
+pub const FACE_STRONG: u8 = 17u8
+pub const FACE_HEAD: u8 = 18u8
+/// Titles, in Allo's cut for large sizes.
+pub const FACE_TITLE: u8 = 19u8
+
+/// The colors of one appearance. A page is a colored `field` with a pale `sheet` over it, as in
+/// the Android app. `strong` hues carry text and marks, and `wash` hues sit behind them. The
+/// candies (`rose`, `pink`, `lemon`, `soda`, `melon`) are the same by day and at night.
+@derive(Copy)
+pub struct Palette {
+    pub sheet: ui.Color, pub card: ui.Color, pub raised: ui.Color, pub faint: ui.Color,
+    pub ink: ui.Color, pub muted: ui.Color, pub line: ui.Color, pub on_strong: ui.Color,
+    pub field: ui.Color, pub logo: ui.Color,
+    /// The rail down the window's left edge, and what sits on it.
+    pub nav: ui.Color, pub on_nav: ui.Color,
+    /// The main action, a picked choice, and a switch that is on, under `on_rose`.
+    pub rose: ui.Color, pub on_rose: ui.Color,
+    pub pink: ui.Color, pub lemon: ui.Color, pub soda: ui.Color, pub melon: ui.Color,
+    /// The ink on `lemon`, `soda`, and `melon`, by day and at night.
+    pub on_candy: ui.Color,
+    pub mint: ui.Color, pub mint_wash: ui.Color,
+    pub sky: ui.Color, pub sky_wash: ui.Color,
+    pub lilac: ui.Color, pub lilac_wash: ui.Color,
+    pub berry: ui.Color, pub berry_wash: ui.Color,
+    pub sun: ui.Color, pub sun_wash: ui.Color,
+    pub lime: ui.Color, pub lime_wash: ui.Color,
+}
+
+priv fn cube(x: f32) -> f32 { x * x * x }
+
+priv fn unit(x: f32) -> f32 { if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x } }
+
+/// A color from OKLCH lightness, chroma, and hue in degrees, with chroma lowered until it fits
+/// in sRGB, as the Android app's `oklch` does. `ui.Color` holds linear channels, so this skips
+/// the sRGB encoding step.
+pub fn oklch(lightness: f32, chroma: f32, hue: f32) -> ui.Color {
+    let c = chroma
+    let angle = hue * 3.14159265 / 180.0
+    loop {
+        let a = c * std.f32.cos(angle)
+        let b = c * std.f32.sin(angle)
+        let l = cube(lightness + 0.3963377774 * a + 0.2158037573 * b)
+        let m = cube(lightness - 0.1055613458 * a - 0.0638541728 * b)
+        let s = cube(lightness - 0.0894841775 * a - 1.2914855480 * b)
+        let r = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s
+        let g = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s
+        let bl = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s
+        let fits = r >= -0.0001 && r <= 1.0001 && g >= -0.0001 && g <= 1.0001 && bl >= -0.0001 && bl <= 1.0001
+        if c < 0.001 || fits { return ui.Color { r: unit(r), g: unit(g), b: unit(bl), a: 1.0 } }
+        c -= 0.002
+    }
+}
+
+/// Soda, the candy that tints the surfaces.
+priv fn soda() -> ui.Color { oklch(0.88, 0.07, 188.0) }
+priv fn rose() -> ui.Color { oklch(0.69, 0.18, 3.0) }
+
+/// The six color themes, which take their hues from Project Sekai's units without naming them.
+/// The first, soda, is the default.
+pub const UNITS: u8 = 6u8
+
+/// One theme: the hue of its field, sheet, and inks, and the color of its logo tile.
+priv struct Unit { hue: f32, logo: ui.Color, field: ui.Color, night_field: ui.Color, soda_nav: bool }
+
+priv fn plain(hue: f32, logo: ui.Color) -> Unit { Unit { hue, logo, field: oklch(0.84, 0.1, hue), night_field: oklch(0.47, 0.08, hue), soda_nav: false } }
+
+priv fn unit_of(n: u8) -> Unit {
+    match n {
+        1u8 => plain(271.7, oklch(0.521, 0.206, 271.7)),
+        2u8 => plain(134.1, oklch(0.814, 0.202, 134.1)),
+        // Its field is already pink, so the rail is soda.
+        3u8 => Unit { soda_nav: true, ..plain(2.0, oklch(0.611, 0.239, 8.6)) },
+        4u8 => plain(64.6, oklch(0.772, 0.174, 64.6)),
+        5u8 => plain(319.3, oklch(0.507, 0.147, 319.3)),
+        _ => Unit { hue: 215.0, logo: oklch(0.765, 0.125, 183.7), field: oklch(0.84, 0.1, 186.0), night_field: oklch(0.47, 0.075, 188.0), soda_nav: false },
+    }
+}
+
+/// The field color of theme `n`, for the theme picker.
+pub fn unit_field(n: u8) -> ui.Color { unit_of(n).field }
+
+/// The day palette of theme `n`.
+pub fn Palette.paper(n: u8) -> Palette {
+    let u = unit_of(n)
+    let sheet = oklch(0.994, 0.006, 85.0)
+    let muted = oklch(0.5, 0.05, u.hue)
+    let ink = oklch(0.3, 0.055, u.hue)
+    Palette {
+        sheet,
+        card: ui.Color.mix_srgb(sheet, soda(), 0.28),
+        raised: ui.Color.mix_srgb(sheet, soda(), 0.38),
+        faint: ui.Color.mix_srgb(sheet, soda(), 0.5),
+        ink,
+        muted,
+        line: ui.Color.mix_srgb(sheet, muted, 0.3),
+        on_strong: ui.Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 },
+        field: u.field,
+        logo: u.logo,
+        nav: if u.soda_nav { soda() } else { rose() },
+        on_nav: if u.soda_nav { ink } else { ui.Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 } },
+        rose: rose(), on_rose: ui.Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 },
+        pink: oklch(0.82, 0.11, 0.0), lemon: oklch(0.9, 0.13, 95.0), soda: soda(), melon: oklch(0.91, 0.11, 125.0),
+        on_candy: ink,
+        mint: oklch(0.53, 0.12, 185.0), mint_wash: ui.Color.mix_srgb(sheet, soda(), 0.55),
+        sky: oklch(0.53, 0.12, 240.0), sky_wash: oklch(0.94, 0.04, 240.0),
+        lilac: oklch(0.53, 0.12, 300.0), lilac_wash: oklch(0.94, 0.04, 300.0),
+        berry: oklch(0.53, 0.12, 0.0), berry_wash: oklch(0.94, 0.04, 0.0),
+        sun: oklch(0.53, 0.12, 80.0), sun_wash: oklch(0.95, 0.07, 95.0),
+        lime: oklch(0.53, 0.12, 130.0), lime_wash: oklch(0.95, 0.07, 123.0),
+    }
+}
+
+/// The night palette of theme `n`.
+pub fn Palette.night(n: u8) -> Palette {
+    let u = unit_of(n)
+    let sheet = oklch(0.255, 0.03, u.hue)
+    let muted = oklch(0.85, 0.035, u.hue)
+    let ink = oklch(0.96, 0.015, u.hue)
+    Palette {
+        sheet,
+        card: ui.Color.mix_srgb(sheet, soda(), 0.11),
+        raised: ui.Color.mix_srgb(sheet, soda(), 0.17),
+        faint: ui.Color.mix_srgb(sheet, soda(), 0.24),
+        ink,
+        muted,
+        line: ui.Color.mix_srgb(sheet, muted, 0.25),
+        on_strong: sheet,
+        field: u.night_field,
+        logo: u.logo,
+        nav: if u.soda_nav { oklch(0.41, 0.05, 190.0) } else { oklch(0.36, 0.06, 356.0) },
+        on_nav: ink,
+        rose: rose(), on_rose: ui.Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 },
+        pink: oklch(0.82, 0.11, 0.0), lemon: oklch(0.9, 0.13, 95.0), soda: soda(), melon: oklch(0.91, 0.11, 125.0),
+        on_candy: oklch(0.3, 0.055, u.hue),
+        mint: oklch(0.86, 0.11, 185.0), mint_wash: oklch(0.36, 0.05, 185.0),
+        sky: oklch(0.86, 0.11, 240.0), sky_wash: oklch(0.36, 0.05, 240.0),
+        lilac: oklch(0.86, 0.11, 300.0), lilac_wash: oklch(0.36, 0.05, 300.0),
+        berry: oklch(0.86, 0.11, 0.0), berry_wash: oklch(0.36, 0.05, 0.0),
+        sun: oklch(0.86, 0.11, 90.0), sun_wash: oklch(0.36, 0.05, 95.0),
+        lime: oklch(0.86, 0.11, 130.0), lime_wash: oklch(0.36, 0.05, 130.0),
+    }
+}
+
+priv fn encoded(x: f32) -> f32 { if x <= 0.0031308 { 12.92 * x } else { 1.055 * std.f32.pow(x, 1.0 / 2.4) - 0.055 } }
+
+/// The APCA lightness contrast (Lc) of `text` on `ground`, from APCA-W3 0.1.9, as the Android
+/// app's `UnitContrastTest` computes it.
+pub fn contrast(text: ui.Color, ground: ui.Color) -> f32 {
+    let t = screen_luminance(text)
+    let g = screen_luminance(ground)
+    let lc = if g > t { (std.f32.pow(g, 0.56) - std.f32.pow(t, 0.57)) * 1.14 } else { (std.f32.pow(t, 0.62) - std.f32.pow(g, 0.65)) * 1.14 }
+    if lc < 0.1 { 0.0 } else { (lc - 0.027) * 100.0 }
+}
+
+priv fn screen_luminance(c: ui.Color) -> f32 {
+    let y = 0.2126729 * std.f32.pow(encoded(c.r), 2.4) + 0.7151522 * std.f32.pow(encoded(c.g), 2.4) + 0.0721750 * std.f32.pow(encoded(c.b), 2.4)
+    if y < 0.022 { y + std.f32.pow(0.022 - y, 1.414) } else { y }
+}
+
+/// The family for running text, by system: Hiragino on macOS, Noto CJK on Linux, Yu Gothic on
+/// Windows. Each holds Latin letters as well as kana and kanji.
+pub fn body_family(os: u8) -> str {
+    match os {
+        1u8 => "Hiragino Sans"
+        2u8 => "Yu Gothic UI"
+        _ => "Noto Sans CJK JP"
+    }
+}
+
+/// The family for headwords: a rounded face where the system has one, like the Android app's
+/// Zen Maru Gothic.
+pub fn head_family(os: u8) -> str {
+    match os {
+        1u8 => "Hiragino Maru Gothic ProN"
+        2u8 => "Yu Gothic UI"
+        _ => "Noto Sans CJK JP"
+    }
+}

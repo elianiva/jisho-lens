@@ -1,0 +1,176 @@
+/// The window's own connection: the database, the caches of its lookups, and the tokenizer model.
+/// Imports open a second connection on the worker, as the Android app does.
+namespace jisho.desktop
+
+/// A failure to show the reader.
+pub struct Fault { pub message: str }
+
+/// A word in a line, by byte range. `known` says the dictionaries have it.
+@derive(Copy, Eq)
+pub struct Word { pub start: u64, pub end: u64, pub known: bool }
+
+/// A kanji with what the dictionaries say about it.
+pub struct KanjiCard { pub character: str, pub dictionary: str, pub onyomi: Vec<str>, pub kunyomi: Vec<str>, pub meanings: Vec<str> }
+
+/// A frequency rank from one dictionary.
+pub struct Rank { pub dictionary: str, pub value: f64 }
+
+/// A dictionary as the settings list shows it.
+pub struct Book { pub id: i64, pub title: str, pub enabled: bool, pub terms: i64, pub kanji: i64, pub meta: i64 }
+
+pub linear struct Conn { db: bsqlite.Database, lookup: jisho.lookup.Lookup, model: std.ReadMap, tags: Map<str, str>, titles: Map<i64, str> }
+
+/// The most entries a lookup shows.
+pub const LIMIT: u64 = 24
+
+/// Opens the database, creating it when missing, and maps the tokenizer model.
+pub fn Conn.open(path: str, model: str) -> Conn needs { std.sys.Fs } fails { Fault } {
+    let map = try { std.sys.Fs.mmap_ro_os(std.path.OsPath.from_str(model))? } catch { _ => fail Fault { message: "Cannot read the word model at $model" } }
+    errdefer release(move map)
+    if !jisho.token.is_model(map.view_of()) { fail Fault { message: "$model holds no word model" } }
+    let db = try { bsqlite.Database.open_rw_trusted(path)? } catch { e => fail Fault { message: bsqlite.error_text(e) } }
+    errdefer bsqlite.Database.close(move db)
+    try {
+        let _ = db.exec("PRAGMA journal_mode = WAL")?
+        let _ = db.exec("PRAGMA synchronous = NORMAL")?
+        jisho.db.ensure_schema(mut db)?
+    } catch {
+        jisho.db.OtherLayout { .. } => fail Fault { message: "Another version of Jisho Lens wrote $path. Move it away to start over." },
+        e => fail Fault { message: bsqlite.error_text(e) },
+    }
+    let c = Conn { db, lookup: jisho.lookup.Lookup.new(), model: map, tags: Map.new<str, str>(), titles: Map.new<i64, str>() }
+    c.refresh()
+    c
+}
+
+priv fn release(move map: std.ReadMap) { try { std.ReadMap.close(move map)? } catch { std.os.Errno { .. } => {} } }
+
+pub fn Conn.close(move c: Conn) needs { std.sys.Fs } {
+    let Conn { db, lookup, model, tags: _, titles: _ } = move c
+    jisho.lookup.Lookup.close(move lookup, mut db)
+    bsqlite.Database.close(move db)
+    release(move model)
+}
+
+/// Reads the tag names and dictionary titles again, after an import or a removal.
+pub fn Conn.refresh(mut c: Conn) needs { std.sys.Fs } {
+    c.tags = Map.new<str, str>()
+    c.titles = Map.new<i64, str>()
+    let rows = try { jisho.db.tags(mut c.db)? } catch { _ => [] }
+    for t in rows { if !t.notes.is_empty() && !c.tags.contains(t.name) { c.tags.insert(t.name.clone(), t.notes.clone()) } }
+    let books = try { jisho.db.dictionaries(mut c.db)? } catch { _ => [] }
+    for d in books { c.titles.insert(d.id, d.alias.clone() ?? d.title.clone()) }
+}
+
+/// The name of a tag code, such as "Ichidan verb" for `v1`, or the code itself.
+pub fn Conn.tag_name(c: Conn, code: str) -> str { c.tags.lookup(code) ?? code.clone() }
+
+/// The words of a line that the dictionaries know, and the unknown runs between them.
+pub fn Conn.words(mut c: Conn, text: str) -> Vec<Word> needs { std.sys.Fs } {
+    let found = try { c.lookup.scan(mut c.db, c.model.view_of(), text, 1, false)? } catch { _ => return [] }
+    [Word { start: m.start, end: m.end, known: !m.terms.is_empty() } for m in found]
+}
+
+/// Entries for a word from a line: its conjugations lead back to the dictionary form.
+pub fn Conn.lookup(mut c: Conn, text: str) -> Vec<Entry> needs { std.sys.Fs } {
+    let terms = try { c.lookup.lookup(mut c.db, c.model.view_of(), text, LIMIT)? } catch { _ => [] }
+    entries(terms)
+}
+
+/// Entries for what the reader typed: a word as written first, then matches in readings,
+/// romaji, and meanings.
+pub fn Conn.search(mut c: Conn, text: str) -> Vec<Entry> needs { std.sys.Fs } {
+    let query = jisho.text.trimmed(text)
+    if query.is_empty() { return [] }
+    let terms: Vec<jisho.lookup.Term> = []
+    if has_japanese(query) { terms = try { c.lookup.lookup(mut c.db, c.model.view_of(), query, LIMIT)? } catch { _ => [] } }
+    let more = try { c.lookup.search(mut c.db, query, LIMIT)? } catch { _ => [] }
+    for t in more {
+        let seen = false
+        for u in terms { if u.id == t.id && u.dictionary_id == t.dictionary_id { seen = true; break } }
+        if !seen { terms.push(t.clone()) }
+    }
+    entries(terms)
+}
+
+/// What the metadata dictionaries say about a headword: frequency ranks, best dictionary first,
+/// and the first pitch accent.
+pub struct Meta { pub ranks: Vec<Rank>, pub pitch: Option<i64> }
+
+pub fn Conn.meta(mut c: Conn, expression: str, reading: str) -> Meta needs { std.sys.Fs } {
+    let rows = try { c.lookup.term_meta(mut c.db, [expression.clone()])? } catch { _ => return Meta { ranks: [], pitch: .None } }
+    let out: Vec<Rank> = []
+    let pitch: Option<i64> = .None
+    for m in rows {
+        if m.mode == "pitch" {
+            if pitch is .None { pitch = pitch_position(m.data, reading) }
+            continue
+        }
+        if m.mode != "freq" { continue }
+        let .Some(value) = m.frequency else { continue }
+        if m.reading is .Some(r) { if r != reading { continue } }
+        let name = c.titles.lookup(m.dictionary_id) ?? ""
+        let seen = false
+        for r in out { if r.dictionary == name { seen = true } }
+        if !seen { out.push(Rank { dictionary: name, value }) }
+    }
+    Meta { ranks: out, pitch }
+}
+
+/// The downstep of Yomitan's `pitch` data, `{"reading":"たべる","pitches":[{"position":2}]}`, when
+/// its reading is `reading`: 0 for a flat word, or the mora after which the pitch drops.
+pub fn pitch_position(data: str, reading: str) -> Option<i64> {
+    let key = "\"reading\":\""
+    let r = try { data.find(key)? } catch { _ => return .None }
+    let rest = data[r + key.len()..]
+    let end = try { rest.find("\"")? } catch { _ => return .None }
+    if !reading.is_empty() && rest[..end] != reading { return .None }
+    let p = try { data.find("\"position\":")? } catch { _ => return .None }
+    let at = p + 11
+    while at < data.len() && data.byte(at) == 32u8 { at += 1 }
+    let n: i64 = 0
+    let digits: u64 = 0
+    while at < data.len() && data.byte(at) >= 48u8 && data.byte(at) <= 57u8 {
+        n = n * 10 + (data.byte(at) - 48u8).to_i64()
+        at += 1
+        digits += 1
+    }
+    if digits == 0 { .None } else { .Some(n) }
+}
+
+priv fn split_words(text: str) -> Vec<str> { [w.clone() for w in text.split(" ") if !w.is_empty()] }
+
+/// The first dictionary's card for one character, or `.None` when no dictionary has it.
+pub fn Conn.kanji(mut c: Conn, character: str) -> Option<KanjiCard> needs { std.sys.Fs } {
+    let found = try { c.lookup.kanji(mut c.db, character, 1)? } catch { _ => return .None }
+    for k in found {
+        let meanings = jisho.glossary.senses(std.bytes.of_str(k.meanings))
+        return .Some(KanjiCard { character: k.character.clone(), dictionary: k.dictionary.clone(), onyomi: split_words(k.onyomi), kunyomi: split_words(k.kunyomi), meanings })
+    }
+    .None
+}
+
+/// Every dictionary in the reader's order.
+pub fn Conn.books(mut c: Conn) -> Vec<Book> needs { std.sys.Fs } {
+    let all = try { jisho.db.dictionaries(mut c.db)? } catch { _ => return [] }
+    [Book { id: d.id, title: d.alias.clone() ?? d.title.clone(), enabled: d.enabled, terms: d.counts.terms, kanji: d.counts.kanji, meta: d.counts.term_meta } for d in all]
+}
+
+pub fn Conn.set_enabled(mut c: Conn, id: i64, enabled: bool) needs { std.sys.Fs } {
+    try { jisho.db.set_enabled(mut c.db, id, enabled)? } catch { _ => {} }
+}
+
+pub fn Conn.move_book(mut c: Conn, id: i64, delta: i64) needs { std.sys.Fs } {
+    try { let _ = jisho.db.move_dictionary(mut c.db, id, delta)? } catch { _ => {} }
+}
+
+pub fn Conn.remove(mut c: Conn, id: i64) needs { std.sys.Fs } {
+    try { jisho.db.delete_dictionary(mut c.db, id)? } catch { _ => {} }
+    c.refresh()
+}
+
+/// Whether `text` holds a kana or kanji.
+pub fn has_japanese(text: str) -> bool {
+    for ch in text.chars() { if jisho.text.is_japanese(ch) { return true } }
+    false
+}

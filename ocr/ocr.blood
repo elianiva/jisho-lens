@@ -8,7 +8,7 @@
 namespace jisho.ocr
 
 /// ONNX Runtime, through `ort.c`.
-pub extern service Ort {
+pub shareable extern service Ort {
     fn open(library: [u8], det: [u8], rec: [u8], line: [u8], threads: i32, mut why: [u8]) -> u64 = "jisho_ocr_open"
     fn close(engine: u64) = "jisho_ocr_close"
     fn detect(engine: u64, rgba: [u8], width: i64, height: i64, tw: i64, th: i64, mut map: [f32], mut why: [u8]) -> i32 = "jisho_ocr_detect"

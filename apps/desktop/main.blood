@@ -1,0 +1,342 @@
+/// `jisho-lens`: opens the reader window, registers the hotkeys, and runs the worker.
+namespace jisho.desktop
+
+@derive(Copy, Eq)
+pub enum Win { Main, Panel, Lens, Peek }
+
+/// What the app remembers between runs.
+@derive(std.Json)
+priv struct Saved { watch: bool = true, night: bool = false, unit: u8 = 0u8, hover: bool = true, lines: Vec<str> = [] }
+
+/// Where the app keeps its database and settings.
+pub fn data_dir() -> str needs { std.sys.Env } {
+    let home = std.sys.home_dir() ?? "."
+    match std.os.target_os() {
+        1u8 => "$home/Library/Application Support/Jisho Lens"
+        2u8 => "${std.sys.Env.var("APPDATA") ?? home}/Jisho Lens"
+        _ => "${std.sys.Env.var("XDG_DATA_HOME") ?? "$home/.local/share"}/jisho-lens"
+    }
+}
+
+/// The first of `candidates` that exists, or the first one.
+priv fn first_existing(candidates: [str]) -> str needs { std.sys.Fs } {
+    for c in candidates {
+        let found: Option<bool> = try { std.sys.Fs.exists(c)? }
+        if found ?? false { return c.clone() }
+    }
+    candidates[0].clone()
+}
+
+/// The folders that may hold the bundled files: `JISHO_LENS_RESOURCES`, the app bundle's
+/// `Resources`, a `resources` folder beside the program, and the repository while developing.
+priv fn resource_dirs() -> Vec<str> needs { std.sys.Env } {
+    let out: Vec<str> = []
+    if std.sys.Env.var("JISHO_LENS_RESOURCES") is .Some(dir) { out.push(dir) }
+    if std.sys.Env.arg(0) is .Some(program) {
+        let dir = try { std.path.parent(program)? } catch { _ => "." }
+        out.push("$dir/../Resources")
+        out.push("$dir/resources")
+    }
+    out
+}
+
+priv fn runtime_name() -> str {
+    match std.os.target_os() { 1u8 => "libonnxruntime.dylib", 2u8 => "onnxruntime.dll", _ => "libonnxruntime.so" }
+}
+
+/// Each resource folder joined with `name`, then the repository path `dev`.
+priv fn candidates(dirs: [str], name: str, dev: str) -> Vec<str> {
+    let out = ["$d/$name" for d in dirs]
+    out.push(dev.clone())
+    out
+}
+
+/// The fonts the Android app uses, where they exist: Allo for Latin text, cut round at three
+/// weights, and Zen Maru Gothic for headwords.
+pub struct FontFiles { pub body: Option<str> = .None, pub strong: Option<str> = .None, pub title: Option<str> = .None, pub head: Option<str> = .None }
+
+priv fn font_file(dirs: [str], name: str, dev: str) -> Option<str> needs { std.sys.Fs } {
+    for c in candidates(dirs, "fonts/$name", dev) {
+        let found: Option<bool> = try { std.sys.Fs.exists(c)? }
+        if found ?? false { return .Some(c.clone()) }
+    }
+    .None
+}
+
+priv fn find_fonts() -> FontFiles needs { std.sys.Env, std.sys.Fs } {
+    let dirs = resource_dirs()
+    FontFiles {
+        body: font_file(dirs, "allo-body.ttf", "apps/desktop/fonts/allo-body.ttf"),
+        strong: font_file(dirs, "allo-strong.ttf", "apps/desktop/fonts/allo-strong.ttf"),
+        title: font_file(dirs, "allo-title.ttf", "apps/desktop/fonts/allo-title.ttf"),
+        head: font_file(dirs, "zen-maru-gothic-bold.ttf", "build/fonts/zen-maru-gothic-bold.ttf"),
+    }
+}
+
+priv fn find_places(db: str) -> (str, Places) needs { std.sys.Env, std.sys.Fs } {
+    let dirs = resource_dirs()
+    let model = first_existing(candidates(dirs, "ipadic.bin", "core/build/ipadic.bin"))
+    let models = first_existing(candidates(dirs, "ocr", "apps/android/src/main/assets/ocr"))
+    let runtime = first_existing(candidates(dirs, runtime_name(), "ocr/build/${runtime_name()}"))
+    let tmp = std.sys.Env.var("TMPDIR") ?? "/tmp"
+    (model, Places { db: db.clone(), models, runtime, capture: "$tmp/jisho-lens-capture.png" })
+}
+
+priv fn load(path: str) -> Saved needs { std.sys.Fs } {
+    let text = try { std.sys.Fs.read_text(path)? } catch { _ => return Saved {} }
+    try { std.json.decode<Saved>(text)? } catch { _ => Saved {} }
+}
+
+priv fn save(path: str, s: State) needs { std.sys.Fs } {
+    let saved = Saved { watch: s.watch, night: s.night, unit: s.unit, hover: s.hover, lines: [l.text.clone() for l in s.lines] }
+    try { std.sys.write_text(path, std.json.encode(saved))? } catch { _ => {} }
+}
+
+/// The panel's corner: the top right of the screen under the pointer, clear of the text a
+/// reader looks at in the middle. macOS counts y from the bottom unless the display says not.
+pub fn panel_origin(d: ui.DisplayMetrics) -> ui.app.Point {
+    let x = std.simd.f32x4.lane(d.visible, 0) + std.simd.f32x4.lane(d.visible, 2) - PANEL_W - SPACE_LG
+    let top_left = (d.flags & ui.DISPLAY_TOP_LEFT_ORIGIN) != 0u32
+    let y = if top_left { std.simd.f32x4.lane(d.visible, 1) + SPACE_LG } else { std.simd.f32x4.lane(d.visible, 1) + std.simd.f32x4.lane(d.visible, 3) - PANEL_H - SPACE_LG }
+    ui.app.Point { x, y }
+}
+
+priv fn shell(s: State, mut sh: ui.app.Shell<Win, Msg>) {
+    sh.window_with(Win.Main, "Jisho Lens", ui.app.WindowSpec {
+        kind: .Standard { initial_size: ui.app.Size { w: 1040.0, h: 680.0 }, min: .Some(ui.app.Size { w: 760.0, h: 520.0 }) },
+        theme: if s.night { ui.tokens.Theme.Dark } else { ui.tokens.Theme.Light },
+    })
+    sh.on_close(Msg.Quit)
+    sh.window_with(Win.Panel, "Jisho Lens", ui.app.WindowSpec {
+        kind: .FloatingPanel { size: ui.app.Size { w: PANEL_W, h: PANEL_H }, origin: s.panel.origin, visible: s.panel.visible },
+        theme: if s.night { ui.tokens.Theme.Dark } else { ui.tokens.Theme.Light },
+    })
+    sh.on_close(Msg.HidePanel)
+    // The lens covers the display it froze. It takes the keys, so Esc and the arrows reach it.
+    sh.window_with(Win.Lens, "Jisho Lens", ui.app.WindowSpec {
+        kind: .FloatingPanel { size: s.lens.size, origin: s.lens.origin, focus: ui.PanelFocus.Activating, visible: s.lens.visible },
+        theme: if s.night { ui.tokens.Theme.Dark } else { ui.tokens.Theme.Light },
+    })
+    sh.on_close(Msg.LensClose)
+    // The hover card never takes the keys from the app being read, and casts no shadow.
+    sh.window_with(Win.Peek, "Jisho Lens", ui.app.WindowSpec {
+        kind: .OverlayHud { size: ui.app.Size { w: PEEK_W, h: PEEK_H }, origin: s.peek.origin, visible: s.peek.visible },
+        theme: if s.night { ui.tokens.Theme.Dark } else { ui.tokens.Theme.Light },
+    })
+    sh.on_close(Msg.PeekClose)
+    if s.peek.fd >= 0i32 { sh.fd(s.peek.fd, Msg.Hover) }
+    sh.every("tick", std.time.millis(400), Msg.Tick)
+}
+
+/// Each window's view.
+pub fn draw(w: Win, s: State, mut v: ui.View<Msg>) {
+    match w { Win.Main => draw_main(s, mut v), Win.Panel => draw_panel(s, mut v), Win.Lens => draw_lens(s, mut v), Win.Peek => draw_peek(s, mut v) }
+}
+
+/// The part of display `m` the lens covers, as `screencapture -R` takes it: points, with `y`
+/// from the top of the main display. It leaves out the menu bar and the Dock, which macOS
+/// draws over every window. Cocoa counts `y` up from the main display's bottom edge.
+pub fn lens_frame(m: ui.DisplayMetrics, mut primary_h: f32) -> (f32, f32, f32, f32) {
+    let x = std.simd.f32x4.lane(m.visible, 0)
+    let y = std.simd.f32x4.lane(m.visible, 1)
+    let w = std.simd.f32x4.lane(m.visible, 2)
+    let h = std.simd.f32x4.lane(m.visible, 3)
+    if m.is_primary() { primary_h = std.simd.f32x4.lane(m.frame, 3) }
+    if m.top_left_origin() || primary_h <= 0.0 { return (x, y, w, h) }
+    (x, primary_h - y - h, w, h)
+}
+
+/// Registers the hotkeys on the main window. macOS takes Carbon key codes, Windows virtual keys.
+priv fn register(mut sh: ui.Window) -> bool needs { ui.WindowHost } {
+    if !sh.has_cap(ui.CAP_HOTKEYS) { return false }
+    let mods = ui.Mods { ctrl: true, opt: true }
+    let (j, l) = if std.os.target_os() == 1u8 { (38u32, 37u32) } else { (74u32, 76u32) }
+    sh.register_hotkey(HOTKEY_QUICK, j, mods) && sh.register_hotkey(HOTKEY_LENS, l, mods)
+}
+
+/// Takes Esc while the hover card shows, so it closes the card, and gives it back after.
+priv fn grab_peek_key(mut sh: ui.Window, on: bool) needs { ui.WindowHost } {
+    if !sh.has_cap(ui.CAP_HOTKEYS) { return }
+    let esc = if std.os.target_os() == 1u8 { 53u32 } else { 27u32 }
+    let _ = if on { sh.register_hotkey(HOTKEY_PEEK_BACK, esc, ui.Mods {}) } else { sh.unregister_hotkey(HOTKEY_PEEK_BACK) }
+}
+
+/// The visible part of the display under the pointer, in points from the main display's top left.
+priv fn visible_at_pointer(mut r: ui.app.Runner<Win, Msg>, primary_h: f32) -> Option<ui.Rect> needs { ui.WindowHost } {
+    let d: Option<ui.DisplayMetrics> = .None
+    let _ = r.with_window(Win.Main, |mut sh| { d = sh.display_at_pointer() })
+    let .Some(m) = d else { return .None }
+    let h = primary_h
+    let (x, y, w, vh) = lens_frame(m, mut h)
+    .Some(ui.Rect.new(x, y, w, vh))
+}
+
+/// Takes Esc, ←, and → for the lens while it shows, and gives them back when it closes.
+priv fn grab_lens_keys(mut sh: ui.Window, on: bool) needs { ui.WindowHost } {
+    if !sh.has_cap(ui.CAP_HOTKEYS) { return }
+    let ids = [HOTKEY_LENS_BACK, HOTKEY_LENS_LEFT, HOTKEY_LENS_RIGHT]
+    let codes: [u32] = if std.os.target_os() == 1u8 { [53u32, 123u32, 124u32] } else { [27u32, 37u32, 39u32] }
+    for i in 0..3u64 {
+        let _ = if on { sh.register_hotkey(ids[i], codes[i], ui.Mods {}) } else { sh.unregister_hotkey(ids[i]) }
+    }
+}
+
+priv fn run(args: [str]) -> u8 needs { std.sys.Stdio, ui.WindowHost, ui.desktop.Host, MacAx, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, std.tasks.Tasks, jisho.ocr.Ort } {
+    let dir = data_dir()
+    let db = "$dir/jisho_lens.db"
+    let shots = ""
+    let i: u64 = 0
+    while i < args.len() {
+        if args[i] == "--db" && i + 1 < args.len() { db = args[i + 1].clone(); i += 1 }
+        else if args[i] == "--shots" && i + 1 < args.len() { shots = args[i + 1].clone(); i += 1 }
+        i += 1
+    }
+    try { std.sys.Fs.make_dir_all(dir)? } catch { _ => {} }
+    let (model, places) = find_places(db)
+    let files = find_fonts()
+    let settings = "$dir/settings.json"
+    let c = try { Conn.open(db, model)? } catch {
+        Fault { message } => { std.sys.Stdio.eprintln("jisho-lens: $message"); return 1u8 }
+    }
+    defer Conn.close(move c)
+    let saved = load(settings)
+    let s = State { watch: saved.watch, hover: saved.hover, night: saved.night, unit: if saved.unit < UNITS { saved.unit } else { 0u8 }, books: c.books() }
+    for i in 0..saved.lines.len() {
+        let text = saved.lines[saved.lines.len() - 1 - i]
+        s.add_line(Line { text: text.clone(), words: c.words(text), origin: Origin.Typed })
+    }
+    s.saved_rev = s.rev
+    if shots.is_empty() { live(mut s, mut c, places, settings, files) } else { jisho.desktop.shots(mut s, mut c, shots, places, files) }
+}
+
+/// The window loop, with the worker beside it until the window closes.
+priv fn live(mut s: State, mut c: Conn, places: Places, settings: str, files: FontFiles) -> u8 needs { ui.WindowHost, ui.desktop.Host, MacAx, std.sys.Fs, std.sys.Clock, std.sys.Process, std.tasks.Tasks, jisho.ocr.Ort } {
+    let jobs = std.sync.Channel.new<Job>(0)
+    let done = std.sync.Channel.new<Done>(0)
+    let cards = std.sync.Channel.new<Card>(0)
+    let code: u8 = 0u8
+    let pipe = hover_pipe()
+    let wake_fd = match pipe { .Some(fds) => fds.write, .None => -1i32 }
+    s.peek.fd = match pipe { .Some(fds) => fds.read, .None => -1i32 }
+    s.trusted = ax_trusted()
+    scope {
+        let sink = done.sink()
+        let worker = fork { work(jobs, sink, places) }
+        let hover_sink = done.sink()
+        let watcher = fork { hover_watch(cards, hover_sink, wake_fd) }
+        let r = ui.app.Runner.open<Win, Msg>()
+        r.set_quit_policy(.Explicit)
+        r.set_fonts(fonts(files))
+        let registered = false
+        let host: u64 = 0
+        let opened = false
+        // The main display's height, which turns Cocoa's bottom-up display frames top-down.
+        let primary_h: f32 = 0.0
+        // Whether the lens holds Esc and the arrows, and whether the hover card holds Esc.
+        let grabbed = false
+        let peek_grabbed = false
+        let main_h = main_height()
+        while r.next(
+            mut s,
+            { st, mut sh => shell(st, mut sh) },
+            { w, st, mut v => draw(w, st, mut v) },
+            { mut st, move m, mut cmds => {
+                if m is Msg.Quit { cmds.quit(); return }
+                on(mut st, mut c, Ctx { host, dialogs: true }, jobs, done, move m, mut cmds)
+            } },
+        ) {
+            if !opened {
+                if !r.is_open(Win.Main) { code = 2u8; break }
+                opened = true
+                host = r.window_handle(Win.Main)
+            }
+            if !registered {
+                registered = true
+                let _ = r.with_window(Win.Main, |mut sh| { s.hotkeys = register(mut sh) })
+            }
+            if s.panel.place {
+                s.panel.place = false
+                let _ = r.with_window(Win.Main, |mut sh| { if sh.display_at_pointer() is .Some(d) { s.panel.origin = .Some(panel_origin(d)) } })
+            }
+            if s.lens.want {
+                s.lens.want = false
+                let d: Option<ui.DisplayMetrics> = .None
+                let _ = r.with_window(Win.Main, |mut sh| { d = sh.display_at_pointer() })
+                match d {
+                    .Some(m) => {
+                        let (x, y, w, h) = lens_frame(m, mut primary_h)
+                        s.lens.origin = .Some(ui.app.Point { x: std.simd.f32x4.lane(m.visible, 0), y: std.simd.f32x4.lane(m.visible, 1) })
+                        s.lens.size = ui.app.Size { w, h }
+                        s.lens.back_pid = front_pid()
+                        s.pending += 1
+                        let _ = jobs.try_send(Job.Scan { x, y, w, h })
+                    },
+                    .None => s.lens.status = Status.Failed { message: "No display under the pointer" },
+                }
+            }
+            if s.lens.visible != grabbed {
+                grabbed = s.lens.visible
+                let _ = r.with_window(Win.Main, |mut sh| { grab_lens_keys(mut sh, grabbed) })
+                // The lens took the keys to open, so they go back to the app it covered.
+                if !grabbed && s.lens.back_pid > 0i32 {
+                    let pid = s.lens.back_pid
+                    let _ = r.with_window(Win.Lens, |mut sh| { let _ = sh.hide_to_app(pid) })
+                }
+            }
+            if s.peek.want && !s.peek.reading {
+                s.peek.want = false
+                if visible_at_pointer(mut r, main_h) is .Some(vis) {
+                    s.peek.reading = true
+                    s.pending += 1
+                    let mask = if s.peek.visible { s.peek.card } else { ui.Rect.zero() }
+                    let _ = jobs.try_send(Job.Peek { strip: strip_at(s.peek.wx, s.peek.wy, vis), mask })
+                }
+            }
+            if s.peek.place {
+                s.peek.place = false
+                if visible_at_pointer(mut r, main_h) is .Some(vis) {
+                    let (card, above) = peek_place(s.peek.word, vis, PEEK_H)
+                    s.peek.card = card
+                    s.peek.above = above
+                    s.peek.origin = .Some(ui.app.Point { x: card.x, y: main_h - card.y - card.h })
+                    s.peek.visible = true
+                    let _ = cards.try_send(Card { on: true, card, zone: hull(s.peek.word.inset(-16.0), card) })
+                    // The runner applied this turn's windows already, so the card shows on the next.
+                    r.wake_now()
+                }
+            }
+            if s.peek.visible != peek_grabbed {
+                peek_grabbed = s.peek.visible
+                if !peek_grabbed { let _ = cards.try_send(Card {}) }
+                let _ = r.with_window(Win.Main, |mut sh| { grab_peek_key(mut sh, peek_grabbed) })
+            }
+            if s.lens.upload {
+                s.lens.upload = false
+                let _ = r.with_window(Win.Lens, |mut sh| { s.lens.image = sh.replace_image(s.lens.image, s.lens.rgba.view_of(), s.lens.img_w, s.lens.img_h) })
+                s.lens.rgba = []
+            }
+            if s.rev != s.saved_rev { s.saved_rev = s.rev; save(settings, s) }
+        }
+        save(settings, s)
+        r.close()
+        std.sync.Channel.close(jobs)
+        std.sync.Channel.close(cards)
+        let _ = worker.join()
+        let _ = watcher.join()
+        std.sync.Sink.release(move sink)
+        std.sync.Sink.release(move hover_sink)
+    }
+    std.sync.Channel.release(move cards)
+    std.sync.Channel.release(move jobs)
+    std.sync.Channel.release(move done)
+    code
+}
+
+pub fn main() -> u8 {
+    provide {
+        std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemStdio, std.sys.SystemProcess, std.sys.Clock.Live,
+        std.tasks.Tasks = std.tasks.PoolTasks, ui.WindowHost, ui.desktop.DesktopSys, jisho.ocr.Ort, jisho.desktop.MacAx,
+    } {
+        provide { ui.desktop.Host.Live } { run(std.os.args()) }
+    }
+}

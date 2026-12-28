@@ -119,7 +119,7 @@ fixture data remains under that license; the code that reads it stays MIT.
 
 ## Zen Maru Gothic
 
-The app downloads Zen Maru Gothic Bold on first start from the Google Fonts repository (https://github.com/google/fonts/tree/main/ofl/zenmarugothic) and uses it for Japanese headwords. It does not ship in the APK. The website serves a subset of it from `website/public/fonts/zen-maru-gothic.woff2`.
+The app downloads Zen Maru Gothic Bold on first start from the Google Fonts repository (https://github.com/google/fonts/tree/main/ofl/zenmarugothic) and uses it for Japanese headwords. It does not ship in the APK. The desktop app reads it from `build/fonts`, where `apps/desktop/fonts.sh` downloads it. The website serves a subset of it from `website/public/fonts/zen-maru-gothic.woff2`.
 
 Copyright 2021 The Zen Maru Gothic Project Authors (https://github.com/googlefonts/zen-marugothic).
 
@@ -127,7 +127,7 @@ It is licensed under the SIL Open Font License, Version 1.1, available at https:
 
 ## Allo
 
-The app bundles a Latin and symbols subset of Allo (optical size, weight, and roundness axes) in `apps/android/src/main/res/font/allo.ttf`. The website serves the same subset, with the roundness axis fixed, from `website/public/fonts/allo.woff2`.
+The app bundles a Latin and symbols subset of Allo (optical size, weight, and roundness axes) in `apps/android/src/main/res/font/allo.ttf`. The website serves the same subset, with the roundness axis fixed, from `website/public/fonts/allo.woff2`. The desktop app bundles three static cuts of the same subset, made with the fontTools instancer at full roundness, in `apps/desktop/fonts/`.
 
 Copyright 2026 Josh Puckett (https://joshpuckett.me). Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter).
 
@@ -187,6 +187,7 @@ Version 2.0:
 ## Blood
 
 The core contains Blood's standard library and its `bsqlite` and `zip` packages,
+and the desktop app also contains its `ui` and `image` packages,
 <https://github.com/anomalyco/blood>, licensed under the MIT License. The
 permission text under ONNX Runtime applies to them too, with this notice:
 

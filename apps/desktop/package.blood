@@ -1,0 +1,22 @@
+/// Jisho Lens for the desktop: a reader window, a quick lookup panel on a global hotkey, and a
+/// screen lens that reads the text on the screen under the pointer.
+Package {
+    name: "jisho.desktop"
+    src: "."
+    entry: "jisho.desktop.main"
+    // Hover lookup reads the pointer, the keys, and other apps' text on macOS.
+    ffi: Ffi {
+        symbols: ["CG*", "CF*", "AX*", "getpid", "pipe", "read", "write"]
+        macos: Link { frameworks: ["ApplicationServices", "CoreFoundation"] }
+    }
+    deps: [
+        Dep { name: "jisho", caps: [.Clock, .Fs, .Stdio] }
+        Dep { name: "jisho.ocr", allow_ffi: true }
+        Dep { name: "bsqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] }
+        Dep { name: "image", source: .Blood }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+        Dep { name: "ui.tokens", source: .Blood }
+        Dep { name: "ui.desktop", source: .Blood, allow_ffi: true }
+    ]
+}

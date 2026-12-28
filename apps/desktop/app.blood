@@ -1,0 +1,609 @@
+/// What the windows show, and how each message changes it.
+namespace jisho.desktop
+
+/// Where a line came from.
+@derive(Copy, Eq)
+pub enum Origin { Clipboard, Lens, Typed }
+
+/// A line of Japanese text, split into words.
+pub struct Line { pub text: str, pub words: Vec<Word>, pub origin: Origin }
+
+/// One of the two places that show entries.
+@derive(Copy, Eq)
+pub enum Pane { Reader, Panel, Lens, Peek }
+
+/// The word a pane looks at: an index into its lines, and one into that line's words.
+@derive(Copy, Eq)
+pub struct Focus { pub line: u64, pub word: u64 }
+
+/// What a pane shows beside its lines.
+pub struct Look {
+    pub word: str = "",
+    pub entries: Vec<Entry> = [],
+    pub kanji: Option<KanjiCard> = .None,
+}
+
+/// A job's progress, as the window reports it.
+pub enum Status { Idle, Busy { message: str }, Failed { message: str }, Finished { message: str } }
+
+@derive(Copy, Eq)
+pub enum Screen { Reader, Settings }
+
+/// The floating panel that the hotkeys bring up.
+pub struct Panel {
+    pub visible: bool = false,
+    /// Where to put it, in screen points, or `.None` to let the system choose.
+    pub origin: Option<ui.app.Point> = .None,
+    /// Set when it opens, so the next turn can place it on the screen under the pointer.
+    pub place: bool = false,
+    pub query: str = "",
+    pub lines: Vec<Line> = [],
+    pub focus: Option<Focus> = .None,
+    pub look: Look = Look {},
+    /// What the lens is doing, shown while it reads.
+    pub lens: Status = Status.Idle,
+}
+
+/// Where one line of the frozen screen sits, in its pixels: the whole line and each character.
+pub struct Spot { pub box: jisho.ocr.Box, pub chars: Vec<jisho.ocr.Box> }
+
+/// The screen lens: a frozen copy of the display with the lines on it, as on Android.
+pub struct Lens {
+    pub visible: bool = false,
+    /// Set by `Msg.Lens`, so the main loop can find the display and start the capture.
+    pub want: bool = false,
+    pub status: Status = Status.Idle,
+    /// The display it covers, in screen points.
+    pub origin: Option<ui.app.Point> = .None,
+    pub size: ui.app.Size = ui.app.Size { w: 1280.0, h: 800.0 },
+    /// A new frame for the main loop to upload, then drop.
+    pub rgba: Vec<u8> = [],
+    pub upload: bool = false,
+    pub image: ui.ImageId = ui.ImageId.none(),
+    pub img_w: u64 = 0,
+    pub img_h: u64 = 0,
+    pub lines: Vec<Line> = [],
+    pub spots: Vec<Spot> = [],
+    pub focus: Option<Focus> = .None,
+    pub hover: Option<Focus> = .None,
+    pub look: Look = Look {},
+    /// The app in front when the lens opened, which gets the keys back when it closes.
+    pub back_pid: i32 = 0i32,
+}
+
+/// The hover card: hold Shift over a word in any app and it shows the word's entry.
+pub struct Peek {
+    /// The pipe end the watcher wakes the window loop through, or -1 without a watcher.
+    pub fd: i32 = -1i32,
+    pub visible: bool = false,
+    /// Set when the card moves, so the main loop can place its window and tell the watcher.
+    pub place: bool = false,
+    pub origin: Option<ui.app.Point> = .None,
+    /// The card and the word's box, in screen points from the main display's top left, and
+    /// whether the card sits over the word.
+    pub card: ui.Rect = ui.Rect.zero(),
+    pub word: ui.Rect = ui.Rect.zero(),
+    pub above: bool = false,
+    /// The word's line, which the card shows with the word marked.
+    pub lines: Vec<Line> = [],
+    pub focus: Option<Focus> = .None,
+    pub look: Look = Look {},
+    /// The last strip read in an app that gives no text, and where it sits on the screen.
+    pub scan: Lens = Lens {},
+    pub strip: ui.Rect = ui.Rect.zero(),
+    pub reading: bool = false,
+    /// Whether the OCR models were asked to load.
+    pub warm: bool = false,
+    /// A bare spot that waits for a strip, so the main loop can start the read.
+    pub want: bool = false,
+    pub wx: f32 = 0.0,
+    pub wy: f32 = 0.0,
+}
+
+pub struct State {
+    pub night: bool = false,
+    /// The color theme, from 0 to `UNITS - 1`.
+    pub unit: u8 = 0u8,
+    pub screen: Screen = Screen.Reader,
+    pub query: str = "",
+    /// Newest first.
+    pub lines: Vec<Line> = [],
+    pub focus: Option<Focus> = .None,
+    pub look: Look = Look {},
+    pub panel: Panel = Panel {},
+    pub lens: Lens = Lens {},
+    pub peek: Peek = Peek {},
+    /// Holding Shift over a word looks it up.
+    pub hover: bool = true,
+    /// Whether macOS lets the app read other apps' text, checked when Settings opens.
+    pub trusted: bool = false,
+    /// Copied Japanese text becomes a line.
+    pub watch: bool = true,
+    /// The clipboard text seen last, so a line comes in once.
+    pub clip: str = "",
+    pub books: Vec<Book> = [],
+    pub import: Status = Status.Idle,
+    pub import_path: str = "",
+    pub removing: Option<i64> = .None,
+    /// The system hotkeys took, so the window can name them.
+    pub hotkeys: bool = false,
+    /// A fault that keeps the reader from working, such as a missing word model.
+    pub fault: str = "",
+    /// Bumped when the lines change, so the main loop saves them.
+    pub saved_rev: u64 = 0,
+    pub rev: u64 = 0,
+    /// Jobs the worker still owes an answer.
+    pub pending: u64 = 0,
+}
+
+pub enum Msg {
+    Query { text: str }
+    PanelQuery { text: str }
+    Pick { pane: Pane, line: u64, word: u64 }
+    /// Moves to the next or previous word, across lines.
+    Step { pane: Pane, delta: i64 }
+    Kanji { pane: Pane, character: str }
+    CloseKanji { pane: Pane }
+    /// The quick lookup hotkey: the panel opens on the clipboard text.
+    Quick
+    /// The lens hotkey: freeze the screen and show its lines. Closes an open lens.
+    Lens
+    /// The pointer over the lens at `x`, `y` in a window `w` by `h`, pressed when `down`.
+    LensAt { x: f32, y: f32, w: f32, h: f32, down: bool }
+    /// Esc: drops the picked word, or closes the lens when none is picked.
+    LensBack
+    LensClose
+    /// Copies the lens's lines to the reader.
+    LensKeep
+    /// The hover watcher woke the window.
+    Hover
+    PeekClose
+    ToggleHover
+    /// Opens the system settings where the app may read other apps' text.
+    AllowText
+    /// Reads the image on the clipboard.
+    ReadImage
+    HidePanel
+    /// Copies the panel's text to the reader as a line.
+    Keep
+    ToggleWatch
+    Night { on: bool }
+    Unit { unit: u8 }
+    Copy { text: str }
+    RemoveLine { line: u64 }
+    ClearLines
+    Tick
+    Show { screen: Screen }
+    Browse
+    ImportPath { text: str }
+    Import
+    Enable { id: i64, on: bool }
+    Shift { id: i64, delta: i64 }
+    AskRemove { id: i64 }
+    Remove { id: i64 }
+    KeepBook
+    /// The pointer on the cat: it only smiles.
+    Pet
+    Quit
+}
+
+/// The most lines the reader keeps.
+pub const MAX_LINES: u64 = 200
+/// The longest clipboard text that becomes a line. Longer text is a document, not a line.
+pub const MAX_CLIP: u64 = 2000
+
+/// What `on` may touch besides the state: the window for the clipboard, and the worker.
+pub struct Ctx { pub host: u64, pub dialogs: bool }
+
+/// Text worth a line: some Japanese, not too long, with its edges trimmed.
+pub fn clip_line(text: str) -> Option<str> {
+    let t = text.trim()
+    if t.is_empty() || t.len() > MAX_CLIP || !has_japanese(t) { return .None }
+    .Some(t.clone())
+}
+
+/// Builds a line and puts it first. A repeat of the newest line moves nothing.
+pub fn State.add_line(mut s: State, move line: Line) {
+    if !s.lines.is_empty() && s.lines[0].text == line.text { return }
+    let next: Vec<Line> = [move line]
+    for l in s.lines { if next.len() < MAX_LINES { next.push(l.clone()) } }
+    s.lines = move next
+    s.focus = match s.focus { .Some(f) => .Some(Focus { line: f.line + 1, word: f.word }), .None => .None }
+    s.rev += 1
+}
+
+/// The focus `delta` known words away from `from`, moving across lines. Lines read top to
+/// bottom, so a step forward past a line's last word goes to the line below it.
+pub fn step(lines: [Line], from: Option<Focus>, delta: i64) -> Option<Focus> {
+    // Every known word in reading order.
+    let all: Vec<Focus> = []
+    for i in 0..lines.len() {
+        for j in 0..lines[i].words.len() { if lines[i].words[j].known { all.push(Focus { line: i, word: j }) } }
+    }
+    if all.is_empty() { return .None }
+    let at: i64 = -1
+    if from is .Some(f) { for k in 0..all.len() { if all[k] == f { at = k.to_i64() } } }
+    let next = if at < 0 { if delta >= 0 { 0 } else { all.len().to_i64() - 1 } } else { at + delta }
+    if next < 0 { return .Some(all[0]) }
+    if next >= all.len().to_i64() { return .Some(all[all.len() - 1]) }
+    .Some(all[next.to_u64()])
+}
+
+/// The text of one word of a line.
+pub fn Line.word(l: Line, i: u64) -> str { l.text[l.words[i].start..l.words[i].end].clone() }
+
+/// Adds what the cards show from other tables: frequency ranks, pitch accent, and tag names for tag codes.
+priv fn fill_ranks(mut c: Conn, mut list: Vec<Entry>) needs { std.sys.Fs } {
+    for i in 0..list.len() {
+        let m = c.meta(list[i].expression, list[i].reading)
+        list[i].ranks = m.ranks
+        list[i].pitch = m.pitch
+        for j in 0..list[i].sources.len() {
+            for n in 0..list[i].sources[j].senses.len() {
+                list[i].sources[j].senses[n].tags = [short_tag(c.tag_name(t)) for t in list[i].sources[j].senses[n].tags]
+            }
+        }
+    }
+}
+
+/// Entries for a picked word, with the first kanji card when the word is one kanji.
+priv fn look_word(mut c: Conn, word: str) -> Look needs { std.sys.Fs } {
+    let list = c.lookup(word)
+    fill_ranks(mut c, mut list)
+    Look { word: word.clone(), entries: move list, kanji: .None }
+}
+
+priv fn look_query(mut c: Conn, text: str) -> Look needs { std.sys.Fs } {
+    let list = c.search(text)
+    fill_ranks(mut c, mut list)
+    Look { word: text.clone(), entries: move list, kanji: .None }
+}
+
+priv fn split(mut c: Conn, text: str, origin: Origin) -> Line needs { std.sys.Fs } {
+    Line { text: text.clone(), words: c.words(text), origin }
+}
+
+/// Looks up the focused word of `lines`.
+priv fn look_focus(mut c: Conn, lines: [Line], focus: Option<Focus>) -> Look needs { std.sys.Fs } {
+    let .Some(f) = focus else { return Look {} }
+    if f.line >= lines.len() || f.word >= lines[f.line].words.len() { return Look {} }
+    look_word(mut c, lines[f.line].word(f.word))
+}
+
+/// The first known word of a line, or `.None` when it has none.
+priv fn first_word(l: Line, line: u64) -> Option<Focus> {
+    for j in 0..l.words.len() { if l.words[j].known { return .Some(Focus { line, word: j }) } }
+    .None
+}
+
+/// Opens the panel on `text`, looking at its first word.
+priv fn open_panel(mut s: State, mut c: Conn, text: str, origin: Origin) needs { std.sys.Fs } {
+    let line = split(mut c, text, origin)
+    s.panel.focus = first_word(line, 0)
+    s.panel.lines = [move line]
+    s.panel.query = ""
+    s.panel.look = look_focus(mut c, s.panel.lines, s.panel.focus)
+    s.panel.lens = Status.Idle
+    show_panel(mut s)
+}
+
+priv fn show_panel(mut s: State) {
+    if !s.panel.visible { s.panel.place = true }
+    s.panel.visible = true
+}
+
+/// Takes a line from the clipboard, when it holds new Japanese text.
+priv fn watch_clipboard(mut s: State, mut c: Conn, ctx: Ctx) needs { std.sys.Fs, ui.WindowHost } {
+    let text = ui.engine.host_clipboard_read(ctx.host) ?? ""
+    if text == s.clip { return }
+    s.clip = text.clone()
+    if !s.watch { return }
+    let .Some(t) = clip_line(text) else { return }
+    s.add_line(split(mut c, t, Origin.Clipboard))
+    // A new line takes the focus, as a texthooker page follows the newest line.
+    if s.query.is_empty() {
+        s.focus = first_word(s.lines[0], 0)
+        s.look = look_focus(mut c, s.lines, s.focus)
+    }
+}
+
+/// Takes what the worker finished.
+priv fn take_done(mut s: State, mut c: Conn, done: std.sync.Channel<Done>) needs { std.sys.Fs } {
+    loop {
+        let item = match done.try_recv() { .Ok(d) => d, .Err(_) => break }
+        match move item {
+            Done.Step { message } => s.import = Status.Busy { message },
+            Done.Imported { title } => {
+                s.pending -= 1
+                s.import = Status.Finished { message: "Added $title" }
+                s.import_path = ""
+                c.refresh()
+                s.books = c.books()
+                relook(mut s, mut c)
+            },
+            Done.ImportFailed { message } => { s.pending -= 1; s.import = Status.Failed { message } },
+            Done.Text { text } => {
+                s.pending -= 1
+                open_panel(mut s, mut c, text, Origin.Lens)
+                s.add_line(split(mut c, text, Origin.Lens))
+            },
+            Done.ReadFailed { message } => { s.pending -= 1; s.panel.lens = Status.Failed { message }; show_panel(mut s) },
+            Done.Frozen { rgba, w, h } => {
+                s.lens.rgba = move rgba
+                s.lens.img_w = w
+                s.lens.img_h = h
+                s.lens.upload = true
+                s.lens.visible = true
+                s.lens.status = Status.Busy { message: "Reading the screen" }
+            },
+            Done.Scanned { lines } => {
+                s.pending -= 1
+                s.lens.lines = []
+                s.lens.spots = []
+                for l in lines {
+                    s.lens.lines.push(split(mut c, l.text, Origin.Lens))
+                    s.lens.spots.push(Spot { box: l.box, chars: l.characters.clone() })
+                }
+                s.lens.status = if lines.is_empty() { Status.Failed { message: "No text on the screen" } } else { Status.Idle }
+            },
+            Done.ScanFailed { message } => {
+                s.pending -= 1
+                s.lens.status = Status.Failed { message: message.clone() }
+                if !s.lens.visible { s.panel.lens = Status.Failed { message }; show_panel(mut s) }
+            },
+            Done.Probe { probe } => {
+                if !s.hover || s.lens.visible { continue }
+                match probe {
+                    Probe.Text { text, offset, char, .. } => peek_text(mut s, mut c, text, offset, char),
+                    Probe.Bare { x, y } => peek_bare(mut s, mut c, x, y),
+                    Probe.Away => s.peek.visible = false,
+                }
+            },
+            Done.Peeked { strip, lines, w, h } => {
+                s.pending -= 1
+                s.peek.reading = false
+                s.peek.scan = Lens { img_w: w, img_h: h }
+                for l in lines {
+                    s.peek.scan.lines.push(split(mut c, l.text, Origin.Lens))
+                    s.peek.scan.spots.push(Spot { box: l.box, chars: l.characters.clone() })
+                }
+                s.peek.strip = strip
+                peek_bare(mut s, mut c, s.peek.wx, s.peek.wy)
+            },
+            Done.PeekFailed => { s.pending -= 1; s.peek.reading = false },
+            Done.Nothing => {
+                s.pending -= 1
+                if s.panel.lens is Status.Busy { .. } {
+                    s.panel.lens = Status.Failed { message: "No text in that region" }
+                }
+            },
+        }
+    }
+}
+
+/// Shows word `j` of `line` in the card, unless the card already shows it there.
+priv fn peek_show(mut s: State, mut c: Conn, move line: Line, j: u64, word: ui.Rect) needs { std.sys.Fs } {
+    if s.peek.visible && !s.peek.lines.is_empty() && s.peek.lines[0].text == line.text && s.peek.focus == .Some(Focus { line: 0, word: j }) { return }
+    s.peek.lines = [move line]
+    s.peek.focus = .Some(Focus { line: 0, word: j })
+    s.peek.look = look_focus(mut c, s.peek.lines, s.peek.focus)
+    s.peek.word = word
+    s.peek.place = true
+}
+
+/// The known word of `line` that holds byte `offset`.
+pub fn word_at(line: Line, offset: u64) -> Option<u64> {
+    for j in 0..line.words.len() {
+        if line.words[j].known && line.words[j].start <= offset && offset < line.words[j].end { return .Some(j) }
+    }
+    .None
+}
+
+/// The sentence of `text` that holds byte `offset`, and the offset in it. An app's line can run
+/// across sentences, and the card's header needs only the one being read.
+pub fn sentence_at(text: str, offset: u64) -> (str, u64) {
+    let start: u64 = 0
+    let end = text.len()
+    let at: u64 = 0
+    while at < text.len() {
+        let next = at + std.text.decode_char(text, at).len
+        let ch = text[at..next]
+        if ch == "。" || ch == "！" || ch == "？" || ch == "!" || ch == "?" {
+            if next <= offset { start = next } else { end = next; break }
+        }
+        at = next
+    }
+    (text[start..end].clone(), offset - start)
+}
+
+/// Text from the app under the pointer: the word at the pointer's character.
+priv fn peek_text(mut s: State, mut c: Conn, full: str, at: u64, char: ui.Rect) needs { std.sys.Fs } {
+    let (text, offset) = sentence_at(full, at)
+    let line = split(mut c, text, Origin.Lens)
+    let .Some(j) = word_at(line, offset) else { return }
+    peek_show(mut s, mut c, move line, j, char)
+}
+
+/// A spot with no text from the app: the word on the last strip read there, or a new read.
+priv fn peek_bare(mut s: State, mut c: Conn, x: f32, y: f32) needs { std.sys.Fs } {
+    s.peek.wx = x
+    s.peek.wy = y
+    let st = s.peek.strip
+    if st.w <= 0.0 || !st.inset(16.0).contains(x, y) { s.peek.want = true; return }
+    s.peek.want = false
+    let .Some(f) = lens_word_at(s.peek.scan, x - st.x, y - st.y, st.w) else { return }
+    let r = lens_word_rect(s.peek.scan, f, st.w) ?? ui.Rect.zero()
+    peek_show(mut s, mut c, s.peek.scan.lines[f.line].clone(), f.word, ui.Rect.new(r.x + st.x, r.y + st.y, r.w, r.h))
+}
+
+priv fn close_lens(mut s: State) {
+    s.lens.visible = false
+    s.lens.focus = .None
+    s.lens.hover = .None
+    s.lens.look = Look {}
+    s.lens.lines = []
+    s.lens.spots = []
+    if !(s.lens.status is Status.Busy { .. }) { s.lens.status = Status.Idle }
+}
+
+/// Splits every line again and looks again, after the dictionaries changed.
+priv fn relook(mut s: State, mut c: Conn) needs { std.sys.Fs } {
+    for i in 0..s.lines.len() { s.lines[i].words = c.words(s.lines[i].text) }
+    s.look = if s.query.is_empty() { look_focus(mut c, s.lines, s.focus) } else { look_query(mut c, s.query) }
+}
+
+priv fn pane_lines(s: State, pane: Pane) -> [Line] {
+    match pane { Pane.Reader => s.lines.view_of(), Pane.Panel => s.panel.lines.view_of(), Pane.Lens => s.lens.lines.view_of(), Pane.Peek => s.peek.lines.view_of() }
+}
+
+priv fn pane_focus(s: State, pane: Pane) -> Option<Focus> {
+    match pane { Pane.Reader => s.focus, Pane.Panel => s.panel.focus, Pane.Lens => s.lens.focus, Pane.Peek => s.peek.focus }
+}
+
+/// Looks at word `f` in `pane`, and clears any search there.
+priv fn pick(mut s: State, mut c: Conn, pane: Pane, f: Option<Focus>) needs { std.sys.Fs } {
+    match pane {
+        Pane.Reader => { s.focus = f; s.query = ""; s.look = look_focus(mut c, s.lines, f) },
+        Pane.Panel => { s.panel.focus = f; s.panel.query = ""; s.panel.look = look_focus(mut c, s.panel.lines, f) },
+        Pane.Lens => { s.lens.focus = f; s.lens.look = look_focus(mut c, s.lens.lines, f) },
+        Pane.Peek => { s.peek.focus = f; s.peek.look = look_focus(mut c, s.peek.lines, f) },
+    }
+}
+
+pub fn on(mut s: State, mut c: Conn, ctx: Ctx, jobs: std.sync.Channel<Job>, done: std.sync.Channel<Done>, move msg: Msg, mut cmds: ui.Cmds<Msg>)
+    needs { std.sys.Fs, ui.WindowHost, ui.desktop.Host, MacAx }
+{
+    match move msg {
+        Msg.Query { text } => {
+            s.query = text.clone()
+            s.look = if jisho.text.trimmed(text).is_empty() { look_focus(mut c, s.lines, s.focus) } else { look_query(mut c, text) }
+        },
+        Msg.PanelQuery { text } => {
+            s.panel.query = text.clone()
+            s.panel.look = if jisho.text.trimmed(text).is_empty() { look_focus(mut c, s.panel.lines, s.panel.focus) } else { look_query(mut c, text) }
+        },
+        Msg.Pick { pane, line, word } => pick(mut s, mut c, pane, .Some(Focus { line, word })),
+        Msg.Step { pane, delta } => {
+            let next = step(pane_lines(s, pane), pane_focus(s, pane), delta)
+            pick(mut s, mut c, pane, next)
+        },
+        Msg.Kanji { pane, character } => {
+            let card = c.kanji(character)
+            match pane { Pane.Reader => s.look.kanji = card, Pane.Panel => s.panel.look.kanji = card, Pane.Lens => s.lens.look.kanji = card, Pane.Peek => s.peek.look.kanji = card }
+        },
+        Msg.CloseKanji { pane } => match pane { Pane.Reader => s.look.kanji = .None, Pane.Panel => s.panel.look.kanji = .None, Pane.Lens => s.lens.look.kanji = .None, Pane.Peek => s.peek.look.kanji = .None },
+        Msg.Quick => {
+            let text = ui.engine.host_clipboard_read(ctx.host) ?? ""
+            match clip_line(text) {
+                .Some(t) => open_panel(mut s, mut c, t, Origin.Clipboard),
+                .None => {
+                    s.panel.lines = []
+                    s.panel.focus = .None
+                    s.panel.look = Look {}
+                    s.panel.lens = Status.Idle
+                    show_panel(mut s)
+                },
+            }
+            cmds.focus(ui.key("panel").child("query"))
+        },
+        Msg.Lens => {
+            if s.lens.visible { close_lens(mut s); return }
+            if s.lens.want || s.lens.status is Status.Busy { .. } { return }
+            // The panel and the card would be in the capture.
+            s.panel.visible = false
+            s.peek.visible = false
+            s.lens.want = true
+            s.lens.status = Status.Busy { message: "Freezing the screen" }
+        },
+        Msg.LensAt { x, y, w, h, down } => {
+            if s.lens.focus is .Some(_) && lens_card(s.lens, w, h).contains(x, y) { return }
+            let at = lens_word_at(s.lens, x, y, w)
+            if !down { s.lens.hover = at; return }
+            if at is .None && s.lens.focus is .None { close_lens(mut s); return }
+            pick(mut s, mut c, Pane.Lens, at)
+        },
+        Msg.LensBack => { if s.lens.focus is .Some(_) { pick(mut s, mut c, Pane.Lens, .None) } else { close_lens(mut s) } },
+        Msg.LensClose => close_lens(mut s),
+        Msg.Hover => {
+            hover_drain(s.peek.fd)
+            // Shift is in use, so the OCR models load now, before an app without text needs them.
+            if !s.peek.warm { s.peek.warm = true; let _ = jobs.try_send(Job.Warm) }
+            take_done(mut s, mut c, done)
+        },
+        Msg.PeekClose => s.peek.visible = false,
+        Msg.ToggleHover => { s.hover = !s.hover; if !s.hover { s.peek.visible = false }; s.rev += 1 },
+        Msg.AllowText => {
+            try { ui.desktop.open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")? } catch { _ => {} }
+        },
+        Msg.LensKeep => {
+            let i = s.lens.lines.len()
+            while i > 0 {
+                i -= 1
+                if has_japanese(s.lens.lines[i].text) { s.add_line(s.lens.lines[i].clone()) }
+            }
+            if s.lens.focus is .Some(f) { s.focus = .Some(f); s.look = look_focus(mut c, s.lines, s.focus) }
+            close_lens(mut s)
+            s.screen = Screen.Reader
+        },
+        Msg.ReadImage => {
+            let png: Option<Vec<u8>> = try { ui.desktop.clipboard_read_png()? } catch { _ => .None }
+            match move png {
+                .Some(bytes) => {
+                    s.panel.lens = Status.Busy { message: "Reading the image" }
+                    s.pending += 1
+                    let _ = jobs.try_send(Job.Read { png: move bytes })
+                },
+                .None => s.panel.lens = Status.Failed { message: "The clipboard holds no image" },
+            }
+            show_panel(mut s)
+        },
+        Msg.HidePanel => { s.panel.visible = false; s.panel.lens = Status.Idle },
+        Msg.Keep => {
+            for l in s.panel.lines { s.add_line(l.clone()) }
+            s.focus = s.panel.focus
+            s.look = look_focus(mut c, s.lines, s.focus)
+            s.screen = Screen.Reader
+        },
+        Msg.ToggleWatch => s.watch = !s.watch,
+        Msg.Night { on } => { s.night = on; s.rev += 1 },
+        Msg.Unit { unit } => { s.unit = unit; s.rev += 1 },
+        Msg.Copy { text } => { let _ = ui.WindowHost.clipboard_write(ctx.host, std.bytes.of_str(text)); s.clip = text.clone() },
+        Msg.RemoveLine { line } => {
+            if line < s.lines.len() {
+                try { let _ = s.lines.remove(line)? } catch { _ => {} }
+                s.focus = .None
+                s.rev += 1
+            }
+        },
+        Msg.ClearLines => { s.lines = []; s.focus = .None; s.look = Look {}; s.rev += 1 },
+        Msg.Tick => {
+            take_done(mut s, mut c, done)
+            watch_clipboard(mut s, mut c, ctx)
+        },
+        Msg.Show { screen } => {
+            s.screen = screen
+            if screen == Screen.Settings { s.books = c.books(); s.removing = .None; s.trusted = ax_trusted() }
+        },
+        Msg.Browse => {
+            let picked: Option<Vec<str>> = try {
+                ui.desktop.open_files(ui.desktop.OpenFileOptions { title: .Some("Add a Yomitan dictionary"), prompt: .Some("Add"), allowed_extensions: ["zip"] })?
+            } catch { _ => .None }
+            if picked is .Some(paths) { if !paths.is_empty() { s.import_path = paths[0].clone(); cmds.send(Msg.Import) } }
+        },
+        Msg.ImportPath { text } => s.import_path = text.clone(),
+        Msg.Import => {
+            let path = s.import_path.trim()
+            if path.is_empty() || s.import is Status.Busy { .. } { return }
+            s.import = Status.Busy { message: "Opening the archive" }
+            s.pending += 1
+            let _ = jobs.try_send(Job.Import { archive: path.clone() })
+        },
+        Msg.Enable { id, on } => { c.set_enabled(id, on); s.books = c.books(); relook(mut s, mut c) },
+        Msg.Shift { id, delta } => { c.move_book(id, delta); s.books = c.books(); relook(mut s, mut c) },
+        Msg.AskRemove { id } => s.removing = .Some(id),
+        Msg.KeepBook => s.removing = .None,
+        Msg.Remove { id } => { c.remove(id); s.removing = .None; s.books = c.books(); relook(mut s, mut c) },
+        Msg.Pet => {},
+        Msg.Quit => cmds.quit(),
+    }
+}

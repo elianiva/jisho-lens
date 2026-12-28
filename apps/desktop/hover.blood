@@ -1,0 +1,420 @@
+/// Hover lookup, as Yomitan scans a page: hold Shift over a word in any app and a card shows its
+/// entry. A thread watches the pointer and the key, reads the text under the pointer from the
+/// app's accessibility tree, and wakes the window loop through a pipe only when something changed,
+/// so an idle app draws nothing. Apps that give no text leave the app to read a strip of pixels.
+/// Only macOS has the calls; elsewhere the watcher never starts.
+namespace jisho.desktop
+
+@repr(C) @derive(Copy)
+pub struct CgPoint { pub x: f64, pub y: f64 }
+
+@repr(C) @derive(Copy)
+pub struct CgRect { pub x: f64, pub y: f64, pub w: f64, pub h: f64 }
+
+@repr(C) @derive(Copy)
+pub struct CfRange { pub location: i64, pub length: i64 }
+
+/// A pipe's read and write ends.
+@repr(C) @derive(Copy)
+pub struct Fds { pub read: i32, pub write: i32 }
+
+/// CoreGraphics, CoreFoundation, and the Accessibility API, which name every object by a pointer.
+@target(os: "macos")
+pub shareable extern service MacAx {
+    fn event_create(source: u64) -> u64 = "CGEventCreate";
+    fn event_location(event: u64) -> CgPoint = "CGEventGetLocation";
+    fn flags_state(state: i32) -> u64 = "CGEventSourceFlagsState";
+    fn since_last(state: i32, kind: u32) -> f64 = "CGEventSourceSecondsSinceLastEventType";
+    fn button_state(state: i32, button: u32) -> bool = "CGEventSourceButtonState";
+    fn main_display() -> u32 = "CGMainDisplayID";
+    fn display_bounds(display: u32) -> CgRect = "CGDisplayBounds";
+    fn release(object: u64) = "CFRelease";
+    fn type_of(object: u64) -> u64 = "CFGetTypeID";
+    fn string_type() -> u64 = "CFStringGetTypeID";
+    fn string_create(alloc: u64, @ptr bytes: [u8], n: i64, encoding: u32, external: bool) -> u64 = "CFStringCreateWithBytes";
+    fn string_length(s: u64) -> i64 = "CFStringGetLength";
+    fn string_char(s: u64, i: i64) -> u16 = "CFStringGetCharacterAtIndex";
+    fn string_bytes(s: u64, move range: CfRange, encoding: u32, loss: u8, external: bool, @ptr mut buf: [u8], max: i64, mut used: i64) -> i64 = "CFStringGetBytes";
+    fn number_value(n: u64, kind: i32, mut out: i64) -> bool = "CFNumberGetValue";
+    fn array_create(alloc: u64, @ptr values: [u64], n: i64, callbacks: u64) -> u64 = "CFArrayCreate";
+    fn system_wide() -> u64 = "AXUIElementCreateSystemWide";
+    fn set_timeout(element: u64, seconds: f32) -> i32 = "AXUIElementSetMessagingTimeout";
+    fn element_at(system: u64, x: f32, y: f32, mut out: u64) -> i32 = "AXUIElementCopyElementAtPosition";
+    fn pid_of(element: u64, mut pid: i32) -> i32 = "AXUIElementGetPid";
+    fn attribute(element: u64, name: u64, mut out: u64) -> i32 = "AXUIElementCopyAttributeValue";
+    fn param(element: u64, name: u64, arg: u64, mut out: u64) -> i32 = "AXUIElementCopyParameterizedAttributeValue";
+    fn value_type() -> u64 = "AXValueGetTypeID";
+    fn point_value(kind: u32, p: CgPoint) -> u64 = "AXValueCreate";
+    fn range_value(kind: u32, r: CfRange) -> u64 = "AXValueCreate";
+    fn rect_of(value: u64, kind: u32, mut out: CgRect) -> bool = "AXValueGetValue";
+    fn range_of(value: u64, kind: u32, mut out: CfRange) -> bool = "AXValueGetValue";
+    fn start_marker(range: u64) -> u64 = "AXTextMarkerRangeCopyStartMarker";
+    fn trusted() -> bool = "AXIsProcessTrusted";
+    fn getpid() -> i32 = "getpid";
+    fn pipe(mut fds: Fds) -> i32 = "pipe";
+    fn write(fd: i32, @ptr buf: [u8], n: u64) -> i64 = "write";
+    fn read(fd: i32, @ptr mut buf: [u8], n: u64) -> i64 = "read";
+}
+
+/// What the pointer found while Shift was held, in screen points from the main display's top left.
+pub enum Probe {
+    /// Text from the app under the pointer: its line, the byte offset of the character under the
+    /// pointer, and that character's box.
+    Text { text: str, offset: u64, x: f32, y: f32, char: ui.Rect }
+    /// An app that gives no text there, so the pixels must be read.
+    Bare { x: f32, y: f32 }
+    /// The pointer left the card and its word, or clicked somewhere else.
+    Away
+}
+
+/// The card as the watcher needs it: where it is, and the zone the pointer may cross without
+/// closing it.
+@derive(Copy)
+pub struct Card { pub on: bool = false, pub card: ui.Rect = ui.Rect.zero(), pub zone: ui.Rect = ui.Rect.zero() }
+
+/// The card's width, and the room its window keeps for it.
+pub const PEEK_W: f32 = 340.0
+pub const PEEK_H: f32 = 320.0
+/// The strip read around the pointer in an app that gives no text.
+pub const STRIP_W: f32 = 640.0
+pub const STRIP_H: f32 = 200.0
+/// How far the pointer may stray past the zone before the card closes.
+priv const STRAY: f32 = 48.0
+priv const GAP: f32 = 6.0
+priv const MARGIN: f32 = 8.0
+
+priv const COMBINED: i32 = 0i32
+priv const KEY_DOWN: u32 = 10u32
+priv const SHIFT: u64 = 0x20000u64
+/// Shift, Control, Option, and Command.
+priv const MODS: u64 = 0x1E0000u64
+priv const AX_POINT: u32 = 1u32
+priv const AX_RECT: u32 = 3u32
+priv const AX_RANGE: u32 = 4u32
+priv const UTF8: u32 = 0x08000100u32
+priv const CF_INDEX: i32 = 14i32
+/// The most UTF-16 units kept on each side of the character under the pointer.
+priv const REACH: i64 = 60
+
+/// Where the card goes for a word in box `word`, on a display whose visible part is `vis`, all in
+/// points from the top left: under the word's line, or over it when the line sits low.
+pub fn peek_place(word: ui.Rect, vis: ui.Rect, h: f32) -> (ui.Rect, bool) {
+    let x = std.num.max(vis.x + MARGIN, std.num.min(word.x - 24.0, vis.x + vis.w - PEEK_W - MARGIN))
+    let below = word.y + word.h + GAP
+    if below + h <= vis.y + vis.h - MARGIN { return (ui.Rect.new(x, below, PEEK_W, h), false) }
+    (ui.Rect.new(x, std.num.max(vis.y + MARGIN, word.y - GAP - h), PEEK_W, h), true)
+}
+
+/// The smallest box around `a` and `b`.
+pub fn hull(a: ui.Rect, b: ui.Rect) -> ui.Rect {
+    let x = std.num.min(a.x, b.x)
+    let y = std.num.min(a.y, b.y)
+    ui.Rect.new(x, y, std.num.max(a.x + a.w, b.x + b.w) - x, std.num.max(a.y + a.h, b.y + b.h) - y)
+}
+
+/// The strip read around `x`, `y`, kept on the display whose visible part is `vis`.
+pub fn strip_at(x: f32, y: f32, vis: ui.Rect) -> ui.Rect {
+    let w = std.num.min(STRIP_W, vis.w)
+    let h = std.num.min(STRIP_H, vis.h)
+    let left = std.num.max(vis.x, std.num.min(x - w / 2.0, vis.x + vis.w - w))
+    let top = std.num.max(vis.y, std.num.min(y - h / 2.0, vis.y + vis.h - h))
+    ui.Rect.new(left.floor(), top.floor(), w.floor(), h.floor())
+}
+
+priv fn free(object: u64) needs { MacAx } { if object != 0u64 { MacAx.release(object) } }
+
+priv fn cf(name: str) -> u64 needs { MacAx } {
+    let b = std.bytes.of_str(name)
+    MacAx.string_create(0u64, b, b.len().to_i64(), UTF8, false)
+}
+
+/// The attribute names the watcher asks for, made once.
+priv struct Names {
+    range_at: u64, string_for: u64, bounds_for: u64, count: u64, value: u64,
+    marker_at: u64, line: u64, marker_string: u64, between: u64, next: u64, prev: u64, marker_bounds: u64,
+}
+
+priv fn names() -> Names needs { MacAx } {
+    Names {
+        range_at: cf("AXRangeForPosition"), string_for: cf("AXStringForRange"), bounds_for: cf("AXBoundsForRange"), count: cf("AXNumberOfCharacters"),
+        value: cf("AXValue"), marker_at: cf("AXTextMarkerForPosition"), line: cf("AXLineTextMarkerRangeForTextMarker"),
+        marker_string: cf("AXStringForTextMarkerRange"), between: cf("AXTextMarkerRangeForUnorderedTextMarkers"),
+        next: cf("AXNextTextMarkerForTextMarker"), prev: cf("AXPreviousTextMarkerForTextMarker"), marker_bounds: cf("AXBoundsForTextMarkerRange"),
+    }
+}
+
+priv fn free_names(n: Names) needs { MacAx } {
+    for x in [n.range_at, n.string_for, n.bounds_for, n.count, n.value, n.marker_at, n.line, n.marker_string, n.between, n.next, n.prev, n.marker_bounds] { free(x) }
+}
+
+/// A parameterized attribute's value, or 0.
+priv fn ask(el: u64, name: u64, arg: u64) -> u64 needs { MacAx } {
+    if arg == 0u64 { return 0u64 }
+    let out: u64 = 0u64
+    if MacAx.param(el, name, arg, mut out) != 0i32 { return 0u64 }
+    out
+}
+
+priv fn rect_value(v: u64) -> Option<ui.Rect> needs { MacAx } {
+    if v == 0u64 || MacAx.type_of(v) != MacAx.value_type() { return .None }
+    let r = CgRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    if !MacAx.rect_of(v, AX_RECT, mut r) || (r.w <= 0.0 && r.h <= 0.0) { return .None }
+    .Some(ui.Rect.new(r.x.to_f32(), r.y.to_f32(), r.w.to_f32(), r.h.to_f32()))
+}
+
+priv fn is_string(v: u64) -> bool needs { MacAx } { v != 0u64 && MacAx.type_of(v) == MacAx.string_type() }
+
+priv fn is_break(c: u16) -> bool { c == 10u16 || c == 13u16 || c == 0x2028u16 || c == 0x2029u16 || c == 0xFFFCu16 }
+
+priv fn utf8(s: u64, range: CfRange) -> str needs { MacAx } {
+    let buf: [u8; 1024] = [0u8; 1024]
+    let used: i64 = 0
+    let _ = MacAx.string_bytes(s, range, UTF8, 0u8, false, mut buf, 1024, mut used)
+    try { std.text.from_utf8_slice(buf[0..used.to_u64()])? } catch { _ => "" }
+}
+
+/// The line of `s` around UTF-16 index `at`, and the byte offset of `at` in it.
+priv fn line_around(s: u64, at: i64) -> Option<(str, u64)> needs { MacAx } {
+    let n = MacAx.string_length(s)
+    if at < 0 || at >= n { return .None }
+    let lo = at
+    let hi = at
+    while lo > 0 && at - lo < REACH && !is_break(MacAx.string_char(s, lo - 1)) { lo -= 1 }
+    while hi < n && hi - at < REACH && !is_break(MacAx.string_char(s, hi)) { hi += 1 }
+    if hi <= at { return .None }
+    let head = utf8(s, CfRange { location: lo, length: at - lo })
+    let text = utf8(s, CfRange { location: lo, length: hi - lo })
+    if head.len() >= text.len() { return .None }
+    .Some((text, head.len()))
+}
+
+/// Native text views (TextEdit, Notes, Pages, most Cocoa apps) answer with character ranges.
+priv fn range_text(el: u64, p: CgPoint, n: Names) -> Option<(str, u64, ui.Rect)> needs { MacAx } {
+    let pv = MacAx.point_value(AX_POINT, p)
+    let rv = ask(el, n.range_at, pv)
+    free(pv)
+    if rv == 0u64 { return .None }
+    let r = CfRange { location: -1, length: 0 }
+    let got = MacAx.range_of(rv, AX_RANGE, mut r)
+    free(rv)
+    if !got || r.location < 0 { return .None }
+    let lo = std.num.max(0i64, r.location - REACH)
+    let want = CfRange { location: lo, length: r.location - lo + REACH + 1 }
+    let total: u64 = 0u64
+    if MacAx.attribute(el, n.count, mut total) == 0i32 && total != 0u64 {
+        let count: i64 = 0
+        if MacAx.number_value(total, CF_INDEX, mut count) && want.location + want.length > count { want = CfRange { location: lo, length: count - lo } }
+        free(total)
+    }
+    let wv = MacAx.range_value(AX_RANGE, want)
+    let text = ask(el, n.string_for, wv)
+    free(wv)
+    let ov = MacAx.range_value(AX_RANGE, CfRange { location: r.location, length: 1 })
+    let bv = ask(el, n.bounds_for, ov)
+    free(ov)
+    let out: Option<(str, u64, ui.Rect)> = .None
+    if is_string(text) && rect_value(bv) is .Some(box) {
+        if box.inset(-2.0).contains(p.x.to_f32(), p.y.to_f32()) && line_around(text, r.location - lo) is .Some((line, off)) { out = .Some((line, off, box)) }
+    }
+    free(text)
+    free(bv)
+    out
+}
+
+/// The box of the character between markers `a` and `b`.
+priv fn marker_box(el: u64, a: u64, b: u64, n: Names) -> Option<ui.Rect> needs { MacAx } {
+    if a == 0u64 || b == 0u64 { return .None }
+    let pair = MacAx.array_create(0u64, [a, b], 2, 0u64)
+    let range = ask(el, n.between, pair)
+    free(pair)
+    let box = ask(el, n.marker_bounds, range)
+    free(range)
+    let out = rect_value(box)
+    free(box)
+    out
+}
+
+/// WebKit views (Safari, Mail) answer with text markers. A marker sits between characters, and a
+/// busy page answers with the start of the element, so the character whose box holds the point
+/// wins, and none at all leaves the pixels to read.
+priv fn web_text(el: u64, p: CgPoint, n: Names) -> Option<(str, u64, ui.Rect)> needs { MacAx } {
+    let pv = MacAx.point_value(AX_POINT, p)
+    let m = ask(el, n.marker_at, pv)
+    free(pv)
+    if m == 0u64 { return .None }
+    let line = ask(el, n.line, m)
+    let text = ask(el, n.marker_string, line)
+    let start = if line == 0u64 { 0u64 } else { MacAx.start_marker(line) }
+    let pair = if start == 0u64 { 0u64 } else { MacAx.array_create(0u64, [start, m], 2, 0u64) }
+    let head = ask(el, n.between, pair)
+    let head_text = ask(el, n.marker_string, head)
+    let out: Option<(str, u64, ui.Rect)> = .None
+    if is_string(text) {
+        let at = if is_string(head_text) { MacAx.string_length(head_text) } else { 0 }
+        let x = p.x.to_f32()
+        let y = p.y.to_f32()
+        let next = ask(el, n.next, m)
+        let hit: Option<ui.Rect> = match marker_box(el, m, next, n) { .Some(r) => if r.inset(-0.5).contains(x, y) { .Some(r) } else { .None }, .None => .None }
+        if hit is .None && at > 0 {
+            let prev = ask(el, n.prev, m)
+            if marker_box(el, prev, m, n) is .Some(r) { if r.inset(-0.5).contains(x, y) { hit = .Some(r); at -= 1 } }
+            free(prev)
+        }
+        free(next)
+        if hit is .Some(box) { if line_around(text, at) is .Some((t, off)) { out = .Some((t, off, box)) } }
+    }
+    for x in [head_text, head, pair, start, text, line, m] { free(x) }
+    out
+}
+
+/// Chromium views (Chrome, Electron apps) answer neither, but a static text gives its value and
+/// each character's box, so the character whose box holds the point wins.
+priv fn static_text(el: u64, p: CgPoint, n: Names) -> Option<(str, u64, ui.Rect)> needs { MacAx } {
+    let v: u64 = 0u64
+    if MacAx.attribute(el, n.value, mut v) != 0i32 { return .None }
+    if !is_string(v) { free(v); return .None }
+    let len = MacAx.string_length(v)
+    let x = p.x.to_f32()
+    let y = p.y.to_f32()
+    let out: Option<(str, u64, ui.Rect)> = .None
+    if len > 0 && len <= 400 {
+        let all = MacAx.range_value(AX_RANGE, CfRange { location: 0, length: len })
+        let whole = ask(el, n.bounds_for, all)
+        free(all)
+        let near = match rect_value(whole) { .Some(r) => r.inset(-2.0).contains(x, y), .None => false }
+        free(whole)
+        let i: i64 = 0
+        while near && i < len {
+            let one = MacAx.range_value(AX_RANGE, CfRange { location: i, length: 1 })
+            let box = ask(el, n.bounds_for, one)
+            free(one)
+            let hit = rect_value(box)
+            free(box)
+            if hit is .Some(r) {
+                if r.inset(-0.5).contains(x, y) {
+                    if line_around(v, i) is .Some((t, off)) { out = .Some((t, off, r)) }
+                    break
+                }
+            }
+            i += 1
+        }
+    }
+    free(v)
+    out
+}
+
+/// What lies under `p`, or `.None` over this app's own windows.
+priv fn probe(system: u64, me: i32, p: CgPoint, n: Names) -> Option<Probe> needs { MacAx } {
+    let x = p.x.to_f32()
+    let y = p.y.to_f32()
+    let el: u64 = 0u64
+    if MacAx.element_at(system, x, y, mut el) != 0i32 || el == 0u64 { return .Some(Probe.Bare { x, y }) }
+    let pid: i32 = 0i32
+    let _ = MacAx.pid_of(el, mut pid)
+    if pid == me { free(el); return .None }
+    let found = range_text(el, p, n)
+    if found is .None { found = web_text(el, p, n) }
+    if found is .None { found = static_text(el, p, n) }
+    free(el)
+    match found {
+        .Some((text, offset, char)) => .Some(Probe.Text { text, offset, x, y, char }),
+        .None => .Some(Probe.Bare { x, y }),
+    }
+}
+
+priv fn wake(fd: i32) needs { MacAx } { let _ = MacAx.write(fd, [1u8], 1u64) }
+
+/// Watches the pointer until `cards` closes: every 16 ms it reads the pointer and the keys. While
+/// Shift alone is held and the pointer rests on a new spot, it probes there. Otherwise, with a
+/// card open, a click off the card or a walk away from it closes the card.
+pub fn hover_watch(cards: std.sync.Channel<Card>, out: std.sync.Sink<Done>, fd: i32) needs { MacAx, std.sys.Clock } {
+    if std.os.target_os() != 1u8 || fd < 0i32 { return }
+    let system = MacAx.system_wide()
+    let _ = MacAx.set_timeout(system, 0.25)
+    let n = names()
+    let me = MacAx.getpid()
+    let card = Card {}
+    let last = CgPoint { x: -1.0e9, y: -1.0e9 }
+    let probed = CgPoint { x: -1.0e9, y: -1.0e9 }
+    loop {
+        std.time.sleep(std.time.millis(16))
+        let closed = false
+        loop {
+            match cards.try_recv() {
+                .Ok(c) => card = c,
+                .Err(e) => { closed = e == std.sync.TryRecvError.Closed; break },
+            }
+        }
+        if closed { break }
+        let ev = MacAx.event_create(0u64)
+        if ev == 0u64 { continue }
+        let p = MacAx.event_location(ev)
+        free(ev)
+        let x = p.x.to_f32()
+        let y = p.y.to_f32()
+        // Shift alone and not while typing, so a capital letter opens nothing.
+        let typing = MacAx.since_last(COMBINED, KEY_DOWN) < 0.4
+        let held = (MacAx.flags_state(COMBINED) & MODS) == SHIFT && !typing
+        let still = (p.x - last.x).abs() < 1.0 && (p.y - last.y).abs() < 1.0
+        last = p
+        let on_card = card.on && card.card.contains(x, y)
+        if held {
+            let moved = (p.x - probed.x).abs() >= 1.0 || (p.y - probed.y).abs() >= 1.0
+            if !on_card && still && moved {
+                probed = p
+                if probe(system, me, p, n) is .Some(found) { let _ = out.try_send(Done.Probe { probe: found }); wake(fd) }
+            }
+            continue
+        }
+        probed = CgPoint { x: -1.0e9, y: -1.0e9 }
+        if !card.on { continue }
+        let clicked = MacAx.button_state(COMBINED, 0u32)
+        if (clicked && !on_card) || !card.zone.inset(-STRAY).contains(x, y) {
+            card = Card {}
+            let _ = out.try_send(Done.Probe { probe: Probe.Away })
+            wake(fd)
+        }
+    }
+    free_names(n)
+    free(system)
+}
+
+/// The pipe the watcher wakes the window loop through, as its read and write ends.
+pub fn hover_pipe() -> Option<Fds> needs { MacAx } {
+    if std.os.target_os() != 1u8 { return .None }
+    let fds = Fds { read: -1i32, write: -1i32 }
+    if MacAx.pipe(mut fds) != 0i32 { return .None }
+    .Some(fds)
+}
+
+/// Empties the pipe after a wake. The wake says bytes wait, so the read returns at once.
+pub fn hover_drain(fd: i32) needs { MacAx } {
+    if std.os.target_os() != 1u8 || fd < 0i32 { return }
+    let buf: [u8; 256] = [0u8; 256]
+    let _ = MacAx.read(fd, mut buf, 256u64)
+}
+
+/// The main display's height, which turns Cocoa's bottom-up frames top-down.
+pub fn main_height() -> f32 needs { MacAx } {
+    if std.os.target_os() != 1u8 { return 0.0 }
+    MacAx.display_bounds(MacAx.main_display()).h.to_f32()
+}
+
+/// The app in front, which gets the keys back when the lens closes, or 0 when macOS will not say.
+pub fn front_pid() -> i32 needs { MacAx } {
+    if std.os.target_os() != 1u8 { return 0i32 }
+    let system = MacAx.system_wide()
+    let name = cf("AXFocusedApplication")
+    let app: u64 = 0u64
+    let pid: i32 = 0i32
+    if MacAx.attribute(system, name, mut app) == 0i32 && app != 0u64 { let _ = MacAx.pid_of(app, mut pid); free(app) }
+    free(name)
+    free(system)
+    pid
+}
+
+/// Whether macOS lets this app read other apps' text.
+pub fn ax_trusted() -> bool needs { MacAx } {
+    if std.os.target_os() != 1u8 { return false }
+    MacAx.trusted()
+}

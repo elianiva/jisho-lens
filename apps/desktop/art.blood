@@ -1,0 +1,231 @@
+/// The Android app's drawn touches, traced from its Compose paths: the cat that peeks over the
+/// sheet, the loaf under the selected tab, the candy glyphs, and the flower by a dictionary's name.
+/// A canvas fills shapes with triangles, so each outline here is star-shaped around a middle point.
+namespace jisho.desktop
+
+/// Maps a shape's own grid onto the canvas: a point `(x, y)` lands on `(x * s + dx, y * s + dy)`.
+@derive(Copy)
+pub struct Grid { pub s: f32, pub dx: f32, pub dy: f32, pub flip: f32 = 0.0 }
+
+priv fn at(g: Grid, x: f32, y: f32) -> ui.canvas.Pt {
+    let fx = if g.flip > 0.0 { g.flip - x } else { x }
+    ui.canvas.Pt.new(fx * g.s + g.dx, y * g.s + g.dy)
+}
+
+/// The points of a cubic Bézier after `p0`, in `n` steps.
+priv fn cubic(mut out: Vec<ui.canvas.Pt>, p0: ui.canvas.Pt, p1: ui.canvas.Pt, p2: ui.canvas.Pt, p3: ui.canvas.Pt, n: u64) {
+    for i in 1..n + 1 {
+        let t = i.to_f32() / n.to_f32()
+        let u = 1.0 - t
+        let a = u * u * u
+        let b = 3.0 * u * u * t
+        let c = 3.0 * u * t * t
+        let d = t * t * t
+        out.push(ui.canvas.Pt.new(a * p0.x + b * p1.x + c * p2.x + d * p3.x, a * p0.y + b * p1.y + c * p2.y + d * p3.y))
+    }
+}
+
+priv fn quad(mut out: Vec<ui.canvas.Pt>, p0: ui.canvas.Pt, p1: ui.canvas.Pt, p2: ui.canvas.Pt, n: u64) {
+    for i in 1..n + 1 {
+        let t = i.to_f32() / n.to_f32()
+        let u = 1.0 - t
+        out.push(ui.canvas.Pt.new(u * u * p0.x + 2.0 * u * t * p1.x + t * t * p2.x, u * u * p0.y + 2.0 * u * t * p1.y + t * t * p2.y))
+    }
+}
+
+priv fn pt(x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(x, y) }
+
+/// Fills the closed outline `pts` with a fan of triangles from `mid`. The spokes from `mid` are
+/// drawn sharp and only the outline is antialiased, so no seams show between the triangles.
+pub fn fan(mut ctx: ui.canvas.Ctx, pts: [ui.canvas.Pt], mid: ui.canvas.Pt, ink: ui.Color) {
+    let n = pts.len()
+    let spokes = ui.engine.TRI_SHARP_AB | ui.engine.TRI_SHARP_CA
+    for i in 0..n { ctx.tri_solid(mid, pts[i], pts[(i + 1) % n], ink, spokes) }
+}
+
+/// A filled round dot.
+pub fn dot(mut ctx: ui.canvas.Ctx, c: ui.canvas.Pt, r: f32, ink: ui.Color) {
+    ctx.line(c, ui.canvas.Pt.new(c.x + 0.01, c.y), ui.canvas.StrokeStyle { width: r * 2.0, ink, caps: ui.CAP_ROUND })
+}
+
+/// A filled stadium from `a` to `b`, `w` across: an oval eye, a cheek, a slider bar.
+pub fn bar(mut ctx: ui.canvas.Ctx, a: ui.canvas.Pt, b: ui.canvas.Pt, w: f32, ink: ui.Color) {
+    ctx.line(a, b, ui.canvas.StrokeStyle { width: w, ink, caps: ui.CAP_ROUND })
+}
+
+priv fn round(w: f32, ink: ui.Color) -> ui.canvas.StrokeStyle { ui.canvas.StrokeStyle { width: w, ink, caps: ui.CAP_ROUND } }
+
+/// How the cat looks.
+@derive(Copy, Eq)
+pub enum Mood {
+    /// Round eyes with a glint.
+    Awake
+    /// Eyes shut in a smile, cheeks puffed: the pointer is on it.
+    Happy
+    /// Eyes shut downward, for an empty screen with nothing to read yet.
+    Sleepy
+}
+
+/// The cat on its 200 by 131 grid. `peek` joins its body to a sheet under it, as `rising` does in
+/// the Android app's `CatShapes`; otherwise it sits as a loaf. `fur` is the body's color and `look`
+/// moves the face sideways, -1 to 1.
+pub fn cat(mut ctx: ui.canvas.Ctx, g: Grid, fur: ui.Color, blush: ui.Color, ink: ui.Color, peek: bool, mood: Mood, look: f32) {
+    // Ears, the right one mirrored. M22 84 29 15c1-8 8-10 14-5l36 29 6 40Z
+    for side in 0..2u64 {
+        let e = if side == 0 { g } else { Grid { flip: 200.0, ..g } }
+        let ear: Vec<ui.canvas.Pt> = [at(e, 22.0, 84.0), at(e, 29.0, 15.0)]
+        cubic(mut ear, at(e, 29.0, 15.0), at(e, 30.0, 7.0), at(e, 37.0, 5.0), at(e, 43.0, 10.0), 5)
+        ear.push(at(e, 79.0, 39.0))
+        ear.push(at(e, 85.0, 79.0))
+        fan(mut ctx, ear, at(e, 50.0, 50.0), fur)
+        // M35 45 39 25q1-3 3.5-1L60 38q-14 1-25 7Z
+        let inside: Vec<ui.canvas.Pt> = [at(e, 35.0, 45.0), at(e, 39.0, 25.0)]
+        quad(mut inside, at(e, 39.0, 25.0), at(e, 40.0, 22.0), at(e, 42.5, 24.0), 3)
+        inside.push(at(e, 60.0, 38.0))
+        quad(mut inside, at(e, 60.0, 38.0), at(e, 46.0, 39.0), at(e, 35.0, 45.0), 3)
+        fan(mut ctx, inside, at(e, 45.0, 35.0), blush)
+    }
+    let body: Vec<ui.canvas.Pt> = []
+    if peek {
+        // M-14 131C2 131 9 122 9 106 9 58 46 32 100 32s91 26 91 74c0 16 7 25 23 25Z
+        body.push(at(g, -14.0, 131.0))
+        cubic(mut body, at(g, -14.0, 131.0), at(g, 2.0, 131.0), at(g, 9.0, 122.0), at(g, 9.0, 106.0), 5)
+        cubic(mut body, at(g, 9.0, 106.0), at(g, 9.0, 58.0), at(g, 46.0, 32.0), at(g, 100.0, 32.0), 12)
+        cubic(mut body, at(g, 100.0, 32.0), at(g, 154.0, 32.0), at(g, 191.0, 58.0), at(g, 191.0, 106.0), 12)
+        cubic(mut body, at(g, 191.0, 106.0), at(g, 191.0, 122.0), at(g, 198.0, 131.0), at(g, 214.0, 131.0), 5)
+        fan(mut ctx, body, at(g, 100.0, 112.0), fur)
+    } else {
+        // M100 131C40 131 9 130 9 101 9 57 46 32 100 32s91 25 91 69c0 29-31 30-91 30Z
+        body.push(at(g, 100.0, 131.0))
+        cubic(mut body, at(g, 100.0, 131.0), at(g, 40.0, 131.0), at(g, 9.0, 130.0), at(g, 9.0, 101.0), 8)
+        cubic(mut body, at(g, 9.0, 101.0), at(g, 9.0, 57.0), at(g, 46.0, 32.0), at(g, 100.0, 32.0), 12)
+        cubic(mut body, at(g, 100.0, 32.0), at(g, 154.0, 32.0), at(g, 191.0, 57.0), at(g, 191.0, 101.0), 12)
+        cubic(mut body, at(g, 191.0, 101.0), at(g, 191.0, 130.0), at(g, 160.0, 131.0), at(g, 100.0, 131.0), 8)
+        fan(mut ctx, body, at(g, 100.0, 90.0), fur)
+    }
+    let face = Grid { dx: g.dx + look * 7.0 * g.s, ..g }
+    let s = g.s
+    match mood {
+        Mood.Awake => for x in [64.0f32, 136.0] {
+            bar(mut ctx, at(face, x, 80.0), at(face, x, 84.0), 15.0 * s, ink)
+            dot(mut ctx, at(face, x + 2.5, 78.5), 2.6 * s, fur)
+        },
+        Mood.Happy => for x in [56.0f32, 128.0] {
+            ctx.quad_bezier(at(face, x, 84.0), at(face, x + 8.0, 74.0), at(face, x + 16.0, 84.0), round(5.0 * s, ink))
+        },
+        Mood.Sleepy => for x in [56.0f32, 128.0] {
+            ctx.quad_bezier(at(face, x, 81.0), at(face, x + 8.0, 89.0), at(face, x + 16.0, 81.0), round(5.0 * s, ink))
+        },
+    }
+    let puff = if mood == Mood.Happy { 1.25 } else { 1.0 }
+    for x in [43.0f32, 157.0] { bar(mut ctx, at(face, x - 4.0 * puff, 99.0), at(face, x + 4.0 * puff, 99.0), 12.0 * puff * s, blush) }
+    // M90 93q5 7 10 0 5 7 10 0
+    ctx.quad_bezier(at(face, 90.0, 93.0), at(face, 95.0, 100.0), at(face, 100.0, 93.0), round(4.0 * s, ink))
+    ctx.quad_bezier(at(face, 100.0, 93.0), at(face, 105.0, 100.0), at(face, 110.0, 93.0), round(4.0 * s, ink))
+}
+
+/// The height of the loaf's ears, as `LOAF_EARS` in the Android app's `AppRoot.kt`.
+pub const LOAF_EARS: f32 = 10.0
+
+/// A cat loaf filling `w` by `h`: a round body with an ear at each end of its flat back. It marks
+/// the selected tab on the rail, as `loafPath` does on Android.
+pub fn loaf(mut ctx: ui.canvas.Ctx, w: f32, h: f32, ink: ui.Color) {
+    let back = LOAF_EARS
+    let middle = back + (h - back) / 2.0
+    let pts: Vec<ui.canvas.Pt> = [pt(24.0, h)]
+    cubic(mut pts, pt(24.0, h), pt(9.0, h), pt(0.0, h - 9.0), pt(0.0, middle), 5)
+    cubic(mut pts, pt(0.0, middle), pt(0.0, middle - 7.0), pt(2.0, 19.0), pt(5.0, 15.0), 3)
+    pts.push(pt(8.0, 3.0))
+    cubic(mut pts, pt(8.0, 3.0), pt(9.0, 0.0), pt(12.0, -1.0), pt(14.0, 1.0), 3)
+    pts.push(pt(26.0, back))
+    pts.push(pt(w - 26.0, back))
+    pts.push(pt(w - 14.0, 1.0))
+    cubic(mut pts, pt(w - 14.0, 1.0), pt(w - 12.0, -1.0), pt(w - 9.0, 0.0), pt(w - 8.0, 3.0), 3)
+    pts.push(pt(w - 5.0, 15.0))
+    cubic(mut pts, pt(w - 5.0, 15.0), pt(w - 2.0, 19.0), pt(w, middle - 7.0), pt(w, middle), 3)
+    cubic(mut pts, pt(w, middle), pt(w, h - 9.0), pt(w - 9.0, h), pt(w - 24.0, h), 5)
+    fan(mut ctx, pts, pt(w / 2.0, middle + 2.0), ink)
+}
+
+/// The app's own glyphs on a 24 by 24 grid, from `CandyIcons.kt`. A canvas has no even-odd fill,
+/// so the holes are dots in `hole`, the color under the glyph.
+@derive(Copy, Eq)
+pub enum Glyph { Lookup, Read, Settings, Scan, Clip }
+
+pub fn glyph(mut ctx: ui.canvas.Ctx, kind: Glyph, size: f32, ink: ui.Color, hole: ui.Color) {
+    let g = Grid { s: size / 24.0, dx: 0.0, dy: 0.0 }
+    let s = g.s
+    match kind {
+        Glyph.Lookup => {
+            // A magnifier with the cat's ears and eyes.
+            ctx.line(at(g, 15.5, 15.5), at(g, 21.0, 21.0), round(3.8 * s, ink))
+            for side in 0..2u64 {
+                let e = if side == 0 { g } else { Grid { flip: 21.0, ..g } }
+                ctx.tri_solid(at(e, 3.6, 7.0), at(e, 3.9, 1.4), at(e, 9.0, 4.0), ink, 0u32)
+            }
+            dot(mut ctx, at(g, 10.5, 10.5), 8.0 * s, ink)
+            dot(mut ctx, at(g, 7.6, 10.7), 1.3 * s, hole)
+            dot(mut ctx, at(g, 13.4, 10.7), 1.3 * s, hole)
+        },
+        Glyph.Read => {
+            // An open book: two pages.
+            let left: Vec<ui.canvas.Pt> = [at(g, 11.0, 5.2)]
+            cubic(mut left, at(g, 11.0, 5.2), at(g, 8.6, 3.5), at(g, 5.3, 3.0), at(g, 2.2, 3.6), 4)
+            left.push(at(g, 1.0, 5.0))
+            left.push(at(g, 1.0, 18.2))
+            left.push(at(g, 2.7, 19.6))
+            cubic(mut left, at(g, 2.7, 19.6), at(g, 5.6, 19.1), at(g, 8.4, 19.6), at(g, 11.0, 21.2), 4)
+            fan(mut ctx, left, at(g, 6.0, 12.0), ink)
+            let right: Vec<ui.canvas.Pt> = []
+            for q in left { right.push(ui.canvas.Pt.new(size - q.x, q.y)) }
+            fan(mut ctx, right, ui.canvas.Pt.new(size - 6.0 * s, 12.0 * s), ink)
+        },
+        Glyph.Settings => {
+            // Two sliders with ring knobs.
+            bar(mut ctx, at(g, 3.0, 6.5), at(g, 21.0, 6.5), 3.0 * s, ink)
+            bar(mut ctx, at(g, 3.0, 17.5), at(g, 21.0, 17.5), 3.0 * s, ink)
+            for (x, y) in [(15.5f32, 6.5f32), (8.5f32, 17.5f32)] {
+                dot(mut ctx, at(g, x, y), 4.6 * s, hole)
+                ctx.arc(at(g, x, y), 3.3 * s, 0.0, 6.2831853, ui.canvas.StrokeStyle { width: 2.6 * s, ink })
+            }
+        },
+        Glyph.Scan => {
+            // A camera with the cat's ears.
+            for side in 0..2u64 {
+                let e = if side == 0 { g } else { Grid { flip: 24.0, ..g } }
+                ctx.tri_solid(at(e, 3.4, 8.0), at(e, 4.4, 2.2), at(e, 9.5, 6.5), ink, 0u32)
+            }
+            bar(mut ctx, at(g, 4.6, 14.2), at(g, 19.4, 14.2), 11.0 * s, ink)
+            ctx.line(at(g, 2.6, 14.2), at(g, 21.4, 14.2), ui.canvas.StrokeStyle { width: 11.0 * s, ink })
+            ctx.arc(at(g, 12.0, 14.0), 3.7 * s, 0.0, 6.2831853, ui.canvas.StrokeStyle { width: 2.6 * s, ink: hole })
+        },
+        Glyph.Clip => {
+            // A clipboard: a board with a clip on top.
+            bar(mut ctx, at(g, 12.0, 7.0), at(g, 12.0, 19.0), 16.0 * s, ink)
+            bar(mut ctx, at(g, 9.0, 3.6), at(g, 15.0, 3.6), 4.2 * s, ink)
+            bar(mut ctx, at(g, 8.5, 11.0), at(g, 15.5, 11.0), 2.2 * s, hole)
+            bar(mut ctx, at(g, 8.5, 15.0), at(g, 13.0, 15.0), 2.2 * s, hole)
+        },
+    }
+}
+
+/// The flower stamp from `Stamps.kt`: five round petals around a heart in `wash`.
+pub fn flower(mut ctx: ui.canvas.Ctx, size: f32, ink: ui.Color, wash: ui.Color) {
+    let u = size / 40.0
+    for i in 0..5u64 {
+        let angle = -1.5707963 + i.to_f32() * 6.2831853 / 5.0
+        dot(mut ctx, ui.canvas.Pt.new(20.0 * u + std.f32.cos(angle) * 9.0 * u, 20.0 * u + std.f32.sin(angle) * 9.0 * u), 7.5 * u, ink)
+    }
+    dot(mut ctx, ui.canvas.Pt.new(20.0 * u, 20.0 * u), 5.0 * u, wash)
+}
+
+/// A four-point sparkle, from `Stamps.kt`.
+pub fn sparkle(mut ctx: ui.canvas.Ctx, c: ui.canvas.Pt, r: f32, ink: ui.Color) {
+    let w = r * 0.28
+    let pts: [ui.canvas.Pt] = [
+        ui.canvas.Pt.new(c.x, c.y - r), ui.canvas.Pt.new(c.x + w, c.y - w), ui.canvas.Pt.new(c.x + r, c.y),
+        ui.canvas.Pt.new(c.x + w, c.y + w), ui.canvas.Pt.new(c.x, c.y + r), ui.canvas.Pt.new(c.x - w, c.y + w),
+        ui.canvas.Pt.new(c.x - r, c.y), ui.canvas.Pt.new(c.x - w, c.y - w),
+    ]
+    fan(mut ctx, pts, c, ink)
+}

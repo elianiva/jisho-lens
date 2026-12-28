@@ -1,0 +1,254 @@
+namespace jisho.desktop
+
+priv fn term(id: i64, dictionary: str, expression: str, reading: str, tags: str, term_tags: str, glossary: str) -> jisho.lookup.Term {
+    jisho.lookup.Term {
+        id, dictionary_id: 1, dictionary: dictionary.clone(), expression: expression.clone(), reading: reading.clone(), definition_tags: tags.clone(),
+        term_tags: term_tags.clone(), rules: "", score: 0.0, sequence: .None, parts: [], glossary: glossary.clone(), form: .None,
+    }
+}
+
+test "rows of one headword become one entry, with senses kept per dictionary in order" {
+    let terms = [
+        term(1, "JMdict", "見る", "みる", "1 v1 vt", "⭐ ichi", r#"["to see","to look"]"#),
+        term(2, "JMdict", "見る", "みる", "2 v1 vt", "⭐ ichi", r#"["to examine"]"#),
+        term(3, "JMdict", "観る", "みる", "1 v1", "", r#"["to watch"]"#),
+        term(4, "Jitendex", "見る", "みる", "v1", "", r#"["to view"]"#),
+    ]
+    // The core repeats the definition tags, sense number included, in `parts`.
+    terms[1].parts = ["v1", "2", "vt", "⭐"]
+    let found = entries(terms)
+    assert found.len() == 2
+    assert found[0].expression == "見る" && found[1].expression == "観る"
+    assert found[0].common && !found[1].common
+    assert found[0].sources.len() == 2
+    assert found[0].sources[0].dictionary == "JMdict" && found[0].sources[0].senses.len() == 2
+    assert found[0].sources[1].dictionary == "Jitendex"
+    // The sense number and the popularity mark have their own places, so no chip repeats them.
+    assert found[0].sources[0].senses[1].tags == ["v1", "vt"]
+    assert found[0].kanji == ["見"]
+    assert found[0].gist() == "to see"
+}
+
+test "a deinflected row keeps the text it came from and the rules on the way" {
+    let t = term(1, "JMdict", "食べる", "たべる", "v1", "", r#"["to eat"]"#)
+    t.rules = "v1"
+    t.parts = ["v1", "vt"]
+    // The core lists the rules from the surface back, with joining steps in parentheses.
+    t.form = .Some(jisho.text.Deinflection { original: "食べさせられた", text: "食べる", tags: ["v1"], reasons: ["past", "(unstressed infinitive)", "passive/potential", "causative"], forms: [] })
+    let found = entries([t])
+    assert found[0].from == "食べさせられた"
+    assert found[0].reasons == ["causative", "passive/potential", "past"]
+    // The rule class repeats the definition tag, so only `vt` joins it.
+    assert found[0].sources[0].senses[0].tags == ["v1", "vt"]
+}
+
+test "contrast matches the APCA reference values" {
+    let gray = ui.Color.srgb(136u8, 136u8, 136u8, 1.0)
+    let white = ui.Color.srgb(255u8, 255u8, 255u8, 1.0)
+    let a = contrast(gray, white)
+    let b = contrast(white, gray)
+    assert a > 63.0 && a < 63.12
+    assert b > 68.48 && b < 68.6
+}
+
+/// The Android app's rule: running text keeps Lc 75 on what it sits on, and labels Lc 60.
+test "both palettes keep text readable" {
+    for n in 0..UNITS.to_u64() {
+    for p in [Palette.paper(n.to_u8()), Palette.night(n.to_u8())] {
+        for ground in [p.sheet, p.card, p.raised, p.faint] {
+            assert contrast(p.ink, ground) >= 75.0
+            assert contrast(p.muted, ground) >= 60.0
+        }
+        for (strong, wash) in [(p.mint, p.mint_wash), (p.sky, p.sky_wash), (p.lilac, p.lilac_wash), (p.berry, p.berry_wash), (p.sun, p.sun_wash), (p.lime, p.lime_wash)] {
+            assert contrast(strong, wash) >= 60.0
+            assert contrast(strong, p.sheet) >= 60.0
+            assert contrast(p.ink, wash) >= 75.0
+        }
+        assert contrast(p.on_strong, p.mint) >= 60.0
+        assert contrast(p.ink, p.field) >= 60.0
+        for candy in [p.lemon, p.soda, p.melon, p.pink] { assert contrast(p.on_candy, candy) >= 60.0 }
+        assert contrast(p.on_nav, p.nav) >= 45.0
+    }
+    }
+}
+
+test "morae join small kana to the kana before" {
+    assert morae("きゃっきゃ") == ["きゃ", "っ", "きゃ"]
+    assert morae("ジャンプ") == ["ジャ", "ン", "プ"]
+    assert morae("たべる").len() == 3
+}
+
+test "pitch accent reads Yomitan's pitch data for the right reading" {
+    assert pitch_position(r#"{"reading":"たべる","pitches":[{"position":2}]}"#, "たべる") == .Some(2)
+    assert pitch_position(r#"{"reading":"はし","pitches":[{"position": 0}]}"#, "はし") == .Some(0)
+    assert pitch_position(r#"{"reading":"はし","pitches":[{"position":1}]}"#, "はじ") == .None
+    assert pitch_shape(2, 3) == PitchShape.Nakadaka
+    assert pitch_shape(3, 3) == PitchShape.Odaka
+    // Nakadaka たべる: low, high, low.
+    assert !is_high(1, 2) && is_high(2, 2) && !is_high(3, 2)
+    // Heiban: low, then high to the end.
+    assert !is_high(1, 0) && is_high(3, 0)
+}
+
+test "flow breaks rows before the item that would pass the width" {
+    let rows = flow([40.0f32, 40.0, 40.0], 100.0, 8.0)
+    assert rows.len() == 2
+    assert rows[0] == [0u64, 1]
+    assert rows[1] == [2u64]
+}
+
+test "only short Japanese text becomes a line" {
+    assert clip_line("  猫が好き\n") == .Some("猫が好き")
+    assert clip_line("hello world") is .None
+    assert clip_line("   ") is .None
+    let long = ""
+    for _ in 0..700u64 { long.push("猫") }
+    assert clip_line(long) is .None
+}
+
+priv fn line(text: str, known: [bool]) -> Line {
+    // One word per character, which is enough to test stepping.
+    let words: Vec<Word> = []
+    let at: u64 = 0
+    for k in known {
+        let d = std.text.decode_char(text, at)
+        words.push(Word { start: at, end: at + d.len, known: k })
+        at += d.len
+    }
+    Line { text: text.clone(), words, origin: Origin.Typed }
+}
+
+test "stepping skips unknown words and crosses into the next line" {
+    let lines = [line("猫が", [true, false]), line("犬と鳥", [true, false, true])]
+    assert step(lines, .None, 1) == .Some(Focus { line: 0, word: 0 })
+    assert step(lines, .None, -1) == .Some(Focus { line: 1, word: 2 })
+    assert step(lines, .Some(Focus { line: 0, word: 0 }), 1) == .Some(Focus { line: 1, word: 0 })
+    assert step(lines, .Some(Focus { line: 1, word: 0 }), 1) == .Some(Focus { line: 1, word: 2 })
+    assert step(lines, .Some(Focus { line: 1, word: 2 }), 1) == .Some(Focus { line: 1, word: 2 })
+    assert step(lines, .Some(Focus { line: 0, word: 0 }), -1) == .Some(Focus { line: 0, word: 0 })
+    assert step([line("。", [false])], .None, 1) is .None
+}
+
+test "a new line goes first, a repeat of the newest is dropped, and the focus follows its line" {
+    let s = State {}
+    s.add_line(line("猫", [true]))
+    s.focus = .Some(Focus { line: 0, word: 0 })
+    s.add_line(line("犬", [true]))
+    assert s.lines[0].text == "犬" && s.lines[1].text == "猫"
+    assert s.focus == .Some(Focus { line: 1, word: 0 })
+    let rev = s.rev
+    s.add_line(line("犬", [true]))
+    assert s.lines.len() == 2 && s.rev == rev
+    for i in 0..MAX_LINES + 5 { s.add_line(line("鳥$i", [true])) }
+    assert s.lines.len() == MAX_LINES
+}
+
+priv fn ocr_line(text: str, left: i64, top: i64, right: i64, bottom: i64, vertical: bool) -> jisho.ocr.Line {
+    jisho.ocr.Line { text: text.clone(), box: jisho.ocr.Box { left, top, right, bottom }, characters: [], vertical }
+}
+
+test "vertical columns read right to left, and horizontal rows keep their order" {
+    let columns = [ocr_line("いた", 10, 0, 30, 80, true), ocr_line("聞", 40, 40, 60, 80, true), ocr_line("彼女は", 40, 0, 60, 30, true)]
+    assert join_lines(columns) == "彼女は聞いた"
+    let rows = [ocr_line("Hello", 0, 0, 100, 20, false), ocr_line("world", 0, 30, 100, 50, false)]
+    assert join_lines(rows) == "Hello world"
+}
+
+test "the panel sits at the top right of the visible screen on either y axis" {
+    let d = ui.DisplayMetrics { frame: std.simd.f32x4.splat(0.0), visible: std.simd.f32x4.from_array([0.0, 40.0, 1440.0, 860.0]), safe_insets: std.simd.f32x4.splat(0.0), aux_top_left_w: 0.0, aux_top_right_w: 0.0, scale: 2.0, flags: 0u32 }
+    let bottom_up = panel_origin(d)
+    assert bottom_up.x == 1440.0 - PANEL_W - SPACE_LG
+    assert bottom_up.y == 40.0 + 860.0 - PANEL_H - SPACE_LG
+    d.flags = ui.DISPLAY_TOP_LEFT_ORIGIN
+    assert panel_origin(d).y == 40.0 + SPACE_LG
+}
+
+test "a tag name loses its romanized gloss" {
+    assert short_tag("noun (common) (futsuumeishi)") == "noun"
+    assert short_tag("Ichidan verb") == "Ichidan verb"
+}
+
+test "counts group their thousands" {
+    assert grouped(520771) == "520,771"
+    assert grouped(999) == "999"
+    assert grouped(1000) == "1,000"
+    assert grouped(-1234) == "-1,234"
+}
+
+test "a dictionary title loses its edition" {
+    assert short_title("JMdict [2026-12-28]") == "JMdict"
+    assert short_title("Jitendex") == "Jitendex"
+}
+
+/// 猫を食べた on a capture 1000 pixels wide: five 20-pixel characters from x 100, y 50 to 70.
+priv fn sample_lens(chars: u64) -> Lens {
+    let boxes = [jisho.ocr.Box { left: 100 + i.to_i64() * 100 / chars.to_i64(), top: 50, right: 100 + (i.to_i64() + 1) * 100 / chars.to_i64(), bottom: 70 } for i in 0..chars]
+    // 猫 0..3, を 3..6, 食べた 6..15
+    let words: Vec<Word> = [Word { start: 0, end: 3, known: true }, Word { start: 3, end: 6, known: false }, Word { start: 6, end: 15, known: true }]
+    Lens {
+        img_w: 1000, img_h: 600,
+        lines: [Line { text: "猫を食べた", words, origin: Origin.Lens }],
+        spots: [Spot { box: jisho.ocr.Box { left: 100, top: 50, right: 200, bottom: 70 }, chars: boxes }],
+    }
+}
+
+test "the lens finds the word under the pointer through its character boxes" {
+    let l = sample_lens(5)
+    // A window 500 points wide shows the capture at half size: 食 spans x 70 to 80.
+    assert lens_word_at(l, 75.0, 30.0, 500.0) == .Some(Focus { line: 0, word: 2 })
+    assert lens_word_at(l, 52.0, 30.0, 500.0) == .Some(Focus { line: 0, word: 0 })
+    // を is not a dictionary word, and a point off the line finds nothing.
+    assert lens_word_at(l, 65.0, 30.0, 500.0) == .None
+    assert lens_word_at(l, 75.0, 60.0, 500.0) == .None
+    // When the reader returns fewer boxes than characters, the nearest by share stands in.
+    assert lens_word_at(sample_lens(4), 95.0, 30.0, 500.0) == .Some(Focus { line: 0, word: 2 })
+    let r = lens_word_rect(l, Focus { line: 0, word: 2 }, 500.0) ?? ui.Rect.zero()
+    assert r.x == 70.0 && r.w == 30.0 && r.y == 25.0 && r.h == 10.0
+}
+
+test "the lens card sits beside the picked word's line, and inside the window" {
+    let l = Lens { focus: .Some(Focus { line: 0, word: 2 }), ..sample_lens(5) }
+    let right = lens_card(l, 1200.0, 800.0)
+    // 1.2 points a pixel: the line ends at x 240.
+    assert right.x > 255.9 && right.x < 256.1 && right.y == 84.0 && right.w == LENS_CARD_W
+    // At 4.8 points a pixel the line runs from x 480 to 960, too near the right edge, so the
+    // card goes on its left.
+    let far = Lens { img_w: 250, ..l }
+    let left = lens_card(far, 1200.0, 800.0)
+    assert left.x + left.w > 463.0 && left.x + left.w < 465.0
+    assert left.y + left.h <= 800.0 - 16.0
+}
+
+test "the hover card takes the word that holds the pointer's byte, and none on punctuation" {
+    // 食べさせられた。: the word covers bytes 0 to 21, the full stop 21 to 24 and is unknown.
+    let line = Line { text: "食べさせられた。", words: [Word { start: 0, end: 21, known: true }, Word { start: 21, end: 24, known: false }], origin: Origin.Lens }
+    assert word_at(line, 0) == .Some(0u64)
+    assert word_at(line, 18) == .Some(0u64)
+    assert word_at(line, 21) == .None
+}
+
+test "the hover card goes under a word, over one near the bottom, and stays on the display" {
+    let vis = ui.Rect.new(0.0, 25.0, 1280.0, 700.0)
+    let (under, above) = peek_place(ui.Rect.new(500.0, 300.0, 20.0, 24.0), vis, PEEK_H)
+    assert !above && under.y == 330.0 && under.x == 476.0
+    let (over, up) = peek_place(ui.Rect.new(1260.0, 600.0, 20.0, 24.0), vis, PEEK_H)
+    assert up && over.y + over.h == 594.0
+    assert over.x + over.w <= 1280.0 - 8.0
+}
+
+test "the strip around the pointer stays inside the display" {
+    let vis = ui.Rect.new(0.0, 25.0, 1280.0, 700.0)
+    let mid = strip_at(640.0, 400.0, vis)
+    assert mid.x == 320.0 && mid.y == 300.0 && mid.w == STRIP_W && mid.h == STRIP_H
+    let corner = strip_at(5.0, 30.0, vis)
+    assert corner.x == 0.0 && corner.y == 25.0
+    let far = strip_at(1279.0, 720.0, vis)
+    assert far.x + far.w == 1280.0 && far.y + far.h == 725.0
+}
+
+test "the hover card's header keeps only the sentence under the pointer" {
+    // 吾輩は猫である。 takes 24 bytes; 名 starts the next sentence.
+    assert sentence_at("吾輩は猫である。名前はまだ無い。どこで", 9) == ("吾輩は猫である。", 9u64)
+    assert sentence_at("吾輩は猫である。名前はまだ無い。どこで", 27) == ("名前はまだ無い。", 3u64)
+    assert sentence_at("吾輩は猫である。名前はまだ無い。どこで", 51) == ("どこで", 3u64)
+}
