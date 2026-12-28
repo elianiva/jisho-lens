@@ -4,14 +4,14 @@ A desktop app for reading Japanese on the computer. It calls `core` and `ocr` di
 
 The app has four parts:
 
-- Hover lookup works like Yomitan: hold ⇧ and point at a word in any app, and a small card shows its entry. The card follows the pointer from word to word and never takes focus. It closes when you move away, click elsewhere, or press Esc.
+- Hover lookup works like Yomitan: hold ⇧ (or ⌥, chosen in Settings) and point at a word in any app, and a small card shows its entry. The card follows the pointer from word to word and never takes focus. It closes when you move away, click elsewhere, or press Esc.
 - The reader window keeps the lines you read in a column on the left and shows the entries for the word you pick on the right. It also holds the dictionary list and the settings.
 - The quick panel floats in the top-right corner of the screen. Press ⌃⌥J, or copy Japanese text while the clipboard watcher runs, and the panel shows the first word. It does not take focus from the app you read in.
 - The lens freezes the whole screen under the pointer and finds every line with OCR, like the screen scan in the Android app. Use it for a manga page or a video frame. Press ⌃⌥L or click Scan in the rail.
 
 ## How hover lookup finds the text
 
-A thread checks the pointer and the modifier keys every 16 ms. It acts only while ⇧ is the only key held and no key went down in the last 0.4 s, so typing a capital letter opens nothing. It wakes the window loop through a pipe only when it finds something, so an idle app draws nothing.
+A thread checks the pointer and the modifier keys every 16 ms. It acts only while the scan key is the only modifier held and no key went down in the last 0.4 s, so typing a capital letter or an Option character opens nothing. It wakes the window loop through a pipe only when it finds something, so an idle app draws nothing.
 
 When the pointer rests on a new spot, the thread asks the app under it for the text there through the macOS Accessibility API:
 
@@ -26,7 +26,7 @@ Reading text from other apps needs the Accessibility permission. Settings shows 
 
 | Key | Where | Does |
 | --- | --- | --- |
-| hold ⇧ | any app | Looks up the word under the pointer |
+| hold ⇧ or ⌥ | any app | Looks up the word under the pointer |
 | ⌃⌥J | anywhere | Looks up the clipboard in the quick panel |
 | ⌃⌥L | anywhere | Opens the lens on the screen under the pointer |
 | ← → | lens, reader, panel | Step to the previous or next word |

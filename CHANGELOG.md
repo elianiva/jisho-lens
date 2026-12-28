@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- read Japanese on macOS with the new desktop app in `apps/desktop`. Hold ⇧ over a word in any app to see its entry, press ⌃⌥L to read a whole screen such as a manga page, or press ⌃⌥J to look up what you copied
+- read Japanese on macOS with the new desktop app in `apps/desktop`. Hold ⇧, or ⌥ if you choose it in Settings, over a word in any app to see its entry, press ⌃⌥L to read a whole screen such as a manga page, or press ⌃⌥J to look up what you copied
 
 ## [3.0.0] - 2026-12-28
 

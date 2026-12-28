@@ -67,10 +67,10 @@ pub enum Probe {
     Away
 }
 
-/// The card as the watcher needs it: where it is, and the zone the pointer may cross without
-/// closing it.
+/// The card as the watcher needs it: where it is, the zone the pointer may cross without
+/// closing it, and the scan key, as `scan_flag` gives it.
 @derive(Copy)
-pub struct Card { pub on: bool = false, pub card: ui.Rect = ui.Rect.zero(), pub zone: ui.Rect = ui.Rect.zero() }
+pub struct Card { pub on: bool = false, pub card: ui.Rect = ui.Rect.zero(), pub zone: ui.Rect = ui.Rect.zero(), pub key: u64 = SHIFT }
 
 /// The card's width, and the room its window keeps for it.
 pub const PEEK_W: f32 = 340.0
@@ -86,6 +86,7 @@ priv const MARGIN: f32 = 8.0
 priv const COMBINED: i32 = 0i32
 priv const KEY_DOWN: u32 = 10u32
 priv const SHIFT: u64 = 0x20000u64
+priv const OPTION: u64 = 0x80000u64
 /// Shift, Control, Option, and Command.
 priv const MODS: u64 = 0x1E0000u64
 priv const AX_POINT: u32 = 1u32
@@ -95,6 +96,9 @@ priv const UTF8: u32 = 0x08000100u32
 priv const CF_INDEX: i32 = 14i32
 /// The most UTF-16 units kept on each side of the character under the pointer.
 priv const REACH: i64 = 60
+
+/// The modifier flag of the scan key: Shift, as in Yomitan, or Option.
+pub fn scan_flag(option: bool) -> u64 { if option { OPTION } else { SHIFT } }
 
 /// Where the card goes for a word in box `word`, on a display whose visible part is `vis`, all in
 /// points from the top left: under the word's line, or over it when the line sits low.
@@ -325,7 +329,7 @@ priv fn probe(system: u64, me: i32, p: CgPoint, n: Names) -> Option<Probe> needs
 priv fn wake(fd: i32) needs { MacAx } { let _ = MacAx.write(fd, [1u8], 1u64) }
 
 /// Watches the pointer until `cards` closes: every 16 ms it reads the pointer and the keys. While
-/// Shift alone is held and the pointer rests on a new spot, it probes there. Otherwise, with a
+/// the scan key alone is held and the pointer rests on a new spot, it probes there. Otherwise, with a
 /// card open, a click off the card or a walk away from it closes the card.
 pub fn hover_watch(cards: std.sync.Channel<Card>, out: std.sync.Sink<Done>, fd: i32) needs { MacAx, std.sys.Clock } {
     if std.os.target_os() != 1u8 || fd < 0i32 { return }
@@ -334,6 +338,7 @@ pub fn hover_watch(cards: std.sync.Channel<Card>, out: std.sync.Sink<Done>, fd: 
     let n = names()
     let me = MacAx.getpid()
     let card = Card {}
+    let key = SHIFT
     let last = CgPoint { x: -1.0e9, y: -1.0e9 }
     let probed = CgPoint { x: -1.0e9, y: -1.0e9 }
     loop {
@@ -341,7 +346,7 @@ pub fn hover_watch(cards: std.sync.Channel<Card>, out: std.sync.Sink<Done>, fd: 
         let closed = false
         loop {
             match cards.try_recv() {
-                .Ok(c) => card = c,
+                .Ok(c) => { key = c.key; card = c },
                 .Err(e) => { closed = e == std.sync.TryRecvError.Closed; break },
             }
         }
@@ -352,9 +357,10 @@ pub fn hover_watch(cards: std.sync.Channel<Card>, out: std.sync.Sink<Done>, fd: 
         free(ev)
         let x = p.x.to_f32()
         let y = p.y.to_f32()
-        // Shift alone and not while typing, so a capital letter opens nothing.
+        // The scan key alone and not while typing, so a capital letter or an Option character
+        // opens nothing.
         let typing = MacAx.since_last(COMBINED, KEY_DOWN) < 0.4
-        let held = (MacAx.flags_state(COMBINED) & MODS) == SHIFT && !typing
+        let held = (MacAx.flags_state(COMBINED) & MODS) == key && !typing
         let still = (p.x - last.x).abs() < 1.0 && (p.y - last.y).abs() < 1.0
         last = p
         let on_card = card.on && card.card.contains(x, y)
@@ -370,7 +376,7 @@ pub fn hover_watch(cards: std.sync.Channel<Card>, out: std.sync.Sink<Done>, fd: 
         if !card.on { continue }
         let clicked = MacAx.button_state(COMBINED, 0u32)
         if (clicked && !on_card) || !card.zone.inset(-STRAY).contains(x, y) {
-            card = Card {}
+            card = Card { key }
             let _ = out.try_send(Done.Probe { probe: Probe.Away })
             wake(fd)
         }

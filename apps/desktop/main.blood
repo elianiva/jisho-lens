@@ -6,7 +6,7 @@ pub enum Win { Main, Panel, Lens, Peek }
 
 /// What the app remembers between runs.
 @derive(std.Json)
-priv struct Saved { watch: bool = true, night: bool = false, unit: u8 = 0u8, hover: bool = true, lines: Vec<str> = [] }
+priv struct Saved { watch: bool = true, night: bool = false, unit: u8 = 0u8, hover: bool = true, option_key: bool = false, lines: Vec<str> = [] }
 
 /// Where the app keeps its database and settings.
 pub fn data_dir() -> str needs { std.sys.Env } {
@@ -88,7 +88,7 @@ priv fn load(path: str) -> Saved needs { std.sys.Fs } {
 }
 
 priv fn save(path: str, s: State) needs { std.sys.Fs } {
-    let saved = Saved { watch: s.watch, night: s.night, unit: s.unit, hover: s.hover, lines: [l.text.clone() for l in s.lines] }
+    let saved = Saved { watch: s.watch, night: s.night, unit: s.unit, hover: s.hover, option_key: s.option_key, lines: [l.text.clone() for l in s.lines] }
     try { std.sys.write_text(path, std.json.encode(saved))? } catch { _ => {} }
 }
 
@@ -200,7 +200,7 @@ priv fn run(args: [str]) -> u8 needs { std.sys.Stdio, ui.WindowHost, ui.desktop.
     }
     defer Conn.close(move c)
     let saved = load(settings)
-    let s = State { watch: saved.watch, hover: saved.hover, night: saved.night, unit: if saved.unit < UNITS { saved.unit } else { 0u8 }, books: c.books() }
+    let s = State { watch: saved.watch, hover: saved.hover, option_key: saved.option_key, night: saved.night, unit: if saved.unit < UNITS { saved.unit } else { 0u8 }, books: c.books() }
     for i in 0..saved.lines.len() {
         let text = saved.lines[saved.lines.len() - 1 - i]
         s.add_line(Line { text: text.clone(), words: c.words(text), origin: Origin.Typed })
@@ -235,6 +235,8 @@ priv fn live(mut s: State, mut c: Conn, places: Places, settings: str, files: Fo
         // Whether the lens holds Esc and the arrows, and whether the hover card holds Esc.
         let grabbed = false
         let peek_grabbed = false
+        // The scan key the watcher holds, once the loop has sent it.
+        let sent_key: Option<bool> = .None
         let main_h = main_height()
         while r.next(
             mut s,
@@ -300,15 +302,20 @@ priv fn live(mut s: State, mut c: Conn, places: Places, settings: str, files: Fo
                     s.peek.above = above
                     s.peek.origin = .Some(ui.app.Point { x: card.x, y: main_h - card.y - card.h })
                     s.peek.visible = true
-                    let _ = cards.try_send(Card { on: true, card, zone: hull(s.peek.word.inset(-16.0), card) })
+                    let _ = cards.try_send(Card { on: true, card, zone: hull(s.peek.word.inset(-16.0), card), key: scan_flag(s.option_key) })
                     // The runner applied this turn's windows already, so the card shows on the next.
                     r.wake_now()
                 }
             }
             if s.peek.visible != peek_grabbed {
                 peek_grabbed = s.peek.visible
-                if !peek_grabbed { let _ = cards.try_send(Card {}) }
+                if !peek_grabbed { let _ = cards.try_send(Card { key: scan_flag(s.option_key) }) }
                 let _ = r.with_window(Win.Main, |mut sh| { grab_peek_key(mut sh, peek_grabbed) })
+            }
+            if sent_key != .Some(s.option_key) {
+                sent_key = .Some(s.option_key)
+                let zone = hull(s.peek.word.inset(-16.0), s.peek.card)
+                let _ = cards.try_send(Card { on: s.peek.visible, card: s.peek.card, zone, key: scan_flag(s.option_key) })
             }
             if s.lens.upload {
                 s.lens.upload = false

@@ -113,8 +113,10 @@ pub struct State {
     pub panel: Panel = Panel {},
     pub lens: Lens = Lens {},
     pub peek: Peek = Peek {},
-    /// Holding Shift over a word looks it up.
+    /// Holding the scan key over a word looks it up.
     pub hover: bool = true,
+    /// The scan key: Option when set, Shift otherwise.
+    pub option_key: bool = false,
     /// Whether macOS lets the app read other apps' text, checked when Settings opens.
     pub trusted: bool = false,
     /// Copied Japanese text becomes a line.
@@ -159,6 +161,7 @@ pub enum Msg {
     Hover
     PeekClose
     ToggleHover
+    ScanKey { option: bool }
     /// Opens the system settings where the app may read other apps' text.
     AllowText
     /// Reads the image on the clipboard.
@@ -532,6 +535,7 @@ pub fn on(mut s: State, mut c: Conn, ctx: Ctx, jobs: std.sync.Channel<Job>, done
         },
         Msg.PeekClose => s.peek.visible = false,
         Msg.ToggleHover => { s.hover = !s.hover; if !s.hover { s.peek.visible = false }; s.rev += 1 },
+        Msg.ScanKey { option } => { s.option_key = option; s.rev += 1 },
         Msg.AllowText => {
             try { ui.desktop.open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")? } catch { _ => {} }
         },

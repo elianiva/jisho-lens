@@ -495,6 +495,9 @@ priv fn keys_hint(mut v: ui.View<Msg>, k: Kit, key: str, keys: str, what: str) {
     }
 }
 
+/// The scan key as macOS draws it.
+priv fn scan_glyph(s: State) -> str { if s.option_key { "⌥" } else { "⇧" } }
+
 /// The hotkey names as the system writes them.
 priv fn quick_keys() -> str { if std.os.target_os() == 1u8 { "⌃⌥J" } else { "Ctrl+Alt+J" } }
 priv fn lens_keys() -> str { if std.os.target_os() == 1u8 { "⌃⌥L" } else { "Ctrl+Alt+L" } }
@@ -590,7 +593,7 @@ priv fn lines_column(mut v: ui.View<Msg>, k: Kit, s: State) {
                 cat_note(mut v, "cat", k, if s.watch { "Copy Japanese text" } else { "Clipboard is off" }, Mood.Sleepy, true)
                 if s.hotkeys {
                     v.col("keys", ui.Box { w: .Hug, gap: SPACE_SM }) { mut v =>
-                        if s.peek.fd >= 0i32 && s.hover { keys_hint(mut v, k, "hover", "⇧", "Look up a word under the pointer") }
+                        if s.peek.fd >= 0i32 && s.hover { keys_hint(mut v, k, "hover", scan_glyph(s), "Look up a word under the pointer") }
                         keys_hint(mut v, k, "quick", quick_keys(), "Look up the clipboard")
                         keys_hint(mut v, k, "lens", lens_keys(), "Read the screen")
                     }
@@ -802,8 +805,9 @@ priv fn settings_view(mut v: ui.View<Msg>, k: Kit, s: State) {
             v.text("t", "Keys", k.title)
             if s.peek.fd >= 0i32 {
                 v.row("hover", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
-                    keys_hint(mut v, k, "k", "⇧", "Look up a word under the pointer")
+                    keys_hint(mut v, k, "k", scan_glyph(s), "Look up a word under the pointer")
                     v.spacer("s", .Fill, .Fixed { pt: 1.0 })
+                    if s.hover { segments(mut v, k, "scan", [("Shift", !s.option_key, Msg.ScanKey { option: false }), ("Option", s.option_key, Msg.ScanKey { option: true })]) }
                     if s.hover && !s.trusted { pill(mut v, "allow", "Allow text from apps", k.pill, k.pill_text, Msg.AllowText) }
                     toggle(mut v, "on", s.hover, k, Msg.ToggleHover)
                 }

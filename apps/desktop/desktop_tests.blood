@@ -252,3 +252,9 @@ test "the hover card's header keeps only the sentence under the pointer" {
     assert sentence_at("吾輩は猫である。名前はまだ無い。どこで", 27) == ("名前はまだ無い。", 3u64)
     assert sentence_at("吾輩は猫である。名前はまだ無い。どこで", 51) == ("どこで", 3u64)
 }
+
+test "the scan key maps to macOS's Shift and Option flags" {
+    // kCGEventFlagMaskShift and kCGEventFlagMaskAlternate.
+    assert scan_flag(false) == 0x20000u64
+    assert scan_flag(true) == 0x80000u64
+}
