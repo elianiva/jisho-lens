@@ -1,28 +1,51 @@
 # Architecture
 
-## Modules
+## Layout
 
-| Module | What it holds |
+| Directory | What it holds | Language |
+| --- | --- | --- |
+| `core` | Dictionary import, storage, search, and word splitting | Blood |
+| `ocr` | Text detection and recognition with ONNX Runtime | Blood, with a C shim |
+| `bindings` | The C interface over `core` and `ocr`, and the Kotlin library that calls it through JNI | Blood, C, Kotlin |
+| `apps/android` | The Android app: Compose screens, the screen lens, and settings | Kotlin |
+| `apps/cli` | `jisho-dict`, which imports and searches dictionaries on a computer | Blood |
+| `website` | The Astro site at [lens.elianiva.com](https://lens.elianiva.com) | Astro |
+
+Apps depend on `core` and `ocr`, and never the other way around. An app in [Blood](https://blood-lang.org), such as `apps/cli`, uses those packages directly. The Android app uses `bindings`.
+
+`workspace.blood` lists the Blood packages. Gradle knows two modules: `:bindings`, a plain JVM library, and `:app`, which lives in `apps/android`.
+
+### Inside `core`
+
+| Directory | What it holds |
 | --- | --- |
-| `app` | The Android app: Compose screens, the screen lens, and settings |
-| `dictionary` | Import, search, segmentation, and deinflection |
-| `ocr` | Text detection and recognition with ONNX Runtime |
-| `cli` | A command that imports and searches dictionaries on a computer |
-| `website` | The Astro site at [lens.elianiva.com](https://lens.elianiva.com). Gradle does not read it |
+| `text` | Kana, romaji, furigana, conjugation rules, and the text that the search index stores |
+| `token` | The tokenizer, which reads the IPADIC model |
+| `glossary` | Plain text, senses, and word classes out of a definition's JSON |
+| `db` | The tables, and the dictionaries as a whole |
+| `yomitan` | The importer |
+| `lookup` | Lookup, search, and the words in a line |
+| `tools` | Scripts that generate the model and the rule tables |
 
-The `:dictionary` module is plain Kotlin/JVM. It has no Android imports. The Android app supplies a `SqliteDatabase` adapter over `androidx.sqlite`.
+### Between Kotlin and Blood
+
+`Dictionaries` and `Reader` in `bindings/src` hold the whole Kotlin API. A call passes a JSON request and gets JSON back. Text recognition passes the page's pixels in a direct buffer, without a copy. Offsets into a text count bytes in Blood and UTF-16 units in Kotlin, and `bindings.blood` converts them.
+
+One connection serves one thread. The app opens two: one imports, and the other keeps answering lookups meanwhile.
+
+`bindings/build.sh` compiles `libjisho.so`, once for the computer that runs the tests and once for the phone. Gradle runs it when a source has changed.
 
 ## Stack
 
-- Kotlin 2.5 and Jetpack Compose with Material 3 Expressive (`material3` 1.5)
+- Blood 0.0.25, with its `bsqlite` and `zip` packages, for the core
+- Kotlin 2.5 and Jetpack Compose with Material 3 Expressive (`material3` 1.5) for the Android app
 - ViewModel and StateFlow for screen state
 - Navigation Compose with type-safe routes
 - DataStore for settings and per-word notes
-- `androidx.sqlite` bundled SQLite behind the `:dictionary` interface
-- FTS4 with `unicode61` for search
-- The Assist API for the screen lens, and PP-OCRv5 mobile on ONNX Runtime for text recognition, in the pure JVM `:ocr` module
+- FTS5 with `unicode61` for search
+- The IPADIC model from Kuromoji 0.9.0 for word splitting (Apache-2.0)
+- The Assist API for the screen lens, and PP-OCRv5 mobile on ONNX Runtime for text recognition
 - Android `TextToSpeech`, using the installed offline Japanese voice
-- Kuromoji 0.9.0 with the IPADIC model for segmentation (Apache-2.0)
 - Gradle 9.9.4 and AGP 9.5.3
 
 ## Screen lens
@@ -31,7 +54,11 @@ The lens uses the Assist API, not screen sharing or an accessibility service, so
 
 ## Dictionary database
 
-The database mirrors Yomitan's object stores: `dictionaries`, `terms`, `term_meta`, `kanji`, `kanji_meta`, `tags`, and `media`. Glossaries keep their original JSON, structured content included, in 64 KiB zlib-compressed blocks. Each term stores the block, offset, and length. Databases from earlier builds have 4 MiB blocks; the app rewrites them in the background on its next start. FTS4 indexes expressions, readings, glosses, and kanji meanings. Japanese text is indexed one character per token, so partial input matches without an ICU tokenizer.
+The database has a table for each kind of row in a Yomitan archive: `terms`, `term_meta`, `kanji`, `tags`, and `media`, with `dictionaries` above them. Glossaries keep their original JSON, structured content included, in zlib-compressed blocks of about 64 KiB. Each term stores its block and byte range.
+
+Each dictionary has its own FTS5 tables, so that the app removes one by dropping a table. They index expressions, readings, glosses, and kanji meanings. Japanese text goes in as overlapping pairs of characters: 食べ物 becomes `食べ べ物 物`. Partial input matches without a list of words, and a pair matches far fewer rows than a single character would.
+
+The core reads only its own layout. When `VERSION` in `core/db/schema.blood` changes, readers import their dictionaries again. `bsqlite` implements SQLite in Blood, and no other SQLite engine may open the file while the app has it open.
 
 ## Downloaded components
 
@@ -41,7 +68,8 @@ A component is a part of the app that lives outside the APK. The only one today 
 
 ## Costs and limits
 
-- Segmentation loads the IPADIC model once per process (about 36 MB of heap) and adds about 13 MB to the APK.
+- The IPADIC model adds about 11 MB to the APK. The app unpacks it to a 29 MB file once, and maps that file into memory instead of loading it.
+- Blood compiles for Android 9 and later on `arm64-v8a`. It has no x86_64 target for Android.
 - The PP-OCRv5 mobile models add about 17 MB to the APK and run with ONNX Runtime, so OCR needs no Play services. The APK carries native code for `arm64-v8a` only.
 - The Anki action talks to AnkiDroid's content provider directly instead of through its LGPL-3.0 library.
 - The app keeps the last 1,000 words you looked up, each with up to four sentences it appeared in. Cloud backup leaves this history out.

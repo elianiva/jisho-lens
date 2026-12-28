@@ -39,7 +39,7 @@ and lookups run on the phone.
 
 ## Install
 
-You need Android 8.0 or later on a 64-bit ARM phone.
+You need Android 9 or later on a 64-bit ARM phone.
 
 1. Download `jisho-lens-<version>.apk` from the
    [releases page](https://github.com/elianiva/jisho-lens/releases).
@@ -165,16 +165,18 @@ Wadoku Pitch Accent.
 
 ## Build from source
 
-You need JDK 17 or later and Android SDK platform 37.2.
+You need JDK 17 or later, Android SDK platform 37.2, and Android NDK r27 or later
+from the SDK Manager.
 
 ```sh
+tools/install-blood.sh
 ./gradlew :app:installPreviewDebug
 ```
 
 This installs the preview app, which sits beside the stable one.
 [CONTRIBUTING.md](CONTRIBUTING.md) covers the tests,
 [docs/architecture.md](docs/architecture.md) explains how the app works, and
-[cli/README.md](cli/README.md) describes the dictionary tool for the command
+[apps/cli/README.md](apps/cli/README.md) describes the dictionary tool for the command
 line.
 
 ## Contributing

@@ -15,17 +15,27 @@ and docs.
 
 ## Set up the project
 
-You need JDK 17 or later and Android SDK platform 37.2. If your JDK is newer,
-Gradle downloads the Java 17 toolchain. Open the repository in Android Studio,
-or use the command line:
+You need:
+
+- JDK 17 or later. If yours is newer, Gradle downloads the Java 17 toolchain.
+- Android SDK platform 37.2 and Android NDK r27 or later. The build finds an NDK
+  from the SDK Manager. For another one, set `ANDROID_NDK_HOME`.
+- Python 3, and Clang 16 or later to run the core on your computer.
+
+Install the Blood compiler, which the core needs, then open the repository in
+Android Studio or use the command line:
 
 ```sh
+tools/install-blood.sh
 ./gradlew :app:installPreviewDebug
 ```
 
+The first build compiles the core, which takes a few minutes. Later builds
+compile it again only after you change `core/`, `ocr/`, or `bindings/`.
+
 The preview app has the ID `com.elianiva.preview`, so it installs beside the
-stable app, `com.elianiva`. Phones need a 64-bit ARM build. For an x86_64
-emulator, add `-Pabis=arm64-v8a,x86_64`.
+stable app, `com.elianiva`. The core has no x86_64 build for
+Android, so use a 64-bit ARM phone, or an emulator image that runs ARM code.
 
 [docs/architecture.md](docs/architecture.md) explains the modules, the lens, and
 the database.
@@ -33,12 +43,17 @@ the database.
 ## Run the checks
 
 ```sh
-./gradlew :dictionary:test :ocr:test :app:testPreviewDebugUnitTest
+core/tools/model.sh
+ocr/scripts/runtime.sh
+ONNXRUNTIME_LIB=ocr/build/libonnxruntime.so ~/blood/blood test
+./gradlew :bindings:test :app:testPreviewDebugUnitTest
 ./gradlew :app:lintStableRelease
 ```
 
-These tests run on the JVM and need no device. CI runs them on every pull
-request, except the `:ocr` tests, so run those yourself if you change `ocr/`.
+`blood test` covers `core/` and `ocr/`. `runtime.sh` downloads ONNX Runtime for
+the tests of `ocr/` on Linux. On a Mac, download version 1.32 and name its library
+in `ONNXRUNTIME_LIB`. No test needs a device, and CI runs them all on every pull
+request.
 
 ### Screenshots
 

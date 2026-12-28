@@ -1,12 +1,15 @@
 # Jisho Lens
 
-An Android dictionary app in Kotlin and Compose, with an Astro site in `website/`. Read [docs/architecture.md](docs/architecture.md) for the modules, the lens, and the database, and [CONTRIBUTING.md](CONTRIBUTING.md) for the changelog and license rules.
+A dictionary core in Blood, an Android app in Kotlin and Compose over it, and an Astro site in `website/`. Read [docs/architecture.md](docs/architecture.md) for the layout, the lens, and the database, and [CONTRIBUTING.md](CONTRIBUTING.md) for the changelog and license rules.
 
 ## Build and test
 
 - Compile while you edit: `./gradlew :app:compilePreviewDebugKotlin --console=plain -q`.
-- Run one test class: `./gradlew :app:testPreviewDebugUnitTest --tests '*LensOverlayTest*' --console=plain`. The other modules use `:dictionary:test` and `:ocr:test`. `cli` has no tests.
-- Before a push, run `./gradlew :dictionary:test :app:testPreviewDebugUnitTest --console=plain`. CI does not run `:ocr:test`, so run it when you change `ocr/`.
+- Run one test class: `./gradlew :app:testPreviewDebugUnitTest --tests '*LensOverlayTest*' --console=plain`. `apps/android` holds `:app`.
+- The core lives in `core/`, `ocr/`, and `bindings/`, written in [Blood](https://blood-lang.org). `tools/install-blood.sh` installs the compiler in `~/blood`. Run `~/blood/blood guide` for the language, which has changed since your training data.
+- Check Blood code while you edit: `~/blood/blood check`. Test it: `ONNXRUNTIME_LIB=ocr/build/libonnxruntime.so ~/blood/blood test`. `.agents/setup` downloads what the tests need.
+- Before a push, run those tests, then `./gradlew :bindings:test :app:testPreviewDebugUnitTest --console=plain`.
+- After you change the core, run `bindings/build.sh host` for `:bindings:test`, or `bindings/build.sh android` for an APK, before Gradle. Each takes 1 to 3 minutes and up to 2 GB of memory. Gradle runs them too, but both together can exceed a small orb.
 - Always name the flavor, `Preview` or `Stable`. `:app:compileDebugKotlin` is ambiguous and fails.
 - Run one Gradle command at a time. Commands in a small orb share 3 GB. If a build ends with exit 137 or "daemon disappeared", it ran out of memory: run `./gradlew --stop`, then the same command again.
 
@@ -24,7 +27,7 @@ An Android dictionary app in Kotlin and Compose, with an Astro site in `website/
 
 ## Emulator
 
-Use previews for how a screen looks. Use the emulator for what they cannot show: a cold start, the assistant gesture, permissions, and other apps such as AnkiDroid. It has no hardware acceleration and takes 3 to 7 minutes to boot. `.agents/android-emulator.sh` builds and installs the app, taps, and takes screenshots. Read [.agents/android-emulator.md](.agents/android-emulator.md) first.
+Use previews for how a screen looks. Use the emulator for a cold start, onboarding, and permissions. It cannot open a dictionary, so lookups, the lens, and AnkiDroid cards need a phone. It has no hardware acceleration and takes 3 to 7 minutes to boot. `.agents/android-emulator.sh` builds and installs the app, taps, and takes screenshots. Read [.agents/android-emulator.md](.agents/android-emulator.md) first.
 
 ## Design
 
