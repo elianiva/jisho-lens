@@ -1,0 +1,209 @@
+/// PP-OCRv5 mobile: a DBNet detector finds the lines, and an SVTR recognizer reads each line with
+/// CTC. The steps follow PaddleOCR's own pipeline, with one simplification: lines are upright boxes
+/// instead of rotated quadrilaterals, since text on a screen is not tilted.
+///
+/// The models come from `scripts/rec_argmax.py` and `scripts/pack_models.py`. The detector and the
+/// line model take the page as bytes and do their own resizing. The recognizer ends in ArgMax, so
+/// it answers the best class per step and not thousands of probabilities.
+namespace jisho.ocr
+
+/// ONNX Runtime, through `ort.c`.
+pub extern service Ort {
+    fn open(library: [u8], det: [u8], rec: [u8], line: [u8], threads: i32, mut why: [u8]) -> u64 = "jisho_ocr_open"
+    fn close(engine: u64) = "jisho_ocr_close"
+    fn detect(engine: u64, rgba: [u8], width: i64, height: i64, tw: i64, th: i64, mut map: [f32], mut why: [u8]) -> i32 = "jisho_ocr_detect"
+    fn read(engine: u64, rgba: [u8], width: i64, height: i64, left: i64, top: i64, right: i64, bottom: i64, vertical: i32, drawn: i64, mut strip: [f32], sw: i64, sh: i64, mut labels: [i64], mut why: [u8]) -> i64 = "jisho_ocr_read"
+}
+
+/// ONNX Runtime did not load, or refused a model or an image.
+@derive(Show)
+pub struct Error { pub message: str }
+
+/// A box in page pixels.
+@derive(Copy, Eq, Show)
+pub struct Box { pub left: i64, pub top: i64, pub right: i64, pub bottom: i64 }
+
+/// A page as RGBA bytes.
+pub struct Page { pub width: u64, pub height: u64, pub rgba: Vec<u8> }
+
+/// One line of text, with one box per character.
+pub struct Line { pub text: str, pub box: Box, pub characters: Vec<Box>, pub vertical: bool }
+
+/// The three loaded models and the characters that the recognizer's classes stand for. Several
+/// threads can read lines with one engine. Call `close` after the last of them.
+pub struct Engine { priv raw: u64, priv characters: Vec<str> }
+
+priv const MAX_SIDE: f32 = 2560.0
+priv const THRESH: f32 = 0.3
+priv const BOX_THRESH: f32 = 0.6
+priv const UNCLIP: f32 = 1.5
+priv const MIN_SIZE: u64 = 3
+priv const MAX_BOXES: u64 = 1000
+priv const ROW_TOLERANCE: i64 = 10
+priv const STRIP_HEIGHT: i64 = 48
+priv const STRIP_MIN: i64 = 320
+priv const STRIP_MAX: i64 = 3200
+
+priv fn reason(buffer: [u8]) -> Error {
+    let n: u64 = 0
+    while n < buffer.len && buffer[n] != 0 { n += 1 }
+    Error { message: std.text.from_utf8_lossy(buffer[0..n]) }
+}
+
+/// Loads the models. `library` names ONNX Runtime's shared library, and `characters` holds one
+/// character per line.
+pub fn Engine.open(library: str, det: [u8], rec: [u8], line: [u8], characters: str, threads: i32) -> Engine needs { Ort } fails { Error } {
+    let name = std.bytes.Bytes.with_capacity(library.len + 1)
+    name.push_str(library)
+    name.push_byte(0)
+    let why: [u8; 512] = [0u8; 512]
+    let raw = Ort.open(name.view_of(), det, rec, line, threads, mut why)
+    if raw == 0 { fail reason(why) }
+    Engine { raw, characters: [c.clone() for c in characters.split("\n") if !c.is_empty()] }
+}
+
+pub fn Engine.close(e: Engine) needs { Ort } { Ort.close(e.raw) }
+
+priv fn round(v: f32) -> i64 { (v + 0.5).floor().to_i64() }
+priv fn clamp(v: i64, high: u64) -> i64 { std.num.max(0i64, std.num.min(v, high.to_i64())) }
+
+/// Finds the lines of a page in reading order. The detector sees the page at `scale` of its size.
+/// Screen text is sharp, so half scale still finds it and takes about a third of the time.
+pub fn Engine.detect(e: Engine, page: Page, scale: f32) -> Vec<Box> needs { Ort } fails { Error } {
+    let (pw, ph) = (page.width.to_f32(), page.height.to_f32())
+    let ratio = std.num.min(scale, MAX_SIDE / std.num.max(pw, ph))
+    let w = std.num.max(32i64, round(pw * ratio / 32.0) * 32).to_u64()
+    let h = std.num.max(32i64, round(ph * ratio / 32.0) * 32).to_u64()
+    let map: Vec<f32> = Vec.filled(w * h, 0.0)
+    let why: [u8; 512] = [0u8; 512]
+    if Ort.detect(e.raw, page.rgba, page.width.to_i64(), page.height.to_i64(), w.to_i64(), h.to_i64(), mut map, mut why) == 0 { fail reason(why) }
+    reading_order(regions(map, w, h, page))
+}
+
+/// Each connected region above `THRESH` becomes one line box, as in PaddleOCR's DBPostProcess.
+priv fn regions(map: [f32], w: u64, h: u64, page: Page) -> Vec<Box> {
+    let seen: Vec<bool> = Vec.filled(w * h, false)
+    let stack: Vec<u64> = []
+    let boxes: Vec<Box> = []
+    for start in 0..w * h {
+        if seen[start] || map[start] <= THRESH { continue }
+        let (x0, y0, x1, y1) = (w, h, 0u64, 0u64)
+        stack.push(start)
+        seen[start] = true
+        while !stack.is_empty() {
+            let p = stack[stack.len() - 1]
+            stack.truncate(stack.len() - 1)
+            let (x, y) = (p % w, p / w)
+            x0 = std.num.min(x0, x)
+            x1 = std.num.max(x1, x)
+            y0 = std.num.min(y0, y)
+            y1 = std.num.max(y1, y)
+            for ny in (if y == 0 { 0 } else { y - 1 })..std.num.min(y + 2, h) {
+                for nx in (if x == 0 { 0 } else { x - 1 })..std.num.min(x + 2, w) {
+                    let n = ny * w + nx
+                    if !seen[n] && map[n] > THRESH { seen[n] = true; stack.push(n) }
+                }
+            }
+        }
+        if std.num.min(x1 - x0, y1 - y0) < MIN_SIZE { continue }
+        let sum: f32 = 0.0
+        for y in y0..y1 + 1 { for x in x0..x1 + 1 { sum += map[y * w + x] } }
+        if sum / ((x1 - x0 + 1) * (y1 - y0 + 1)).to_f32() < BOX_THRESH { continue }
+        // The detector draws a shrunk core of each line. Grow it back by the same rule.
+        let (bw, bh) = ((x1 - x0).to_f32(), (y1 - y0).to_f32())
+        let grow = bw * bh * UNCLIP / (2.0 * (bw + bh))
+        let (fx, fy) = (page.width.to_f32() / w.to_f32(), page.height.to_f32() / h.to_f32())
+        boxes.push(Box {
+            left: clamp(round((x0.to_f32() - grow) * fx), page.width), top: clamp(round((y0.to_f32() - grow) * fy), page.height),
+            right: clamp(round((x1.to_f32() + grow) * fx), page.width), bottom: clamp(round((y1.to_f32() + grow) * fy), page.height),
+        })
+        if boxes.len() >= MAX_BOXES { break }
+    }
+    boxes
+}
+
+/// Top to bottom, then left to right among boxes on about the same row: a box within
+/// `ROW_TOLERANCE` pixels of a row's first top joins that row. Drops empty boxes.
+pub fn reading_order(boxes: [Box]) -> Vec<Box> {
+    let by_top = [b for b in boxes if b.right > b.left && b.bottom > b.top]
+    by_top.sort_by { a, b => a.top.cmp(b.top) }
+    let out: Vec<Box> = []
+    let start: u64 = 0
+    while start < by_top.len() {
+        let row: Vec<Box> = []
+        let first = by_top[start].top
+        while start < by_top.len() && by_top[start].top - first < ROW_TOLERANCE { row.push(by_top[start]); start += 1 }
+        row.sort_by { a, b => a.left.cmp(b.left) }
+        for b in row { out.push(b) }
+    }
+    out
+}
+
+/// Where a line sits in the recognizer's input: `drawn` columns of it, padded to `width`.
+@derive(Copy)
+priv struct Plan { vertical: bool, along: i64, drawn: i64, width: i64 }
+
+/// A tall box is a vertical line. PaddleOCR turns it a quarter turn counterclockwise, so its first
+/// character comes to the left and the line reads left to right. A line keeps its aspect ratio, and
+/// a short one is padded to `STRIP_MIN`.
+priv fn plan(b: Box) -> Plan {
+    let (cw, ch) = (b.right - b.left, b.bottom - b.top)
+    let vertical = ch.to_f32() / cw.to_f32() >= 1.5
+    let along = if vertical { ch } else { cw }
+    let ratio = along.to_f32() / (if vertical { cw } else { ch }).to_f32()
+    let high = STRIP_HEIGHT.to_f32()
+    let width = (high * std.num.max(STRIP_MIN.to_f32() / high, ratio)).to_i64()
+    if width > STRIP_MAX { return Plan { vertical, along, drawn: STRIP_MAX, width: STRIP_MAX } }
+    Plan { vertical, along, drawn: std.num.min(width, (high * ratio).ceil().to_i64()), width }
+}
+
+/// Reads the line in `box`, or `.None` when it holds no text. Safe to call from several threads.
+pub fn Engine.read(e: Engine, page: Page, box: Box) -> Option<Line> needs { Ort } fails { Error } {
+    let p = plan(box)
+    let strip: Vec<f32> = Vec.filled((3 * STRIP_HEIGHT * p.width).to_u64(), 0.0)
+    let labels: Vec<i64> = Vec.filled(p.width.to_u64(), 0)
+    let why: [u8; 512] = [0u8; 512]
+    let steps = Ort.read(
+        e.raw, page.rgba, page.width.to_i64(), page.height.to_i64(), box.left, box.top, box.right, box.bottom,
+        if p.vertical { 1 } else { 0 }, p.drawn, mut strip, p.width, STRIP_HEIGHT, mut labels, mut why,
+    )
+    if steps < 0 { fail reason(why) }
+    decode(e.characters, labels.view_of()[0..steps.to_u64()], box, p)
+}
+
+priv struct Seen { label: i64, center: f32 }
+
+/// CTC over the best class at each step: repeats collapse, and blanks (class 0) drop.
+priv fn decode(characters: [str], best: [i64], box: Box, p: Plan) -> Option<Line> {
+    let seen: Vec<Seen> = []
+    let start: u64 = 0
+    for t in 1..best.len + 1 {
+        if t < best.len && best[t] == best[start] { continue }
+        if best[start] != 0 { seen.push(Seen { label: best[start], center: (start + t).to_f32() / 2.0 }) }
+        start = t
+    }
+    // Each character spans from halfway to its neighbour on one side to halfway on the other, in
+    // input columns, then back along the line on the page.
+    let step = p.width.to_f32() / best.len.to_f32()
+    let drawn = p.drawn.to_f32()
+    let scale = p.along.to_f32() / drawn
+    let text = ""
+    let boxes: Vec<Box> = []
+    for i in 0..seen.len() {
+        // The class after the last character means a space, which gets no box.
+        let at = (seen[i].label - 1).to_u64()
+        if at >= characters.len || characters[at].trim().is_empty() { continue }
+        let c = seen[i].center * step
+        let (from, to) = (0f32, drawn)
+        let (first, last) = (i == 0, i + 1 == seen.len())
+        // The first and last characters mirror the gap to their one neighbour.
+        if !first { from = (seen[i - 1].center * step + c) / 2.0 } else if !last { from = c - (seen[i + 1].center * step - c) / 2.0 }
+        if !last { to = (seen[i + 1].center * step + c) / 2.0 } else if !first { to = c + (c - seen[i - 1].center * step) / 2.0 }
+        let low = (std.num.max(from, 0.0) * scale).floor().to_i64()
+        let high = (std.num.min(to, drawn) * scale).ceil().to_i64()
+        let place = if p.vertical { Box { top: box.top + low, bottom: box.top + high, ..box } } else { Box { left: box.left + low, right: box.left + high, ..box } }
+        text.push(characters[at])
+        for _c: u32 in characters[at].chars() { boxes.push(place) }
+    }
+    if text.is_empty() { .None } else { .Some(Line { text, box, characters: boxes, vertical: p.vertical }) }
+}

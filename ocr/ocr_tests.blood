@@ -1,0 +1,61 @@
+namespace jisho.ocr
+
+/// Tests run on the ONNX Runtime library that `ONNXRUNTIME_LIB` names.
+priv fn engine() -> Engine needs { Ort, std.sys.Fs, std.sys.Env } fails { std.sys.IoError, std.Malformed, Error } {
+    let models = "app/src/main/assets/ocr"
+    Engine.open(
+        std.sys.Env.var("ONNXRUNTIME_LIB") ?? "libonnxruntime.so", std.sys.Fs.read("$models/det.onnx")?, std.sys.Fs.read("$models/rec.onnx")?,
+        std.sys.Fs.read("$models/line.onnx")?, std.sys.Fs.read_text("$models/dict.txt")?, 2,
+    )?
+}
+
+/// Reads the page and returns the line that starts with `start`.
+priv fn line(name: str, scale: f32, start: str) -> Line needs { Ort, std.sys.Fs, std.sys.Env } fails { std.sys.IoError, std.Malformed, Error, image.Error } {
+    let e = engine()?
+    defer Engine.close(e)
+    let picture = image.decode(std.sys.Fs.read("ocr/testdata/$name")?, image.Caps.default())?
+    let page = Page { width: picture.w.to_u64(), height: picture.h.to_u64(), rgba: picture.pixels.clone() }
+    for box in e.detect(page, scale)? {
+        if e.read(page, box)? is .Some(found) { if found.text.starts_with(start) { return found } }
+    }
+    fail Error { message: "no line starts with $start" }
+}
+
+priv fn at(left: i64, top: i64) -> Box { Box { left, top, right: left + 10, bottom: top + 16 } }
+priv fn middle(low: i64, high: i64) -> i64 { (low + high) / 2 }
+
+test "a horizontal line reads in full, with each character's box over that character" {
+    provide { Ort, std.sys.SystemFs, std.sys.SystemEnv } {
+        let found = line("horizontal.png", 1.0, "国際")?
+        assert found.text == "国際連合安全保障理事会は緊急会合を開いた。"
+        assert !found.vertical && found.characters.len() == 21
+        // 保, the seventh character, spans x 279 to 321 in the picture.
+        let x = middle(found.characters[6].left, found.characters[6].right)
+        assert x >= 279 && x <= 321
+    }
+}
+
+test "a vertical column reads top to bottom, with boxes down the column" {
+    provide { Ort, std.sys.SystemFs, std.sys.SystemEnv } {
+        // The app reads at half scale.
+        for scale in [1.0f32, 0.5] {
+            let found = line("vertical.png", scale, "吾輩は猫である")?
+            assert found.vertical
+            // 猫, the fourth character, spans y 172 to 222 in the picture.
+            let y = middle(found.characters[3].top, found.characters[3].bottom)
+            assert y >= 172 && y <= 222
+        }
+    }
+}
+
+test "boxes sort into rows" {
+    let rows = reading_order([at(50, 4), at(10, 0), at(0, 30), at(30, 10), Box { left: 5, top: 0, right: 5, bottom: 9 }])
+    assert [b.left for b in rows] == [10, 50, 30, 0]
+}
+
+test "a model that does not load gives a reason" {
+    provide { Ort } {
+        let opened: Result<Engine, Error> = try { Engine.open("/none.so", [], [], [], "", 1)? }
+        assert opened is .Err(e) && e.message.contains("none.so")
+    }
+}

@@ -1,0 +1,12 @@
+/// Finds and reads the text on a screen or in a photo.
+Package {
+    name: "jisho.ocr"
+    src: "."
+    ffi: Ffi {
+        symbols: ["jisho_ocr_*"]
+        common: Link { c_sources: ["ort.c"], c_flags: ["-O2"] }
+        linux: Link { libs: ["dl"] }
+    }
+    test_caps: [.Fs, .Env]
+    test_deps: [Dep { name: "image", source: .Blood }]
+}
