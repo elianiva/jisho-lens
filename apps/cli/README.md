@@ -2,9 +2,9 @@
 
 `jisho-dict` imports Yomitan dictionary archives into one SQLite file. It accepts every bank a Yomitan dictionary can hold: terms, kanji, term metadata (frequency and pitch), kanji metadata, tags, media, and `styles.css`.
 
-Build it with `BLOOD_CC=clang blood build jisho.cli.main -o jisho-dict`.
+Build it with `~/blood/blood build jisho.cli.main -o jisho-dict`.
 
-`lookup` splits long text into words with a tokenizer model. `core/tools/pack_ipadic.py` writes that model to `ipadic.bin`. The tool reads `ipadic.bin` from the current directory, or the path that `--model` gives.
+`lookup` splits long text into words with a tokenizer model. `core/tools/model.sh` writes that model to `core/build/ipadic.bin`. Name it with `--model`, or run the tool from the directory that holds it.
 
 ```sh
 jisho-dict import JMdict_english.zip --db jisho_lens.db
