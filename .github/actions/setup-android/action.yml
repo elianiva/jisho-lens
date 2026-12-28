@@ -1,5 +1,5 @@
 name: Set up the Android build
-description: JDK 17, the Android SDK packages the app compiles against, and the Gradle caches. Check out the repository first.
+description: JDK 17, the Android SDK packages the app compiles against, the Blood compiler for the core, and the Gradle caches. Check out the repository first.
 
 runs:
   using: composite
@@ -10,5 +10,11 @@ runs:
         java-version: "17"
     - uses: android-actions/setup-android@v4
       with:
-        packages: "platform-tools platforms;android-37.2 build-tools;36.0.0"
+        packages: "platform-tools platforms;android-37.2 build-tools;36.0.0 ndk;27.2.12479018"
+    # The runner image names its own NDK, which can change, so this names the pinned one.
+    - name: Install Blood
+      shell: bash
+      run: |
+        tools/install-blood.sh
+        echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
     - uses: gradle/actions/setup-gradle@v6

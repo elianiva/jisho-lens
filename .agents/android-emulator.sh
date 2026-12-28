@@ -29,7 +29,8 @@ export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools
 # overhead then exceeds the 3 GiB cgroup limit, so the kernel OOM-kills QEMU
 # mid-boot. API 30 boots at 1536 MB, which fits.
 API="${API:-30}"
-IMAGE="system-images;android-$API;default;x86_64"
+# The app has ARM code alone, and only the images with Google APIs translate it.
+IMAGE="system-images;android-$API;google_apis;x86_64"
 AVD_NAME="${AVD_NAME:-orb-emulator}"
 GUEST_MB="${GUEST_MB:-1536}"
 SERVICE_NAME="${SERVICE_NAME:-android-emulator}"
@@ -134,10 +135,13 @@ booted() {
 install_app() {
   # The Gradle daemon keeps about 2 GB after a build, so stop it before the
   # emulator starts or installs.
-  (cd "$REPO_ROOT" && ./gradlew :app:assemblePreviewDebug -Pabis=x86_64 --console=plain -q)
+  (cd "$REPO_ROOT" && ./gradlew :app:assemblePreviewDebug --console=plain -q)
   (cd "$REPO_ROOT" && ./gradlew --stop >/dev/null)
   booted || start_emulator
-  adb install -r -t "$REPO_ROOT/app/build/outputs/apk/preview/debug/app-preview-debug.apk"
+  # Compiling the app on install takes so long here that Android restarts itself.
+  adb root >/dev/null && adb wait-for-device
+  adb shell setprop pm.dexopt.install extract
+  adb install -r -t --abi arm64-v8a "$REPO_ROOT/apps/android/build/outputs/apk/preview/debug/app-preview-debug.apk"
   # Each install clears the assistant role. The command can time out and still
   # work, and the setting can follow some seconds later, so wait for the setting.
   adb shell cmd role add-role-holder android.app.role.ASSISTANT "$APP_ID" >/dev/null 2>&1 || true

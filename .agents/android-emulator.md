@@ -17,7 +17,7 @@ bash .agents/android-emulator.sh stop
 
 ## Test the app
 
-`app` does the whole start: it builds the preview app for x86_64, stops Gradle,
+`app` does the whole start: it builds the preview app, stops Gradle,
 boots the emulator if needed, installs, sets the assistant role, and opens the
 app. The other commands act on the running emulator.
 
@@ -36,34 +36,26 @@ bash $E shot /tmp/home.png   # screenshot
 - The first `app` in a small orb took 14 minutes: 7 to boot, then a slow first
   install while Android compiles its own code. Later installs took 4.
 - If "System UI isn't responding" covers the app, run `tap Wait`.
-- `look` and `lens` need a dictionary. Without one, `look` says "Add a
-  dictionary first" and `lens` returns to the app. See below to load one.
 - Every install clears the assistant role, and the assistant key then does
   nothing. `app` sets the role again.
-- The first lens after an install can stop with "not responding". Android
-  allows it 5 seconds, and a debug build draws its first frame slowly here.
-  Open the app, wait, and press the key again before you look for a bug.
 - Do not time or test text recognition here. One page took 108 seconds to
-  detect. Use `:ocr:test`, which runs on the orb's own CPU.
+  detect. Use `blood test`, which runs on the orb's own CPU.
 - `adb root` gives access to `/data/anr` and the app's files. A reboot undoes it.
 
-### Load a dictionary
+### It cannot open a dictionary
 
-Import on the orb, before the emulator starts, then copy the database in:
+The core has ARM code alone, so the image translates it. Blood reads file details in
+the layout of the emulator's x86_64 kernel, and the translator lacks the file locks
+(`F_OFD_SETLK`) that Blood's SQLite takes. Opening the database fails with `i/o error`
+in the log. The app then shows "No dictionary yet", `look` says "Add a dictionary
+first", and `lens` returns to the app. Use a phone for anything that needs a
+dictionary.
 
-```
-mkdir -p /tmp/dict
-curl -fL -o /tmp/dict/jitendex.zip https://github.com/stephenmk/stephenmk.github.io/releases/latest/download/jitendex-yomitan.zip
-./gradlew :cli:installDist --console=plain -q && ./gradlew --stop
-cli/build/install/jisho-dict/bin/jisho-dict import /tmp/dict/jitendex.zip --db /tmp/dict/jisho.db
-
-P=com.elianiva.preview
-adb shell am force-stop $P
-adb push /tmp/dict/jisho.db /data/local/tmp/jisho.db
-adb shell "run-as $P sh -c 'mkdir -p databases && rm -f databases/jisho.db* && cp /data/local/tmp/jisho.db databases/jisho.db'"
-```
-
-`adb` is in `~/android-sdk/platform-tools`.
+To check the core's Android build without a phone, link `apps/cli` for
+`android-arm64` as a static program and run it with `qemu-aarch64-static`, which has
+those locks. Blood links no static Android program itself, so point `BLOOD_CC` at a
+script named `clang` that adds `-static`, drops `-pie`, and passes stubs for `dlsym`
+and `dlerror`.
 
 ## What the orb provides
 
@@ -119,7 +111,8 @@ Snapshot restore does not work under TCG. The emulator logs
 anyway. Budget a full boot for every emulator start.
 
 The SDK install pulls about 7 GB: emulator 37.2.13, platform-tools, and one
-`android-30;default;x86_64` system image. `.agents/setup` installs the command
+`android-30;google_apis;x86_64` system image. The first start also needs 7.4 GB
+free for the data partition. `.agents/setup` installs the command
 line tools first.
 
 ## Desktop tab

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The Gradle build needs a JDK with a working trust store, and the Android SDK.
+# The Gradle build needs a JDK with a working trust store, the Android SDK, and
+# Blood with Clang 16 or later for the core.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -35,9 +36,23 @@ if ! command -v javac >/dev/null 2>&1; then
     fi
 fi
 
-# :dictionary and :cli compile with a Java 17 toolchain. settings.gradle.kts adds
+# :bindings compiles with a Java 17 toolchain. settings.gradle.kts adds
 # the foojay resolver, so Gradle downloads that toolchain itself when the JDK
 # above is newer. This script installs no second JDK.
+
+# Blood emits code for Clang 16 or later. Debian 12 calls Clang 14 "clang" and has
+# clang-16 beside it, so put the newer one first on PATH.
+clang_major="$(clang -dumpversion 2>/dev/null | cut -d. -f1 || true)"
+if [ "${clang_major:-0}" -lt 16 ]; then
+    as_root apt-get update -qq
+    if apt-cache show clang-16 >/dev/null 2>&1; then
+        as_root apt-get install -y -qq clang-16 lld-16
+        as_root ln -sf /usr/bin/clang-16 /usr/local/bin/clang
+    else
+        as_root apt-get install -y -qq clang lld
+    fi
+fi
+"$REPO_ROOT/tools/install-blood.sh"
 
 # Docker Hardened Images ship /etc/ssl/certs without the .pem symlinks that
 # ca-certificates-java reads, so installing a JDK builds no keystore. Java then
@@ -83,6 +98,7 @@ missing=()
 [ -d "$SDK_ROOT/platforms/android-37.2" ] || missing+=("platforms;android-37.2")
 [ -d "$SDK_ROOT/build-tools/36.0.0" ] || missing+=("build-tools;36.0.0")
 [ -d "$SDK_ROOT/platform-tools" ] || missing+=("platform-tools")
+[ -d "$SDK_ROOT/ndk/27.2.12479018" ] || missing+=("ndk;27.2.12479018")
 if [ "${#missing[@]}" -gt 0 ]; then
     # Process substitution, not a pipe: sdkmanager stops reading once it has
     # every licence, and a pipe would leave `yes` killed by SIGPIPE, which
@@ -95,12 +111,16 @@ printf 'sdk.dir=%s\n' "$SDK_ROOT" > "$REPO_ROOT/local.properties"
 
 # Download the dependencies and compile once, so the orb snapshot holds them and
 # a thread's first build is incremental. The one preview test also downloads
-# Robolectric's Android image. Two Gradle runs, each with a new daemon, because
-# one daemon that compiles and then renders can pass the 3 GB limit of a small
+# Robolectric's Android image. The native builds and each Gradle run go one at a
+# time, with a new daemon, because two together can pass the 3 GB limit of a small
 # orb. A failure here must not leave the orb without a snapshot.
-warm_gradle() (
+warm_builds() (
     cd "$REPO_ROOT"
-    ./gradlew :app:compilePreviewDebugUnitTestKotlin :dictionary:testClasses :ocr:testClasses --console=plain -q &&
+    { [ -f core/build/ipadic.bin ] || core/tools/model.sh; } &&
+        ocr/scripts/runtime.sh &&
+        bindings/build.sh host &&
+        bindings/build.sh android &&
+        ./gradlew :app:compilePreviewDebugUnitTestKotlin :bindings:testClasses --console=plain -q &&
         ./gradlew --stop >/dev/null &&
         ./gradlew :app:testPreviewDebugUnitTest --tests '*PreviewScreenshotTest*ScanHomeReady*' \
             -Proborazzi.test.record=true --console=plain -q
@@ -108,12 +128,12 @@ warm_gradle() (
     ./gradlew --stop >/dev/null
     return "$status"
 )
-echo "==> warming the Gradle caches"
+echo "==> warming the builds"
 started=$SECONDS
-if warm_gradle; then
-    echo "==> Gradle caches ready in $((SECONDS - started))s"
+if warm_builds; then
+    echo "==> builds ready in $((SECONDS - started))s"
 else
-    echo "==> the Gradle warm-up failed, so the first build will be slow" >&2
+    echo "==> the warm-up failed, so the first build will be slow" >&2
 fi
 
 # Android SDK plus a software-emulated Android 30 AVD. The emulator runs without

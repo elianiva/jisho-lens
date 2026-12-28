@@ -48,33 +48,25 @@ jobs:
       - name: Test
         run: ./gradlew :app:testPreviewDebugUnitTest --console=plain
 
-  dictionary:
-    name: Dictionary tests
+  core:
+    name: Core tests
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: gradle/actions/setup-gradle@v6
-      - name: Test
-        run: ./gradlew :dictionary:test --console=plain
-
-  cli:
-    name: CLI build
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: gradle/actions/setup-gradle@v6
-      - name: Package
-        run: ./gradlew :cli:installDist --console=plain
+      - uses: ./.github/actions/setup-android
+      - name: Download the tokenizer model and ONNX Runtime
+        run: |
+          core/tools/model.sh
+          ocr/scripts/runtime.sh
+      - name: Test the core and OCR
+        env:
+          ONNXRUNTIME_LIB: ocr/build/libonnxruntime.so
+        run: ~/blood/blood test
+      - name: Test the Kotlin bindings
+        run: ./gradlew :bindings:test --console=plain
+      - name: Build the command-line tool
+        run: ~/blood/blood build jisho.cli.main -o "$RUNNER_TEMP/jisho-dict"
 
   screenshots:
     name: Screenshot tests
@@ -93,7 +85,7 @@ jobs:
         if: always()
         with:
           name: screenshots
-          path: app/build/screenshots
+          path: apps/android/build/screenshots
           if-no-files-found: warn
 
   build:
@@ -105,24 +97,26 @@ jobs:
       - uses: ./.github/actions/setup-android
       - name: Build
         run: ./gradlew :app:assemblePreviewDebug :app:assembleStableRelease :app:bundleStableRelease --console=plain
-      # Kuromoji reads its dictionary relative to its own package. If R8 renames the
-      # package, the tokenizer falls back to one token per character, and no unit
-      # test notices because they run on unminified code.
-      - name: Check R8 kept Kuromoji
+      # The core registers its methods on a Kotlin class by name. If R8 renames that class,
+      # the app cannot load the core, and no unit test notices because they run on
+      # unminified code.
+      - name: Check R8 kept the core's Kotlin names
         run: |
-          apk="$(find app/build/outputs/apk/stable/release -name '*.apk' -print -quit)"
-          kept="$(unzip -p "$apk" 'classes*.dex' | strings -n 8 | grep -c 'com/atilika/kuromoji/ipadic/Tokenizer' || true)"
-          if [ "$kept" -eq 0 ]; then
-            echo "::error::R8 renamed Kuromoji, so the tokenizer cannot load its dictionary."
-            exit 1
-          fi
+          apk="$(find apps/android/build/outputs/apk/stable/release -name '*.apk' -print -quit)"
+          unzip -p "$apk" 'classes*.dex' | strings -n 8 > "$RUNNER_TEMP/names"
+          for name in Native Progress; do
+            if ! grep -q "Lcom/elianiva/jisholens/core/$name;" "$RUNNER_TEMP/names"; then
+              echo "::error::R8 renamed $name, so the app cannot load the core."
+              exit 1
+            fi
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: apks
           path: |
-            app/build/outputs/apk/preview/debug/*.apk
-            app/build/outputs/apk/stable/release/*.apk
-            app/build/outputs/bundle/stableRelease/*.aab
+            apps/android/build/outputs/apk/preview/debug/*.apk
+            apps/android/build/outputs/apk/stable/release/*.apk
+            apps/android/build/outputs/bundle/stableRelease/*.aab
           if-no-files-found: error
 
   workflows:
@@ -144,7 +138,7 @@ jobs:
   checks:
     name: All checks
     if: always()
-    needs: [lint, test, dictionary, cli, screenshots, build, workflows]
+    needs: [lint, test, core, screenshots, build, workflows]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -153,8 +147,7 @@ jobs:
           # needs.<job>.result is success, failure, cancelled, or skipped.
           if [ "${{ needs.lint.result }}" != "success" ] || \
              [ "${{ needs.test.result }}" != "success" ] || \
-             [ "${{ needs.dictionary.result }}" != "success" ] || \
-             [ "${{ needs.cli.result }}" != "success" ] || \
+             [ "${{ needs.core.result }}" != "success" ] || \
              [ "${{ needs.screenshots.result }}" != "success" ] || \
              [ "${{ needs.build.result }}" != "success" ] || \
              [ "${{ needs.workflows.result }}" != "success" ]; then
