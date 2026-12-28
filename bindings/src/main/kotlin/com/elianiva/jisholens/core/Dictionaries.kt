@@ -30,9 +30,6 @@ class Dictionaries(file: File, model: File? = null) : AutoCloseable {
     /** Moves what the last writes added from the write-ahead log into the database. */
     fun checkpoint() = run(Request("checkpoint"))
 
-    /** Forgets cached rows. Call it after another connection changed the dictionaries. */
-    fun invalidate() = run(Request("invalidate"))
-
     /**
      * Imports a Yomitan archive, all of it or nothing. One with the same title gives its place
      * to the new one. [shouldContinue] answers after each [onProgress].

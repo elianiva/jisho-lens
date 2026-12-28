@@ -64,12 +64,10 @@ class DictionariesTest {
             var during = 0
             writer.import(archive("Two", terms(taberu)), onProgress = { during += reader.lookup("食べる").size })
             assertTrue(during > 0)
-            reader.invalidate()
             assertEquals(2, reader.lookup("食べる").size)
             writer.checkpoint()
             writer.delete(writer.list().first { it.title == "One" }.id)
             writer.compact()
-            reader.invalidate()
             assertEquals(listOf("Two"), reader.lookup("食べる").map { it.dictionary })
         }
     }

@@ -36,11 +36,13 @@ pub fn index_text(value: str) -> str {
     out
 }
 
-/// An FTS5 `MATCH` expression, or `.None` when `input` holds nothing to search for. Japanese
-/// becomes a phrase of pairs, and every other word and a lone character a prefix. Quotes keep FTS5 from reading a word such as
-/// `NOT` as an operator.
-pub fn build_query(input: str) -> Option<str> {
-    let query = ""
+/// Words of a query that must stand side by side. Japanese becomes a phrase of pairs. Every other
+/// word, and a lone character, becomes the start of a word.
+pub struct Phrase { pub words: Vec<str>, pub prefix: bool }
+
+/// What `input` asks the index for. An entry matches when it holds every phrase.
+pub fn phrases(input: str) -> Vec<Phrase> {
+    let out: Vec<Phrase> = []
     let term = ""
     let term_japanese = false
     for c: u32 in nfkc(input).chars() {
@@ -48,34 +50,36 @@ pub fn build_query(input: str) -> Option<str> {
         let japanese = is_japanese(c) && c != MIDDLE_DOT
         let space = c == MIDDLE_DOT || std.text.is_whitespace(std.text.Char(c))
         if space || japanese != term_japanese {
-            push_term(mut query, term, term_japanese)
+            push_phrase(mut out, term, term_japanese)
             term = ""
             term_japanese = japanese
         }
-        if japanese {
-            std.text.push_scalar(mut term, c)
-        } else if std.text.is_alphanumeric(std.text.Char(c)) {
-            std.text.push_scalar(mut term, c)
-        }
+        if japanese || std.text.is_alphanumeric(std.text.Char(c)) { std.text.push_scalar(mut term, c) }
     }
-    push_term(mut query, term, term_japanese)
-    if query.is_empty() { .None } else { .Some(query) }
+    push_phrase(mut out, term, term_japanese)
+    out
 }
 
-priv fn push_term(mut query: str, term: str, japanese: bool) {
+priv fn push_phrase(mut out: Vec<Phrase>, term: str, japanese: bool) {
     if term.is_empty() { return }
-    if !query.is_empty() { query.push(" AND ") }
     let chars: Vec<u32> = [c for c: u32 in term.chars()]
-    query.push("\"")
-    if japanese && chars.len() > 1 {
-        for i in 1..chars.len() {
-            if i > 1 { query.push(" ") }
-            std.text.push_scalar(mut query, chars[i - 1])
-            std.text.push_scalar(mut query, chars[i])
-        }
-        query.push("\"")
-    } else {
-        query.push(term)
-        query.push("\"*")
+    if !japanese || chars.len() == 1 { out.push(Phrase { words: [term.clone()], prefix: true }); return }
+    let words: Vec<str> = []
+    for i in 1..chars.len() {
+        let pair = ""
+        std.text.push_scalar(mut pair, chars[i - 1])
+        std.text.push_scalar(mut pair, chars[i])
+        words.push(pair)
     }
+    out.push(Phrase { words, prefix: false })
+}
+
+/// The FTS5 `MATCH` expression for one phrase. Quotes keep FTS5 from reading a word such as `NOT`
+/// as an operator.
+pub fn match_phrase(words: Vec<str>, prefix: bool) -> str { "\"${std.text.join(words, " ")}\"${if prefix { "*" } else { "" }}" }
+
+/// An FTS5 `MATCH` expression, or `.None` when `input` holds nothing to search for.
+pub fn build_query(input: str) -> Option<str> {
+    let parts = [match_phrase(p.words, p.prefix) for p in phrases(input)]
+    if parts.is_empty() { .None } else { .Some(std.text.join(parts, " AND ")) }
 }

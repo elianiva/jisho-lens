@@ -12,241 +12,198 @@ pub struct Cancelled {}
 
 pub struct Imported { pub id: i64, pub title: str, pub counts: jisho.db.Counts }
 
-/// The byte ranges of one row's columns.
-priv struct Row { cols: Vec<(u64, u64)> }
-
-priv fn Row.raw(r: Row, bank: [u8], i: u64) -> [u8] from { bank } {
-    if i < r.cols.len() { bank[r.cols[i].0..r.cols[i].1] } else { bank[0..0] }
-}
-priv fn Row.str(r: Row, bank: [u8], i: u64) -> str { jisho.json.as_string(r.raw(bank, i)) ?? "" }
-priv fn Row.is(r: Row, bank: [u8], i: u64, open: u8) -> bool {
-    let raw = r.raw(bank, i)
-    raw.len() > 0 && raw[0] == open
-}
-
-/// Loads the next row of `bank`, or answers false at its end.
-priv fn next_row(bank: [u8], mut at: u64, mut row: Row) -> bool {
-    if jisho.json.next_element(bank, mut at) is .Some(range) {
-        row.cols.clear()
-        if bank[range.0] == '[' {
-            let col = range.0 + 1
-            while jisho.json.next_element(bank, mut col) is .Some(c) { row.cols.push(c) }
-        }
-        true
-    } else { false }
-}
-
-priv fn rows_start(bank: [u8], name: str) -> u64 fails { FormatError } {
-    if jisho.json.array_start(bank) is .Some(at) { return at }
-    fail FormatError { message: "$name does not hold a JSON array" }
-}
-
-/// The JSON array that columns `from` and later form, as format 1 banks write lists.
-priv fn array_from(row: Row, bank: [u8], from: u64) -> std.bytes.Bytes {
-    let out = std.bytes.Bytes.new()
-    out.push_byte('[')
-    for i in from..std.num.max(from, row.cols.len()) {
-        if i > from { out.push_byte(',') }
-        out.push_bytes(row.raw(bank, i))
+/// Where each term goes in a search: the best score first, and then the shorter headword. The
+/// text index numbers its rows by it, so a search reads the best hits first and can stop there.
+/// That takes a pass of its own over the banks, before the first row goes in.
+priv fn rank(a: Archive, names: [str]) -> Vec<u32> needs { std.tasks.Tasks } fails { FormatError } {
+    let banks = std.tasks.par_map_dynamic(names, 1) { name => try rank_keys(a, name) }
+    let keys: Vec<RankKey> = []
+    for bank in move banks {
+        for key in bank? { keys.push(RankKey { score: key.score, chars: key.chars, term: keys.len().to_u32() }) }
     }
-    out.push_byte(']')
-    out
-}
-
-priv fn int_of(raw: [u8]) -> Option<i64> {
-    if raw.len() == 0 || raw.len() > 19 { return .None }
-    let negative = raw[0] == '-'
-    let from = if negative { 1u64 } else { 0u64 }
-    if from == raw.len() { return .None }
-    let n: i64 = 0
-    for i in from..raw.len() {
-        if raw[i] < '0' || raw[i] > '9' { return .None }
-        if i - from >= 18 { return .None }
-        n = n * 10 + (raw[i] - '0').to_i64()
+    keys.sort_unstable_by { a, b =>
+        if a.score != b.score { return if a.score > b.score { .Less } else { .Greater } }
+        if a.chars != b.chars { a.chars.cmp(b.chars) } else { a.term.cmp(b.term) }
     }
-    .Some(if negative { -n } else { n })
+    [key.term for key in keys]
 }
 
-priv fn number_of(raw: [u8]) -> Option<f64> {
-    if int_of(raw) is .Some(n) { return .Some(n.to_f64()) }
-    let value = try { std.json.Value.parse_bytes(raw)? } catch { _ => return .None }
-    value.as_f64()
-}
-
-/// A rank, and the one reading it counts for when the row names one.
-pub struct Frequency { pub value: f64, pub reading: Option<str> }
-
-priv fn frequency_number(v: std.json.Value) -> Option<f64> {
-    if v.as_str() is .Some(s) { return number_of(s) }
-    if v.is_object() {
-        if v.get_view("value") is .Some(inner) { if !inner.is_object() { return frequency_number(inner) } }
-        return .None
-    }
-    v.as_f64()
-}
-
-/// Reads Yomitan's frequency data: a number, a numeric string, `{value, displayValue}`, or any of
-/// those under `{reading, frequency}`.
-pub fn frequency(data: [u8]) -> Option<Frequency> {
-    if int_of(data) is .Some(n) { return .Some(Frequency { value: n.to_f64(), reading: .None }) }
-    let v = try { std.json.Value.parse_bytes(data)? } catch { _ => return .None }
-    if v.get_view("frequency") is .Some(inner) {
-        let reading: Option<str> = .None
-        if v.get_view("reading") is .Some(r) { reading = r.as_str() }
-        if frequency_number(inner) is .Some(value) { return .Some(Frequency { value, reading }) }
-        return .None
-    }
-    if frequency_number(v) is .Some(value) { .Some(Frequency { value, reading: .None }) } else { .None }
-}
-
-/// Glossary text on its way into zlib blocks. `id` belongs to the block that `plain` fills, and
-/// `packed` holds the finished blocks before it.
-priv struct Blocks { id: i64, plain: std.bytes.Bytes, packed: Vec<Vec<u8>>, scratch: std.compress.deflate.CompressScratch }
-
-priv const BLOCK_BYTES: u64 = 65536
-
-priv fn Blocks.pack(mut b: Blocks) {
-    if b.plain.is_empty() { return }
-    let packed: Vec<u8> = []
-    let _ = std.compress.deflate.deflate_zlib_level_with_scratch_into(b.plain.view_of(), 6, mut b.scratch, mut packed)
-    b.packed.push(move packed)
-    b.plain.clear()
-    b.id += 1
-}
-
-/// Stores the finished blocks. Any other write makes the engine flush the text index that it
-/// builds in memory, so this runs once per bank and not once per block.
-priv fn Blocks.write(mut b: Blocks, mut db: bsqlite.Database, mut insert: bsqlite.Statement, dictionary: i64) needs { std.sys.Fs } fails { bsqlite.Error } {
-    let id = b.id - b.packed.len().to_i64()
-    for data in b.packed {
-        insert.bind(1, .Int(id))?
-        insert.bind(2, .Int(dictionary))?
-        insert.bind(3, bsqlite.OwnedVal.blob(data))?
-        jisho.db.run(mut insert, mut db)?
-        id += 1
-    }
-    b.packed.clear()
-}
-
-/// The glossary's part-of-speech codes, or nothing when the columns already name a word class.
-priv fn stored_pos(glossary: [u8], rules: str, definition_tags: str) -> str {
-    for tag in rules.split(" ") { if jisho.text.is_pos_tag(tag) { return "" } }
-    for tag in definition_tags.split(" ") { if jisho.text.is_pos_tag(tag) { return "" } }
-    std.text.join(jisho.glossary.part_of_speech_tags(glossary), " ")
-}
-
-priv fn next_id(mut db: bsqlite.Database, table: str) -> i64 needs { std.sys.Fs } fails { bsqlite.Error } {
-    jisho.db.count(mut db, "SELECT COALESCE(MAX(id), 0) + 1 FROM $table")?
+priv fn packed(numbers: [u32]) -> Vec<u8> {
+    let out = std.bytes.Bytes.with_capacity(numbers.len() * 4)
+    for n in numbers { out.push_u32_le(n) }
+    out.into_vec()
 }
 
 priv fn report(message: str) needs { Progress } fails { Cancelled } { if !Progress.step(message) { fail Cancelled {} } }
 
-priv fn import_terms(mut db: bsqlite.Database, mut a: Archive, dictionary: i64, format: i64) -> i64
-    needs { std.sys.Fs, Progress } fails { bsqlite.Error, FormatError, Cancelled } {
+/// Binds `bytes` as text through `spare`, which keeps its space from one call to the next.
+priv fn bind_text(mut st: bsqlite.Statement, at: u32, bytes: [u8], mut spare: Vec<u8>) fails { bsqlite.Error } {
+    spare.clear()
+    spare.push_bytes(bytes)
+    let value = bsqlite.OwnedVal.Text(std.mem.replace(mut spare, []))
+    let bound = try st.bind(at, value)
+    if move value is .Text(back) { spare = move back }
+    bound?
+}
+
+priv fn import_terms(mut db: bsqlite.Database, a: Archive, dictionary: i64, format: i64) -> i64
+    needs { std.sys.Fs, std.tasks.Tasks, Progress } fails { bsqlite.Error, FormatError, Cancelled } {
     let names = a.banks("term_bank_")
     if names.is_empty() { return 0 }
-    jisho.db.drop_indexes(mut db, "terms")?
-    let first = next_id(mut db, "terms")?
-    let id = first
-    let blocks = Blocks { id: next_id(mut db, "glossary_blocks")?, plain: std.bytes.Bytes.new(), packed: [], scratch: std.compress.deflate.CompressScratch.new() }
-    let block = db.prepare("INSERT INTO glossary_blocks VALUES (?, ?, ?)")?
+    let order = rank(a, names)?
+    let ranks: Vec<u32> = Vec.filled(order.len(), 0)
+    for i in 0..order.len() { ranks[order[i].to_u64()] = i.to_u32() }
+    jisho.db.create_terms(mut db, dictionary)?
+    let first = jisho.db.count(mut db, "SELECT MAX(first_term + terms) FROM dictionaries")?
+    let _ = db.exec("UPDATE dictionaries SET first_term = $first WHERE id = $dictionary")?
+    let block = db.prepare("INSERT INTO blocks_$dictionary VALUES (?, ?)")?
     defer jisho.db.close(move block, mut db)
-    let term = db.prepare("INSERT INTO terms VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")?
+    let term = db.prepare("INSERT INTO terms_$dictionary VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")?
     defer jisho.db.close(move term, mut db)
-    jisho.db.create_fts(mut db, "terms", dictionary, "expression, reading, gloss")?
     let fts = db.prepare("INSERT INTO terms_fts_$dictionary (rowid, expression, reading, gloss) VALUES (?, ?, ?, ?)")?
     defer jisho.db.close(move fts, mut db)
-    let bank: Vec<u8> = []
-    let row = Row { cols: [] }
-    for name in names {
-        a.read(name, mut bank)?
-        let at = rows_start(bank, name)?
-        while next_row(bank, mut at, mut row) {
-            let expression = row.str(bank, 0)
-            if expression.is_empty() { continue }
-            let reading = row.str(bank, 1)
-            if reading.is_empty() { reading = expression.clone() }
-            let legacy = if format == 1 { array_from(row, bank, 5) } else { std.bytes.Bytes.new() }
-            let glossary: [u8] = if format == 1 { legacy.view_of() } else if row.cols.len() > 5 { row.raw(bank, 5) } else { std.bytes.of_str("[]") }
-            if !blocks.plain.is_empty() && blocks.plain.len() + glossary.len() > BLOCK_BYTES { blocks.pack() }
-            let definition_tags = row.str(bank, 2)
-            let rules = row.str(bank, 3)
-            term.bind(1, .Int(id))?
-            term.bind(2, .Int(dictionary))?
-            term.bind(3, bsqlite.OwnedVal.text(expression))?
-            term.bind(4, bsqlite.OwnedVal.text(reading))?
-            term.bind(5, bsqlite.OwnedVal.text(definition_tags))?
-            term.bind(6, bsqlite.OwnedVal.text(if format == 1 { "" } else { row.str(bank, 7) }))?
-            term.bind(7, bsqlite.OwnedVal.text(rules))?
-            term.bind(8, bsqlite.OwnedVal.text(stored_pos(glossary, rules, definition_tags)))?
-            term.bind(9, .Real(number_of(row.raw(bank, 4)) ?? 0.0))?
-            let sequence = if format == 1 { Option<i64>.None } else { int_of(row.raw(bank, 6)) }
-            match sequence { .Some(n) => term.bind(10, .Int(n))?, .None => term.bind(10, .Null)? }
-            term.bind(11, .Int(blocks.id))?
-            term.bind(12, .Int(blocks.plain.len().to_i64()))?
-            term.bind(13, .Int(glossary.len().to_i64()))?
-            jisho.db.run(mut term, mut db)?
-            fts.bind(1, .Int(id))?
-            fts.bind(2, bsqlite.OwnedVal.text(jisho.text.index_text(expression)))?
-            fts.bind(3, bsqlite.OwnedVal.text(jisho.text.index_text(reading)))?
-            fts.bind(4, bsqlite.OwnedVal.text(jisho.text.index_text(jisho.glossary.text(glossary))))?
-            jisho.db.run(mut fts, mut db)?
-            blocks.plain.push_bytes(glossary)
-            id += 1
-        }
-        blocks.write(mut db, mut block, dictionary)?
-        report(name)?
-    }
-    blocks.pack()
-    blocks.write(mut db, mut block, dictionary)?
-    id - first
-}
-
-priv fn import_term_meta(mut db: bsqlite.Database, mut a: Archive, dictionary: i64, mut modes: Vec<str>) -> i64
-    needs { std.sys.Fs, Progress } fails { bsqlite.Error, FormatError, Cancelled } {
-    let names = a.banks("term_meta_bank_")
-    if names.is_empty() { return 0 }
-    jisho.db.drop_indexes(mut db, "term_meta")?
-    let first = next_id(mut db, "term_meta")?
-    let id = first
-    let insert = db.prepare("INSERT INTO term_meta VALUES (?, ?, ?, ?, ?, ?, ?)")?
-    defer jisho.db.close(move insert, mut db)
-    let bank: Vec<u8> = []
-    let row = Row { cols: [] }
-    for name in names {
-        a.read(name, mut bank)?
-        let at = rows_start(bank, name)?
-        while next_row(bank, mut at, mut row) {
-            if !row.is(bank, 0, '"') || !row.is(bank, 1, '"') { continue }
-            let mode = row.str(bank, 1)
-            if !modes.contains(mode) { modes.push(mode.clone()) }
-            let data: [u8] = if row.cols.len() > 2 { row.raw(bank, 2) } else { std.bytes.of_str("null") }
-            insert.bind(1, .Int(id))?
-            insert.bind(2, .Int(dictionary))?
-            insert.bind(3, bsqlite.OwnedVal.text(row.str(bank, 0)))?
-            insert.bind(4, bsqlite.OwnedVal.text(mode))?
-            insert.bind(5, bsqlite.OwnedVal.text(std.text.from_utf8_lossy(data)))?
-            insert.bind(6, .Null)?
-            insert.bind(7, .Null)?
-            if mode == "freq" {
-                if frequency(data) is .Some(f) {
-                    insert.bind(6, .Real(f.value))?
-                    if f.reading is .Some(r) { insert.bind(7, bsqlite.OwnedVal.text(r))? }
+    let words = Words { texts: Texts.new(0), rows: [] }
+    let count: u64 = 0
+    let blocks: i64 = 0
+    let spare: Vec<u8> = []
+    let feed = Feed { names, next: 0, bank: [], at: 0 }
+    let round = feed.round<Terms>(a, format == 1)?
+    while move round is .Some(now) {
+        feed.advance(mut now)
+        // Other threads prepare the next round while this one stores the current round.
+        let ahead: Result<Option<Round<Terms>>, FormatError> = scope {
+            let task = fork { feed.round<Terms>(a, format == 1)? }
+            errdefer std.tasks.Task.cancel(move task)
+            for piece in now.pieces {
+                for i in 0..piece.rows.len() {
+                    let row = piece.rows[i]
+                    let id = first + count.to_i64()
+                    term.bind(1, .Int(id))?
+                    for column in 0..6u64 { bind_text(mut term, column.to_u32() + 2, piece.texts.at(i * TERM_TEXTS + column), mut spare)? }
+                    term.bind(8, .Real(row.score))?
+                    match row.sequence { .Some(n) => term.bind(9, .Int(n))?, .None => term.bind(9, .Null)? }
+                    term.bind(10, .Int(blocks + row.block.to_i64()))?
+                    term.bind(11, .Int(row.from.to_i64()))?
+                    term.bind(12, .Int(row.len.to_i64()))?
+                    jisho.db.run(mut term, mut db)?
+                    fts.bind(1, .Int(ranks[count].to_i64()))?
+                    for column in 6..9u64 { bind_text(mut fts, column.to_u32() - 4, piece.texts.at(i * TERM_TEXTS + column), mut spare)? }
+                    jisho.db.run(mut fts, mut db)?
+                    let expression = piece.texts.at(i * TERM_TEXTS)
+                    let reading = piece.texts.at(i * TERM_TEXTS + 1)
+                    words.push(expression, count.to_u32())
+                    if reading != expression { words.push(reading, count.to_u32()) }
+                    count += 1
+                }
+                // Any other write makes the engine flush the text index that it builds in memory, so the
+                // blocks go in once per piece.
+                for data in piece.blocks {
+                    blocks += 1
+                    block.bind(1, .Int(blocks))?
+                    block.bind(2, bsqlite.OwnedVal.blob(data))?
+                    jisho.db.run(mut block, mut db)?
                 }
             }
-            jisho.db.run(mut insert, mut db)?
-            id += 1
+            if now.finished is .Some(name) { report(name)? }
+            std.tasks.Task.join(move task)
         }
-        report(name)?
+        round = ahead?
     }
-    id - first
+    let sorted = scope {
+        let task = fork { words.sorted() }
+        errdefer std.tasks.Task.cancel(move task)
+        jisho.db.finish_fts(mut db, "terms", dictionary, "gloss", count.to_i64())?
+        std.tasks.Task.join_ok(move task)
+    }
+    import_words(mut db, "terms_words_$dictionary", words, sorted)?
+    let _ = db.exec_params("INSERT INTO orders VALUES (?, ?)", [.Int(dictionary), .Blob(packed(order))])?
+    count.to_i64()
 }
 
-priv fn import_kanji(mut db: bsqlite.Database, mut a: Archive, dictionary: i64, format: i64) -> i64
+/// Stores the words in their own order, so each one lands beside the last. The engine splits a full
+/// page in half, and rows in order never come back to the first half. So five words of every nine go
+/// in first, and the others then fill the pages.
+priv fn import_words(mut db: bsqlite.Database, table: str, words: Words, sorted: [u32]) needs { std.sys.Fs } fails { bsqlite.Error } {
+    let insert = db.prepare("INSERT INTO $table VALUES (?, ?)")?
+    defer jisho.db.close(move insert, mut db)
+    let spare: Vec<u8> = []
+    for pass in 0..2u64 {
+        let at: u64 = 0
+        let place: u64 = 0
+        while at < sorted.len() {
+            let word = words.texts.at(sorted[at].to_u64())
+            let end = at + 1
+            while end < sorted.len() && words.texts.at(sorted[end].to_u64()) == word { end += 1 }
+            if place % 9 % 2 == pass {
+                let rows = std.bytes.Bytes.new()
+                for i in at..end { rows.push_u32_le(words.rows[sorted[i].to_u64()]) }
+                bind_text(mut insert, 1, word, mut spare)?
+                insert.bind(2, .Blob(rows.into_vec()))?
+                jisho.db.run(mut insert, mut db)?
+            }
+            place += 1
+            at = end
+        }
+    }
+}
+
+priv fn import_term_meta(mut db: bsqlite.Database, a: Archive, dictionary: i64, counted: bool, mut modes: Vec<str>) -> i64
+    needs { std.sys.Fs, std.tasks.Tasks, Progress } fails { bsqlite.Error, FormatError, Cancelled } {
+    let names = a.banks("term_meta_bank_")
+    if names.is_empty() { return 0 }
+    jisho.db.create_meta(mut db, dictionary)?
+    let insert = db.prepare("INSERT INTO meta_$dictionary VALUES (?, ?, ?, ?, ?, ?)")?
+    defer jisho.db.close(move insert, mut db)
+    let count: i64 = 0
+    let words = Words { texts: Texts.new(0), rows: [] }
+    let ranking: Vec<(f64, u32)> = []
+    let spare: Vec<u8> = []
+    let feed = Feed { names, next: 0, bank: [], at: 0 }
+    let round = feed.round<Meta>(a, false)?
+    while move round is .Some(now) {
+        feed.advance(mut now)
+        // Other threads prepare the next round while this one stores the current round.
+        let ahead: Result<Option<Round<Meta>>, FormatError> = scope {
+            let task = fork { feed.round<Meta>(a, false)? }
+            errdefer std.tasks.Task.cancel(move task)
+            for piece in now.pieces {
+                for i in 0..piece.rows.len() {
+                    let row = piece.rows[i]
+                    count += 1
+                    insert.bind(1, .Int(count))?
+                    for column in 0..3u64 { bind_text(mut insert, column.to_u32() + 2, piece.texts.at(i * META_TEXTS + column), mut spare)? }
+                    match row.frequency { .Some(value) => insert.bind(5, .Real(value))?, .None => insert.bind(5, .Null)? }
+                    if row.has_reading { bind_text(mut insert, 6, piece.texts.at(i * META_TEXTS + 3), mut spare)? } else { insert.bind(6, .Null)? }
+                    let place = count.to_u32() - 1
+                    words.push(piece.texts.at(i * META_TEXTS), place)
+                    if row.ranks { ranking.push((row.frequency ?? 0.0, place)) }
+                    jisho.db.run(mut insert, mut db)?
+                }
+                for mode in piece.modes { if !modes.contains(mode) { modes.push(mode.clone()) } }
+            }
+            if now.finished is .Some(name) { report(name)? }
+            std.tasks.Task.join(move task)
+        }
+        round = ahead?
+    }
+    let sorted = scope {
+        let task = fork { words.sorted() }
+        if counted { ranking.clear() }
+        ranking.sort_unstable_by { a, b => if a.0 != b.0 { if a.0 < b.0 { .Less } else { .Greater } } else { a.1.cmp(b.1) } }
+        std.tasks.Task.join_ok(move task)
+    }
+    import_words(mut db, "meta_words_$dictionary", words, sorted)?
+    if !ranking.is_empty() {
+        let _ = db.exec_params("INSERT INTO rankings VALUES (?, ?)", [.Int(dictionary), .Blob(packed([row for (_, row) in ranking]))])?
+    }
+    count
+}
+
+priv fn import_kanji(mut db: bsqlite.Database, a: Archive, dictionary: i64, format: i64) -> i64
     needs { std.sys.Fs, Progress } fails { bsqlite.Error, FormatError, Cancelled } {
     let names = a.banks("kanji_bank_")
     if names.is_empty() { return 0 }
-    let first = next_id(mut db, "kanji")?
+    let first = jisho.db.count(mut db, "SELECT COALESCE(MAX(id), 0) + 1 FROM kanji")?
     let id = first
     let insert = db.prepare("INSERT INTO kanji VALUES (?, ?, ?, ?, ?, ?, ?, ?)")?
     defer jisho.db.close(move insert, mut db)
@@ -255,6 +212,9 @@ priv fn import_kanji(mut db: bsqlite.Database, mut a: Archive, dictionary: i64, 
     defer jisho.db.close(move fts, mut db)
     let bank: Vec<u8> = []
     let row = Row { cols: [] }
+    // A row of any other table makes the engine write out the text index that it builds in memory,
+    // so the index gets its rows bank by bank.
+    let indexed: Vec<(str, str)> = []
     for name in names {
         a.read(name, mut bank)?
         let at = rows_start(bank, name)?
@@ -273,19 +233,23 @@ priv fn import_kanji(mut db: bsqlite.Database, mut a: Archive, dictionary: i64, 
             insert.bind(7, bsqlite.OwnedVal.text(std.text.from_utf8_lossy(meanings)))?
             insert.bind(8, bsqlite.OwnedVal.text(if format != 1 && row.is(bank, 5, '{') { std.text.from_utf8_lossy(row.raw(bank, 5)) } else { "{}" }))?
             jisho.db.run(mut insert, mut db)?
-            fts.bind(1, .Int(id))?
-            fts.bind(2, bsqlite.OwnedVal.text(jisho.text.index_text(character)))?
-            fts.bind(3, bsqlite.OwnedVal.text(jisho.text.index_text(jisho.glossary.text(meanings))))?
-            jisho.db.run(mut fts, mut db)?
+            indexed.push((jisho.text.index_text(character), jisho.text.index_text(jisho.glossary.text(meanings))))
             id += 1
         }
+        for i in 0..indexed.len() {
+            fts.bind(1, .Int(id - (indexed.len() - i).to_i64()))?
+            fts.bind(2, bsqlite.OwnedVal.text(indexed[i].0))?
+            fts.bind(3, bsqlite.OwnedVal.text(indexed[i].1))?
+            jisho.db.run(mut fts, mut db)?
+        }
+        indexed.clear()
         report(name)?
     }
     id - first
 }
 
 /// Nothing reads kanji metadata, but the dictionary list shows how much there is.
-priv fn count_kanji_meta(mut a: Archive) -> i64 fails { FormatError } {
+priv fn count_kanji_meta(a: Archive) -> i64 fails { FormatError } {
     let bank: Vec<u8> = []
     let row = Row { cols: [] }
     let count: i64 = 0
@@ -297,7 +261,7 @@ priv fn count_kanji_meta(mut a: Archive) -> i64 fails { FormatError } {
     count
 }
 
-priv fn import_media(mut db: bsqlite.Database, mut a: Archive, dictionary: i64) -> i64
+priv fn import_media(mut db: bsqlite.Database, a: Archive, dictionary: i64) -> i64
     needs { std.sys.Fs, Progress } fails { bsqlite.Error, FormatError, Cancelled } {
     let insert = db.prepare("INSERT INTO media (dictionary_id, path, media_type, data) VALUES (?, ?, ?, ?)")?
     defer jisho.db.close(move insert, mut db)
@@ -327,7 +291,7 @@ priv fn number_at(v: std.json.Value, key: str, i: u64) -> f64 {
     match found { .Some(x) => x.as_f64() ?? 0.0, .None => 0.0 }
 }
 
-priv fn import_tags(mut db: bsqlite.Database, mut a: Archive, dictionary: i64, index: std.json.Value) -> i64
+priv fn import_tags(mut db: bsqlite.Database, a: Archive, dictionary: i64, index: std.json.Value) -> i64
     needs { std.sys.Fs } fails { bsqlite.Error, FormatError } {
     let tags: Vec<Tag> = []
     let bank: Vec<u8> = []
@@ -369,7 +333,7 @@ priv fn import_tags(mut db: bsqlite.Database, mut a: Archive, dictionary: i64, i
 /// Imports the archive that `data` holds. A dictionary with the same title gives up its rows to the
 /// new one, which keeps its place, alias, and enabled state.
 pub fn import(mut db: bsqlite.Database, data: [u8], now_ms: i64) -> Imported
-    needs { std.sys.Fs, Progress } fails { bsqlite.Error, FormatError, Cancelled } {
+    needs { std.sys.Fs, std.tasks.Tasks, Progress } fails { bsqlite.Error, FormatError, Cancelled } {
     let a = Archive.open(data)?
     if !a.has("index.json") { fail FormatError { message: "index.json is missing" } }
     let raw: Vec<u8> = []
@@ -383,6 +347,7 @@ pub fn import(mut db: bsqlite.Database, data: [u8], now_ms: i64) -> Imported
 
     let _ = db.exec("BEGIN IMMEDIATE")?
     errdefer jisho.db.rollback(mut db)
+    let frequency_mode = text_at(index, "frequencyMode", 0)
     let enabled = true
     let priority = jisho.db.count(mut db, "SELECT COALESCE(MAX(priority), -1) + 1 FROM dictionaries")?
     let alias: Option<str> = .None
@@ -402,22 +367,21 @@ pub fn import(mut db: bsqlite.Database, data: [u8], now_ms: i64) -> Imported
     insert.bind(5, .Int(priority))?
     if alias is .Some(name) { insert.bind(6, bsqlite.OwnedVal.text(name))? }
     insert.bind(7, .Int(now_ms))?
-    insert.bind(8, bsqlite.OwnedVal.text(text_at(index, "frequencyMode", 0)))?
+    insert.bind(8, bsqlite.OwnedVal.text(frequency_mode))?
     jisho.db.run(mut insert, mut db)?
     let id = db.last_insert_rowid()
     let modes: Vec<str> = []
 
     let counts = jisho.db.Counts {
-        tags: import_tags(mut db, mut a, id, index)?,
-        terms: import_terms(mut db, mut a, id, format)?,
-        term_meta: import_term_meta(mut db, mut a, id, mut modes)?,
-        kanji: import_kanji(mut db, mut a, id, format)?,
-        kanji_meta: count_kanji_meta(mut a)?,
-        media: import_media(mut db, mut a, id)?,
+        tags: import_tags(mut db, a, id, index)?,
+        terms: import_terms(mut db, a, id, format)?,
+        term_meta: import_term_meta(mut db, a, id, frequency_mode == "occurrence-based", mut modes)?,
+        kanji: import_kanji(mut db, a, id, format)?,
+        kanji_meta: count_kanji_meta(a)?,
+        media: import_media(mut db, a, id)?,
     }
     let _ = db.exec_params("UPDATE dictionaries SET modes = ? WHERE id = ?", [bsqlite.OwnedVal.text(std.text.join(modes, " ")), .Int(id)])?
     let _ = db.exec("UPDATE dictionaries SET terms = ${counts.terms}, term_meta = ${counts.term_meta}, kanji = ${counts.kanji}, kanji_meta = ${counts.kanji_meta}, tags = ${counts.tags}, media = ${counts.media} WHERE id = $id")?
-    jisho.db.create_indexes(mut db)?
     let _ = db.exec("COMMIT")?
     Imported { id, title, counts }
 }

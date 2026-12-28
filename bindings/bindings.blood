@@ -178,7 +178,7 @@ fn put_counts(mut w: std.json.Writer, c: jisho.db.Counts) {
 }
 
 fn answer(mut c: Connection, r: Request) -> std.bytes.Bytes
-    needs { std.sys.Fs, jisho.yomitan.Progress } fails { bsqlite.Error, Failure, std.sys.IoError, jisho.yomitan.FormatError, jisho.yomitan.Cancelled } {
+    needs { std.sys.Fs, std.tasks.Tasks, jisho.yomitan.Progress } fails { bsqlite.Error, Failure, std.sys.IoError, jisho.yomitan.FormatError, jisho.yomitan.Cancelled } {
     let w = std.json.Writer.new()
     let model = c.model.view_of()
     match r.op {
@@ -188,7 +188,6 @@ fn answer(mut c: Connection, r: Request) -> std.bytes.Bytes
         "delete" => { jisho.db.delete_dictionary(mut c.db, r.id)?; w.null() },
         "compact" => { let _ = c.db.exec("VACUUM")?; w.null() },
         "checkpoint" => { let _ = c.db.exec("PRAGMA wal_checkpoint(TRUNCATE)")?; w.null() },
-        "invalidate" => { c.lookup.invalidate(); w.null() },
         "import" => {
             let data = std.bytes.Bytes.new()
             std.sys.Fs.read_into(r.path, mut data)?
@@ -211,7 +210,7 @@ fn answer(mut c: Connection, r: Request) -> std.bytes.Bytes
         },
         "termMeta" => {
             w.begin_array()
-            for m in jisho.db.term_meta(mut c.db, r.texts)? {
+            for m in c.lookup.term_meta(mut c.db, r.texts)? {
                 w.begin_object()
                 w.field_str("expression", m.expression)
                 w.field_str("mode", m.mode)
@@ -234,7 +233,7 @@ fn answer(mut c: Connection, r: Request) -> std.bytes.Bytes
         "scanAt" => put_matches(mut w, r.text, c.lookup.scan_at(mut c.db, model, r.text, byte_at(r.text, r.offset), r.chars, r.limit)?),
         "kanji" => {
             w.begin_array()
-            for k in jisho.lookup.kanji(mut c.db, r.text, r.limit)? {
+            for k in c.lookup.kanji(mut c.db, r.text, r.limit)? {
                 w.begin_object()
                 w.field_i64("dictionaryId", k.dictionary_id)
                 w.field_str("dictionary", k.dictionary)
@@ -256,7 +255,8 @@ fn answer(mut c: Connection, r: Request) -> std.bytes.Bytes
 fn send(ctx: u64, status: i32, message: str) needs { Host } { Host.reply(ctx, status, std.bytes.of_str(message)) }
 
 fn drop_connection(move c: Connection) needs { std.sys.Fs } {
-    let Connection { db, model, .. } = move c
+    let Connection { db, lookup, model } = move c
+    jisho.lookup.Lookup.close(move lookup, mut db)
     bsqlite.Database.close(move db)
     release(move model)
 }
@@ -289,7 +289,7 @@ pub fn call(ctx: u64, handle: u64, request: [u8]) {
     provide { Host, std.sys.SystemFs } {
         let r = try { std.json.decode_bytes<Request>(request)? } catch { _ => { send(ctx, FAILED, "the request does not parse"); return } }
         let done = std.hot.try_with_box_mut<Connection, Result<std.bytes.Bytes, Failure>>(handle) { mut c =>
-            provide { HostProgress(ctx) } {
+            provide { HostProgress(ctx), std.tasks.PoolTasks } {
                 try { .Ok(answer(mut c, r)?) } catch {
                     Failure { status, message } => .Err(Failure { status, message }),
                     std.sys.IoError { path, kind } => .Err(Failure { status: FAILED, message: "$path: $kind" }),

@@ -1,0 +1,305 @@
+/// Turns a bank's JSON into rows that are ready to store. All of it runs away from the database, so
+/// several threads can share the work.
+namespace jisho.yomitan
+
+/// The byte ranges of one row's columns.
+struct Row { cols: Vec<(u64, u64)> }
+
+fn Row.raw(r: Row, bank: [u8], i: u64) -> [u8] from { bank } {
+    if i < r.cols.len() { bank[r.cols[i].0..r.cols[i].1] } else { bank[0..0] }
+}
+fn Row.str(r: Row, bank: [u8], i: u64) -> str { jisho.json.as_string(r.raw(bank, i)) ?? "" }
+fn Row.is(r: Row, bank: [u8], i: u64, open: u8) -> bool {
+    let raw = r.raw(bank, i)
+    raw.len() > 0 && raw[0] == open
+}
+
+/// Loads the next row of `bank`, or answers false at its end.
+fn next_row(bank: [u8], mut at: u64, mut row: Row) -> bool {
+    if jisho.json.next_element(bank, mut at) is .Some(range) {
+        row.cols.clear()
+        if bank[range.0] == '[' {
+            let col = range.0 + 1
+            while jisho.json.next_element(bank, mut col) is .Some(c) { row.cols.push(c) }
+        }
+        true
+    } else { false }
+}
+
+fn rows_start(bank: [u8], name: str) -> u64 fails { FormatError } {
+    if jisho.json.array_start(bank) is .Some(at) { return at }
+    fail FormatError { message: "$name does not hold a JSON array" }
+}
+
+/// The JSON array that columns `from` and later form, as format 1 banks write lists.
+fn array_from(row: Row, bank: [u8], from: u64) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    out.push_byte('[')
+    for i in from..std.num.max(from, row.cols.len()) {
+        if i > from { out.push_byte(',') }
+        out.push_bytes(row.raw(bank, i))
+    }
+    out.push_byte(']')
+    out
+}
+
+fn int_of(raw: [u8]) -> Option<i64> {
+    if raw.len() == 0 || raw.len() > 19 { return .None }
+    let negative = raw[0] == '-'
+    let from = if negative { 1u64 } else { 0u64 }
+    if from == raw.len() { return .None }
+    let n: i64 = 0
+    for i in from..raw.len() {
+        if raw[i] < '0' || raw[i] > '9' { return .None }
+        if i - from >= 18 { return .None }
+        n = n * 10 + (raw[i] - '0').to_i64()
+    }
+    .Some(if negative { -n } else { n })
+}
+
+fn number_of(raw: [u8]) -> Option<f64> {
+    if int_of(raw) is .Some(n) { return .Some(n.to_f64()) }
+    let value = try { std.json.Value.parse_bytes(raw)? } catch { _ => return .None }
+    value.as_f64()
+}
+
+/// A rank, and the one reading it counts for when the row names one.
+pub struct Frequency { pub value: f64, pub reading: Option<str> }
+
+priv fn frequency_number(v: std.json.Value) -> Option<f64> {
+    if v.as_str() is .Some(s) { return number_of(s) }
+    if v.is_object() {
+        if v.get_view("value") is .Some(inner) { if !inner.is_object() { return frequency_number(inner) } }
+        return .None
+    }
+    v.as_f64()
+}
+
+/// Reads Yomitan's frequency data: a number, a numeric string, `{value, displayValue}`, or any of
+/// those under `{reading, frequency}`.
+pub fn frequency(data: [u8]) -> Option<Frequency> {
+    if int_of(data) is .Some(n) { return .Some(Frequency { value: n.to_f64(), reading: .None }) }
+    let v = try { std.json.Value.parse_bytes(data)? } catch { _ => return .None }
+    if v.get_view("frequency") is .Some(inner) {
+        let reading: Option<str> = .None
+        if v.get_view("reading") is .Some(r) { reading = r.as_str() }
+        if frequency_number(inner) is .Some(value) { return .Some(Frequency { value, reading }) }
+        return .None
+    }
+    if frequency_number(v) is .Some(value) { .Some(Frequency { value, reading: .None }) } else { .None }
+}
+
+/// The text of many columns, end to end.
+struct Texts { bytes: std.bytes.Bytes, ends: Vec<u32> }
+
+fn Texts.new(room: u64) -> Texts { Texts { bytes: std.bytes.Bytes.with_capacity(room), ends: [] } }
+fn Texts.push(mut t: Texts, text: [u8]) { t.bytes.push_bytes(text); t.ends.push(t.bytes.len().to_u32()) }
+fn Texts.at(t: Texts, i: u64) -> [u8] from { t } {
+    let start = if i == 0 { 0 } else { t.ends[i - 1].to_u64() }
+    t.bytes.view_of()[start..t.ends[i].to_u64()]
+}
+
+/// What orders a term in a search. `term` counts from the dictionary's first.
+@derive(Copy)
+struct RankKey { score: f64, chars: u32, term: u32 }
+
+/// The keys of the terms that `Terms.prepare` keeps.
+fn rank_keys(a: Archive, name: str) -> Vec<RankKey> fails { FormatError } {
+    let bank: Vec<u8> = []
+    a.read(name, mut bank)?
+    let at = rows_start(bank, name)?
+    let row = Row { cols: [] }
+    let out: Vec<RankKey> = []
+    while next_row(bank, mut at, mut row) {
+        let chars = row.str(bank, 0).char_count()
+        if chars > 0 { out.push(RankKey { score: number_of(row.raw(bank, 4)) ?? 0.0, chars: chars.to_u32(), term: 0 }) }
+    }
+    out
+}
+
+/// Rows that a thread makes from a piece of a bank.
+trait Prepare { fn prepare(piece: [u8], legacy: bool) -> Self }
+
+/// Words, and the row that has each one.
+struct Words { texts: Texts, rows: Vec<u32> }
+
+fn Words.push(mut w: Words, word: [u8], row: u32) { w.texts.push(word); w.rows.push(row) }
+
+/// The places of the words, sorted by their bytes and then by row.
+fn Words.sorted(w: Words) -> Vec<u32> {
+    // Most words differ in their first eight bytes, which sort as one number.
+    let keys: Vec<(u64, u32)> = Vec.with_capacity(w.rows.len())
+    for i in 0..w.rows.len() {
+        let text = w.texts.at(i)
+        let head: u64 = 0
+        for k in 0..8u64 { head = head << 8 | (if k < text.len() { text[k].to_u64() } else { 0 }) }
+        keys.push((head, i.to_u32()))
+    }
+    keys.sort_unstable_by { a, b =>
+        if a.0 != b.0 { return a.0.cmp(b.0) }
+        let order = std.slice.cmp<u8>(w.texts.at(a.1.to_u64()), w.texts.at(b.1.to_u64()))
+        if order == std.Ordering.Equal { a.1.cmp(b.1) } else { order }
+    }
+    [place for (_, place) in keys]
+}
+
+/// The texts of a term: its six text columns, and then what the text index stores of the
+/// expression, the reading, and the glossary.
+const TERM_TEXTS: u64 = 9
+@derive(Copy)
+struct TermNumbers { score: f64, sequence: Option<i64>, block: u32, from: u32, len: u32 }
+/// Blocks count from 1 within the piece.
+struct Terms { texts: Texts, rows: Vec<TermNumbers>, blocks: Vec<Vec<u8>> }
+
+/// The texts of a metadata row: expression, mode, data, and the reading its frequency counts for.
+const META_TEXTS: u64 = 4
+@derive(Copy)
+struct MetaNumbers { frequency: Option<f64>, has_reading: bool, ranks: bool }
+struct Meta { texts: Texts, rows: Vec<MetaNumbers>, modes: Vec<str> }
+
+/// Glossaries fill a block up to this size. A lookup unpacks one block per entry, so a small block
+/// answers sooner. A large one packs tighter, but also leaves more of a database page empty.
+priv const BLOCK_BYTES: u64 = 12288
+
+/// A glossary in the current block, and what the text index and the word classes take from it.
+priv struct Packed { from: u64, len: u64, codes: str, text: str }
+
+priv fn pack(mut plain: std.bytes.Bytes, mut scratch: std.compress.zstd.CompressScratch, mut blocks: Vec<Vec<u8>>) {
+    if plain.is_empty() { return }
+    let packed: Vec<u8> = []
+    let _ = std.compress.zstd.compress_with_scratch_into(plain.view_of(), mut scratch, mut packed)
+    blocks.push(move packed)
+    plain.clear()
+}
+
+priv fn names_a_class(tags: str) -> bool {
+    for tag in tags.split(" ") { if jisho.text.is_pos_tag(tag) { return true } }
+    false
+}
+
+impl Prepare for Terms {
+    /// Format 1 (`legacy`) spreads a glossary over the columns after the score.
+    fn prepare(piece: [u8], legacy: bool) -> Terms {
+        let out = Terms { texts: Texts.new(piece.len() / 4), rows: [], blocks: [] }
+        let scratch = std.compress.zstd.CompressScratch.new()
+        let plain = std.bytes.Bytes.with_capacity(BLOCK_BYTES)
+        // An entry with several spellings repeats its glossary, so a block holds each one once.
+        let packed: Vec<Packed> = []
+        let at: u64 = 0
+        let row = Row { cols: [] }
+        while next_row(piece, mut at, mut row) {
+            let expression = row.str(piece, 0)
+            if expression.is_empty() { continue }
+            let reading = row.str(piece, 1)
+            if reading.is_empty() { reading = expression.clone() }
+            let spread = if legacy { array_from(row, piece, 5) } else { std.bytes.Bytes.new() }
+            let glossary: [u8] = if legacy { spread.view_of() } else if row.cols.len() > 5 { row.raw(piece, 5) } else { b"[]" }
+            let same = packed.len()
+            for i in 0..packed.len() {
+                let p = packed[i]
+                if p.len == glossary.len() && plain.view_of()[p.from..p.from + p.len] == glossary { same = i; break }
+            }
+            if same == packed.len() {
+                if !plain.is_empty() && plain.len() + glossary.len() > BLOCK_BYTES {
+                    pack(mut plain, mut scratch, mut out.blocks)
+                    packed.clear()
+                    same = 0
+                }
+                let summary = jisho.glossary.summary(glossary)
+                packed.push(Packed { from: plain.len(), len: glossary.len(), codes: std.text.join(summary.codes, " "), text: jisho.text.index_text(summary.text) })
+                plain.push_bytes(glossary)
+            }
+            let place = packed[same]
+            let definition_tags = row.str(piece, 2)
+            let rules = row.str(piece, 3)
+            out.texts.push(expression)
+            out.texts.push(reading)
+            out.texts.push(definition_tags)
+            out.texts.push(if legacy { "" } else { row.str(piece, 7) })
+            out.texts.push(rules)
+            // The glossary's codes, or nothing when the columns already name a word class.
+            out.texts.push(if place.codes.is_empty() || names_a_class(rules) || names_a_class(definition_tags) { "" } else { place.codes.clone() })
+            out.texts.push(jisho.text.index_text(expression))
+            // A kana word would only repeat its spelling.
+            out.texts.push(if reading == expression { "" } else { jisho.text.index_text(reading) })
+            out.texts.push(place.text)
+            out.rows.push(TermNumbers {
+                score: number_of(row.raw(piece, 4)) ?? 0.0, sequence: if legacy { .None } else { int_of(row.raw(piece, 6)) },
+                block: out.blocks.len().to_u32() + 1, from: place.from.to_u32(), len: place.len.to_u32(),
+            })
+        }
+        pack(mut plain, mut scratch, mut out.blocks)
+        out
+    }
+}
+
+impl Prepare for Meta {
+    fn prepare(piece: [u8], _legacy: bool) -> Meta {
+        let out = Meta { texts: Texts.new(piece.len()), rows: [], modes: [] }
+        let at: u64 = 0
+        let row = Row { cols: [] }
+        while next_row(piece, mut at, mut row) {
+            if !row.is(piece, 0, '"') || !row.is(piece, 1, '"') { continue }
+            let mode = row.str(piece, 1)
+            let data: [u8] = if row.cols.len() > 2 { row.raw(piece, 2) } else { b"null" }
+            out.texts.push(row.str(piece, 0))
+            out.texts.push(mode)
+            out.texts.push(data)
+            let found: Option<Frequency> = if mode == "freq" { frequency(data) } else { .None }
+            let numbers = MetaNumbers { frequency: .None, has_reading: false, ranks: false }
+            if found is .Some(f) {
+                numbers.frequency = .Some(f.value)
+                numbers.ranks = f.reading is .None || !std.text.from_utf8_lossy(data).contains("㋕")
+                if f.reading is .Some(reading) { numbers.has_reading = true; out.texts.push(reading) } else { out.texts.push("") }
+            } else { out.texts.push("") }
+            out.rows.push(numbers)
+            if !out.modes.contains(mode) { out.modes.push(move mode) }
+        }
+        out
+    }
+}
+
+/// A piece holds enough rows to make a thread worth its while, and a round few enough that a bank of
+/// any size fits in memory.
+priv const PIECE_BYTES: u64 = 262144
+priv const PIECES: u64 = 16
+
+/// Banks on their way to the threads, which get them in pieces.
+struct Feed { names: Vec<str>, next: u64, bank: Vec<u8>, at: u64 }
+
+/// Prepared pieces in order, the bank that they finish, and where the feed goes on. `bank` holds
+/// the bytes of a bank that this round opened.
+struct Round<T> { pieces: Vec<T>, finished: Option<str>, next: u64, bank: Option<Vec<u8>>, at: u64 }
+
+fn Feed.advance<T>(mut f: Feed, mut round: Round<T>) {
+    f.next = round.next
+    f.at = round.at
+    if std.mem.replace(mut round.bank, .None) is .Some(bank) { f.bank = bank }
+}
+
+/// Prepares the next pieces of the current bank, or `.None` after the last bank. It leaves the feed
+/// alone, so another thread can run it.
+fn Feed.round<T: std.Portable + Prepare>(f: Feed, a: Archive, legacy: bool) -> Option<Round<T>> needs { std.tasks.Tasks } fails { FormatError } {
+    let next = f.next
+    let at = f.at
+    let opened: Option<Vec<u8>> = .None
+    if at == f.bank.len() {
+        if next == f.names.len() { return .None }
+        let fresh: Vec<u8> = []
+        a.read(f.names[next], mut fresh)?
+        at = rows_start(fresh, f.names[next])?
+        next += 1
+        opened = .Some(move fresh)
+    }
+    let bank: [u8] = match opened { .Some(fresh) => fresh, .None => f.bank }
+    let cuts: Vec<(u64, u64)> = []
+    let more = true
+    while more && cuts.len() < PIECES {
+        let start = at
+        while more && at - start < PIECE_BYTES { more = jisho.json.next_element(bank, mut at) is .Some(_) }
+        cuts.push((start, at))
+    }
+    let pieces = std.tasks.par_map_dynamic(cuts, 1) { cut => Prepare.prepare<T>(bank[cut.0..cut.1], legacy) }
+    if !more { at = bank.len() }
+    .Some(Round { pieces, finished: if more { .None } else { .Some(f.names[next - 1].clone()) }, next, bank: move opened, at })
+}

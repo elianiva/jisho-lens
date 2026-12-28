@@ -65,7 +65,7 @@ priv fn open_existing(path: str) -> bsqlite.Database needs { std.sys.Fs } fails 
 
 priv fn print(line: str) needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys.Stdio.write_out("$line\n")? }
 
-priv fn import_all(path: str, archives: [str], alias: Option<str>, vacuum: bool) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { Fault, bsqlite.Error, std.sys.IoError } {
+priv fn import_all(path: str, archives: [str], alias: Option<str>, vacuum: bool) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks } fails { Fault, bsqlite.Error, std.sys.IoError } {
     if archives.is_empty() { fail Fault { message: "give at least one Yomitan archive" } }
     let db = open(path)?
     defer bsqlite.Database.close(move db)
@@ -201,7 +201,7 @@ priv fn query(words: Vec<str>) -> str fails { Fault } {
     text
 }
 
-priv fn run(c: Cli) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { Fault, bsqlite.Error, std.sys.IoError } {
+priv fn run(c: Cli) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks } fails { Fault, bsqlite.Error, std.sys.IoError } {
     match c.command {
         .Import { alias, vacuum, archives } => import_all(c.db, archives, alias, vacuum)?,
         .List { json } => list(c.db, json)?,
@@ -215,20 +215,24 @@ priv fn run(c: Cli) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { F
             let db = open_existing(c.db)?
             defer bsqlite.Database.close(move db)
             let l = jisho.lookup.Lookup.new()
+            defer jisho.lookup.Lookup.close(move l, mut db)
             print_terms(l.lookup(mut db, data.view_of(), query(words)?, limit)?, json)?
         },
         .Search { limit, json, words } => {
             let db = open_existing(c.db)?
             defer bsqlite.Database.close(move db)
             let l = jisho.lookup.Lookup.new()
+            defer jisho.lookup.Lookup.close(move l, mut db)
             print_terms(l.search(mut db, query(words)?, limit)?, json)?
         },
         .Kanji { limit, json, words } => {
             let db = open_existing(c.db)?
             defer bsqlite.Database.close(move db)
+            let l = jisho.lookup.Lookup.new()
+            defer jisho.lookup.Lookup.close(move l, mut db)
             let text = query(words)?
             let single = jisho.text.trimmed(text).char_count() == 1
-            print_kanji(if single { jisho.lookup.kanji(mut db, text, limit)? } else { jisho.lookup.search_kanji(mut db, text, limit)? }, json)?
+            print_kanji(if single { l.kanji(mut db, text, limit)? } else { l.search_kanji(mut db, text, limit)? }, json)?
         },
     }
 }
@@ -236,7 +240,7 @@ priv fn run(c: Cli) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { F
 priv fn report(message: str) -> u8 needs { std.sys.Stdio } { std.sys.Stdio.eprintln("error: $message"); 1 }
 
 pub fn main() -> u8 {
-    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.SystemProcess, std.sys.Clock.Live } {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.SystemProcess, std.sys.Clock.Live, std.tasks.PoolTasks } {
         std.sys.Process.ignore_sigpipe()
         let raw = std.os.args_bytes()
         let words = try { cli.decode_words(raw.view_of())? } catch { e => return cli.report(cli.refuse("error: ${e.message()}")) }

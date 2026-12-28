@@ -48,9 +48,11 @@ pub fn database() -> bsqlite.Database needs { std.sys.Fs } fails { bsqlite.Error
 }
 
 test "an import stores every bank and lists what it holds" {
-    provide { std.sys.MemFs, Progress.Silent } {
+    provide { std.sys.MemFs, Progress.Silent, std.tasks.PoolTasks } {
         let db = database()?
         defer bsqlite.Database.close(move db)
+        let l = jisho.lookup.Lookup.new()
+        defer jisho.lookup.Lookup.close(move l, mut db)
         let done = import(mut db, sample([]), 7)?
         assert done.counts == jisho.db.Counts { terms: 5, term_meta: 4, kanji: 1, kanji_meta: 1, tags: 3, media: 1 }
         let all = jisho.db.dictionaries(mut db)?
@@ -61,7 +63,7 @@ test "an import stores every bank and lists what it holds" {
 
         let tags = jisho.db.tags(mut db)?
         assert tags[0].name == "common" && tags[1].notes == "noun" && tags[2].category == "partOfSpeech"
-        let meta = jisho.db.term_meta(mut db, ["食べる", "飲む"])?
+        let meta = l.term_meta(mut db, ["食べる", "飲む"])?
         assert meta.len() == 3
         assert meta[0].data == "100" && meta[0].frequency == .Some(100.0)
         assert meta[1].data == "\"three\"" && meta[1].frequency is .None
@@ -73,7 +75,7 @@ test "an import stores every bank and lists what it holds" {
 }
 
 test "a second import replaces the dictionary and keeps the reader's settings" {
-    provide { std.sys.MemFs, Progress.Silent } {
+    provide { std.sys.MemFs, Progress.Silent, std.tasks.PoolTasks } {
         let db = database()?
         defer bsqlite.Database.close(move db)
         let old = import(mut db, sample([]), 0)?
@@ -84,19 +86,19 @@ test "a second import replaces the dictionary and keeps the reader's settings" {
         assert all.len() == 2
         assert all[0].id == new.id && !all[0].enabled && all[0].counts.terms == 4
         assert all[1].title == "Other" && all[1].counts.terms == 5
-        assert jisho.db.count(mut db, "SELECT count(*) FROM terms")? == 9
+        assert jisho.db.count(mut db, "SELECT count(*) FROM terms_${new.id}")? == 4
     }
 }
 
 test "removing a dictionary leaves no rows behind" {
-    provide { std.sys.MemFs, Progress.Silent } {
+    provide { std.sys.MemFs, Progress.Silent, std.tasks.PoolTasks } {
         let db = database()?
         defer bsqlite.Database.close(move db)
         let tables = "SELECT count(*) FROM sqlite_master"
         let before = jisho.db.count(mut db, tables)?
         let done = import(mut db, sample([]), 0)?
         jisho.db.delete_dictionary(mut db, done.id)?
-        for table in ["dictionaries", "terms", "glossary_blocks", "term_meta", "kanji", "tags", "media"] {
+        for table in ["dictionaries", "orders", "kanji", "tags", "media"] {
             assert jisho.db.count(mut db, "SELECT count(*) FROM $table")? == 0
         }
         assert jisho.db.count(mut db, tables)? == before
@@ -104,14 +106,16 @@ test "removing a dictionary leaves no rows behind" {
 }
 
 test "a broken archive fails and changes nothing" {
-    provide { std.sys.MemFs, Progress.Silent } {
+    provide { std.sys.MemFs, Progress.Silent, std.tasks.PoolTasks } {
         let db = database()?
         defer bsqlite.Database.close(move db)
+        let tables = "SELECT count(*) FROM sqlite_master"
+        let before = jisho.db.count(mut db, tables)?
         for archive in [sample([("term_bank_3.json", "{}")]), sample([("index.json", "{}")]), archive_of([("term_bank_1.json", "[]")])] {
             let done: Option<Imported> = try { import(mut db, archive, 0)? }
             assert done is .None
             assert jisho.db.dictionaries(mut db)?.is_empty()
-            assert jisho.db.count(mut db, "SELECT count(*) FROM terms")? == 0
+            assert jisho.db.count(mut db, tables)? == before
         }
         // The connection still works after a rollback.
         assert import(mut db, sample([]), 0)?.counts.terms == 5
@@ -121,20 +125,23 @@ test "a broken archive fails and changes nothing" {
 layer StopAtBank: Progress { fn step(message: str) -> bool { message != "term_bank_2.json" } }
 
 test "a cancelled import rolls back" {
-    provide { std.sys.MemFs, StopAtBank } {
+    provide { std.sys.MemFs, StopAtBank, std.tasks.PoolTasks } {
         let db = database()?
         defer bsqlite.Database.close(move db)
+        let before = jisho.db.count(mut db, "SELECT count(*) FROM sqlite_master")?
         let done: Option<Imported> = try { import(mut db, sample([]), 0)? }
         assert done is .None
         assert jisho.db.dictionaries(mut db)?.is_empty()
-        assert jisho.db.count(mut db, "SELECT count(*) FROM terms")? == 0
+        assert jisho.db.count(mut db, "SELECT count(*) FROM sqlite_master")? == before
     }
 }
 
 test "format 1 spreads its glossary over the row, and tags can come from the index" {
-    provide { std.sys.MemFs, Progress.Silent } {
+    provide { std.sys.MemFs, Progress.Silent, std.tasks.PoolTasks } {
         let db = database()?
         defer bsqlite.Database.close(move db)
+        let l = jisho.lookup.Lookup.new()
+        defer jisho.lookup.Lookup.close(move l, mut db)
         let done = import(mut db, archive_of([
             ("index.json", r#"{"title":"Old","format":1,"tagMeta":{"n":{"category":"partOfSpeech","order":1,"notes":"noun"},"v5":{"category":"partOfSpeech"}}}"#),
             ("term_bank_1.json", r#"[["走る","はしる","v5r","v5r",1,"to run","to dash"]]"#),
@@ -142,7 +149,7 @@ test "format 1 spreads its glossary over the row, and tags can come from the ind
         ]), 0)?
         assert done.counts == jisho.db.Counts { terms: 1, kanji: 1, tags: 2 }
         assert jisho.db.tags(mut db)?[1].notes == "noun"
-        let kanji = jisho.lookup.kanji(mut db, "走", 8)?
+        let kanji = l.kanji(mut db, "走", 8)?
         assert kanji.len() == 1 && kanji[0].meanings == r#"["to run","extra meaning"]"#
     }
 }
@@ -153,25 +160,27 @@ test "banks follow their numbers" {
 }
 
 test "metadata follows the reader's order and skips disabled dictionaries" {
-    provide { std.sys.MemFs, Progress.Silent } {
+    provide { std.sys.MemFs, Progress.Silent, std.tasks.PoolTasks } {
         let db = database()?
         defer bsqlite.Database.close(move db)
+        let l = jisho.lookup.Lookup.new()
+        defer jisho.lookup.Lookup.close(move l, mut db)
         let ids: Vec<i64> = []
         for n in 1..4 {
             ids.push(import(mut db, archive_of([("index.json", "{\"title\":\"D$n\",\"format\":3}"), ("term_meta_bank_1.json", "[[\"食べる\",\"freq\",$n]]")]), 0)?.id)
         }
-        assert jisho.db.term_meta(mut db, ["食べる"])?[0].data == "1"
+        assert l.term_meta(mut db, ["食べる"])?[0].data == "1"
         assert jisho.db.move_dictionary(mut db, ids[2], -1)?
         assert jisho.db.move_dictionary(mut db, ids[2], -1)?
         assert !jisho.db.move_dictionary(mut db, ids[2], -1)?
-        assert [m.data.clone() for m in jisho.db.term_meta(mut db, ["食べる"])?] == ["3", "1", "2"]
+        assert [m.data.clone() for m in l.term_meta(mut db, ["食べる"])?] == ["3", "1", "2"]
         jisho.db.set_enabled(mut db, ids[2], false)?
-        assert [m.data.clone() for m in jisho.db.term_meta(mut db, ["食べる"])?] == ["1", "2"]
+        assert [m.data.clone() for m in l.term_meta(mut db, ["食べる"])?] == ["1", "2"]
     }
 }
 
 test "common words come from the first ranking dictionary, without a kanji at its kana's rank" {
-    provide { std.sys.MemFs, Progress.Silent } {
+    provide { std.sys.MemFs, Progress.Silent, std.tasks.PoolTasks } {
         let db = database()?
         defer bsqlite.Database.close(move db)
         let _ = import(mut db, archive_of([("index.json", r#"{"title":"Counts","format":3,"frequencyMode":"occurrence-based"}"#), ("term_meta_bank_1.json", r#"[["稀","freq",1]]"#)]), 0)?

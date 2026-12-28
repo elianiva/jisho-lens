@@ -137,9 +137,8 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
 
     private suspend fun <T> onWriter(block: (Dictionaries) -> T): T = withContext(writeDispatcher) { block(database.writer) }
 
-    /** The dictionaries changed, so cached rows, lines, entries, and tags are stale. Reader thread only. */
+    /** The dictionaries changed, so cached entries and tags are stale. Reader thread only. */
     private fun changed() {
-        database.reader.invalidate()
         tagNotes = null
         entriesById.clear()
     }

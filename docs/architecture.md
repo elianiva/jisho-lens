@@ -54,9 +54,29 @@ The lens uses the Assist API, not screen sharing or an accessibility service, so
 
 ## Dictionary database
 
-The database has a table for each kind of row in a Yomitan archive: `terms`, `term_meta`, `kanji`, `tags`, and `media`, with `dictionaries` above them. Glossaries keep their original JSON, structured content included, in zlib-compressed blocks of about 64 KiB. Each term stores its block and byte range.
+Each dictionary has its own tables for its terms, its glossaries, its metadata, and its search index. An import touches no other dictionary's rows, and the app removes a dictionary by dropping its tables. Smaller kinds of rows share the tables `kanji`, `tags`, and `media`. [core/db/schema.blood](../core/db/schema.blood) describes every table.
 
-Each dictionary has its own FTS5 tables, so that the app removes one by dropping a table. They index expressions, readings, glosses, and kanji meanings. Japanese text goes in as overlapping pairs of characters: 食べ物 becomes `食べ べ物 物`. Partial input matches without a list of words, and a pair matches far fewer rows than a single character would.
+| Table | What it holds |
+| --- | --- |
+| `terms_N` | One row per term. It names the block and byte range of its glossary |
+| `blocks_N` | Glossaries as their original JSON, in zstd blocks of about 12 KiB. A block stores a glossary that several spellings share once |
+| `terms_words_N`, `meta_words_N` | The rows that have a word, for each spelling and reading |
+| `terms_fts_N` | The FTS5 index over expressions, readings, and glosses |
+| `orders`, `rankings` | The search order of a dictionary's terms, and its common words |
+
+### Search
+
+Japanese text goes into the index as overlapping pairs of characters: 食べ物 becomes `食べ べ物 物`. Partial input matches without a list of words, and a pair matches far fewer rows than a single character would.
+
+The index numbers its rows by search order: the best score first, and then the shorter headword. The engine reads matches in that order, so a search for one word stops at the last entry it shows. For a query of several words, the core reads the rarest word first and stops when no entry is left. A search also tries every dictionary form that the text could conjugate, and most of them match nothing, so most searches stop early.
+
+`Lookup` keeps its prepared statements and the rows it read. Each query runs in a read transaction and reads the dictionary list first. When that list differs from the last one, `Lookup` drops its caches.
+
+### Import
+
+Threads parse the banks in pieces of 256 KiB, compress the glossaries, and prepare the index text. Meanwhile, the calling thread writes the pieces that finished before. A first pass over the scores finds the search order. Words go in last and in order, because the engine stores sorted rows much faster than it builds an index. They go in over two passes, five of every nine and then the rest, so that the second pass fills the half-empty pages of the first. One transaction covers everything.
+
+### The file
 
 The core reads only its own layout. When `VERSION` in `core/db/schema.blood` changes, readers import their dictionaries again. `bsqlite` implements SQLite in Blood, and no other SQLite engine may open the file while the app has it open.
 

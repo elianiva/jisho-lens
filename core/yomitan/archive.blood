@@ -5,7 +5,7 @@ namespace jisho.yomitan
 @derive(Show)
 pub struct FormatError { pub message: str }
 
-pub struct Archive { priv zip: zip.Archive, priv scratch: zip.DecodeScratch }
+pub struct Archive { priv zip: zip.Archive }
 
 /// Some dictionaries put everything in one bank, and some carry tens of thousands of images.
 priv const LIMITS: zip.Options = zip.Options {
@@ -15,13 +15,14 @@ priv const LIMITS: zip.Options = zip.Options {
 
 pub fn Archive.open(data: [u8]) -> Archive fails { FormatError } {
     let opened = try { zip.Archive.from_bytes_with(data, LIMITS)? } catch { e => fail FormatError { message: "not a readable ZIP file: $e" } }
-    Archive { zip: opened, scratch: zip.DecodeScratch.new() }
+    Archive { zip: opened }
 }
 
 /// Replaces `out` with the contents of `name`.
-pub fn Archive.read(mut a: Archive, name: str, mut out: Vec<u8>) fails { FormatError } {
+pub fn Archive.read(a: Archive, name: str, mut out: Vec<u8>) fails { FormatError } {
     out.clear()
-    let _ = try { a.zip.bytes_into(name, LIMITS, mut a.scratch, mut out)? } catch { e => fail FormatError { message: "$name: $e" } }
+    let scratch = zip.DecodeScratch.new()
+    let _ = try { a.zip.bytes_into(name, LIMITS, mut scratch, mut out)? } catch { e => fail FormatError { message: "$name: $e" } }
 }
 
 pub fn Archive.has(a: Archive, name: str) -> bool { a.zip.find(name) is .Some(_) }

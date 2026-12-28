@@ -1,30 +1,29 @@
-/// The database layout. Glossaries live in zlib blocks of about 64 KiB, which compress far better
+/// The database layout. Each dictionary has its own tables for its terms and their metadata, so
+/// an import indexes only its own rows, and removing a dictionary drops tables instead of editing
+/// half a million rows. Glossaries live in zstd blocks of about 12 KiB, which compress far better
 /// than single rows, and each term stores its block and byte range. Columns such as `pos` and
 /// `frequency` hold what a lookup would otherwise parse out of JSON.
 namespace jisho.db
 
 /// Any other `user_version` means the file came from an older app and needs a fresh import.
-pub const VERSION: i64 = 10
+pub const VERSION: i64 = 11
 
-priv const TABLES: [str; 7] = [
-    "CREATE TABLE dictionaries (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL UNIQUE, revision TEXT NOT NULL, format INTEGER NOT NULL, enabled INTEGER NOT NULL, priority INTEGER NOT NULL, alias TEXT, imported_at INTEGER NOT NULL, frequency_mode TEXT, modes TEXT NOT NULL DEFAULT '', terms INTEGER NOT NULL DEFAULT 0, term_meta INTEGER NOT NULL DEFAULT 0, kanji INTEGER NOT NULL DEFAULT 0, kanji_meta INTEGER NOT NULL DEFAULT 0, tags INTEGER NOT NULL DEFAULT 0, media INTEGER NOT NULL DEFAULT 0)",
-    "CREATE TABLE terms (id INTEGER PRIMARY KEY, dictionary_id INTEGER NOT NULL, expression TEXT NOT NULL, reading TEXT NOT NULL, definition_tags TEXT NOT NULL, term_tags TEXT NOT NULL, rules TEXT NOT NULL, pos TEXT NOT NULL, score REAL NOT NULL, sequence INTEGER, block INTEGER NOT NULL, block_from INTEGER NOT NULL, block_len INTEGER NOT NULL)",
-    "CREATE TABLE glossary_blocks (id INTEGER PRIMARY KEY, dictionary_id INTEGER NOT NULL, data BLOB NOT NULL)",
-    "CREATE TABLE term_meta (id INTEGER PRIMARY KEY, dictionary_id INTEGER NOT NULL, expression TEXT NOT NULL, mode TEXT NOT NULL, data TEXT NOT NULL, frequency REAL, reading TEXT)",
+/// The tables that all dictionaries share.
+priv const TABLES: [str; 6] = [
+    "CREATE TABLE dictionaries (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL UNIQUE, revision TEXT NOT NULL, format INTEGER NOT NULL, enabled INTEGER NOT NULL, priority INTEGER NOT NULL, alias TEXT, imported_at INTEGER NOT NULL, frequency_mode TEXT, modes TEXT NOT NULL DEFAULT '', first_term INTEGER NOT NULL DEFAULT 1, terms INTEGER NOT NULL DEFAULT 0, term_meta INTEGER NOT NULL DEFAULT 0, kanji INTEGER NOT NULL DEFAULT 0, kanji_meta INTEGER NOT NULL DEFAULT 0, tags INTEGER NOT NULL DEFAULT 0, media INTEGER NOT NULL DEFAULT 0)",
+    // `terms` lists a dictionary's terms in the order of a search, as one little-endian u32 per term
+    // that counts from the first. Row n of `terms_fts` holds the text of the term at place n.
+    "CREATE TABLE orders (dictionary_id INTEGER PRIMARY KEY, terms BLOB NOT NULL)",
+    // `rows` lists the metadata rows that rank a word, most common first, packed the same way.
+    "CREATE TABLE rankings (dictionary_id INTEGER PRIMARY KEY, rows BLOB NOT NULL)",
     "CREATE TABLE kanji (id INTEGER PRIMARY KEY, dictionary_id INTEGER NOT NULL, character TEXT NOT NULL, onyomi TEXT NOT NULL, kunyomi TEXT NOT NULL, tags TEXT NOT NULL, meanings TEXT NOT NULL, stats TEXT NOT NULL)",
     "CREATE TABLE tags (id INTEGER PRIMARY KEY, dictionary_id INTEGER NOT NULL, name TEXT NOT NULL, category TEXT NOT NULL, sort_order INTEGER NOT NULL, notes TEXT NOT NULL, score REAL NOT NULL)",
     "CREATE TABLE media (id INTEGER PRIMARY KEY, dictionary_id INTEGER NOT NULL, path TEXT NOT NULL, media_type TEXT NOT NULL, data BLOB NOT NULL)",
 ]
 
-/// Each index's table, name, and columns. An import drops the ones on the tables it fills and
-/// builds them once at the end. Only removing a dictionary reads rows by dictionary, so no index
-/// covers `dictionary_id`.
-priv const INDEXES: [(str, str, str); 5] = [
-    ("terms", "terms_expression", "terms(expression)"),
-    ("terms", "terms_reading", "terms(reading)"),
-    ("term_meta", "meta_expression", "term_meta(expression)"),
-    ("kanji", "kanji_character", "kanji(character)"),
-    ("media", "media_path", "media(dictionary_id, path)"),
+priv const INDEXES: [str; 2] = [
+    "CREATE INDEX kanji_character ON kanji(character)",
+    "CREATE INDEX media_path ON media(dictionary_id, path)",
 ]
 
 /// The file holds a database that this version can't read.
@@ -40,24 +39,67 @@ pub fn ensure_schema(mut db: bsqlite.Database) needs { std.sys.Fs } fails { bsql
     let _ = db.exec("BEGIN")?
     errdefer rollback(mut db)
     for sql in TABLES { let _ = db.exec(sql)? }
-    create_indexes(mut db)?
+    for sql in INDEXES { let _ = db.exec(sql)? }
     let _ = db.exec("PRAGMA user_version = $VERSION")?
     let _ = db.exec("COMMIT")?
 }
 
-/// Creates the text index of one dictionary. Each dictionary has its own, so that removing one drops
-/// a table instead of editing half a million rows. It keeps no copy of the text (`content=''`) and
+/// Creates the tables of one dictionary's terms. Term ids run on from one dictionary to the next, so
+/// an id names one term. Block ids start at 1 in each dictionary.
+pub fn create_terms(mut db: bsqlite.Database, id: i64) needs { std.sys.Fs } fails { bsqlite.Error } {
+    let _ = db.exec("CREATE TABLE terms_$id (id INTEGER PRIMARY KEY, expression TEXT NOT NULL, reading TEXT NOT NULL, definition_tags TEXT NOT NULL, term_tags TEXT NOT NULL, rules TEXT NOT NULL, pos TEXT NOT NULL, score REAL NOT NULL, sequence INTEGER, block INTEGER NOT NULL, block_from INTEGER NOT NULL, block_len INTEGER NOT NULL)")?
+    let _ = db.exec("CREATE TABLE blocks_$id (id INTEGER PRIMARY KEY, data BLOB NOT NULL)")?
+    create_words(mut db, "terms", id)?
+    create_fts(mut db, "terms", id, "expression, reading, gloss")?
+}
+
+pub fn create_meta(mut db: bsqlite.Database, id: i64) needs { std.sys.Fs } fails { bsqlite.Error } {
+    let _ = db.exec("CREATE TABLE meta_$id (id INTEGER PRIMARY KEY, expression TEXT NOT NULL, mode TEXT NOT NULL, data TEXT NOT NULL, frequency REAL, reading TEXT)")?
+    create_words(mut db, "meta", id)?
+}
+
+/// Creates the table that finds rows of `table` by a word. `rows` lists the rows that have it, as
+/// one little-endian u32 each that counts from the dictionary's first. The importer sorts the words
+/// first, so this takes a third of the time of an index and leaves one place to look.
+priv fn create_words(mut db: bsqlite.Database, table: str, id: i64) needs { std.sys.Fs } fails { bsqlite.Error } {
+    let _ = db.exec("CREATE TABLE ${table}_words_$id (word TEXT PRIMARY KEY, rows BLOB NOT NULL) WITHOUT ROWID")?
+}
+
+/// Removes every table of one dictionary.
+pub fn drop_tables(mut db: bsqlite.Database, id: i64) needs { std.sys.Fs } fails { bsqlite.Error } {
+    for table in ["terms", "terms_words", "blocks", "terms_fts", "meta", "meta_words", "kanji_fts"] { let _ = db.exec("DROP TABLE IF EXISTS ${table}_$id")? }
+}
+
+/// Creates a text index, which keeps no copy of the text (`content=''`) and
 /// finds rows by id.
 pub fn create_fts(mut db: bsqlite.Database, table: str, id: i64, columns: str) needs { std.sys.Fs } fails { bsqlite.Error } {
     let _ = db.exec("CREATE VIRTUAL TABLE ${table}_fts_$id USING fts5($columns, content='', tokenize='unicode61')")?
 }
 
+/// Merges the small segments of a text index. Each batch of rows leaves one more segment, and a
+/// search opens every segment. The engine merges 16 at a time, so this adds batches of one row
+/// until that happens. The rows go after `last` and hold a private character that no query asks for.
+pub fn finish_fts(mut db: bsqlite.Database, table: str, id: i64, column: str, last: i64) needs { std.sys.Fs } fails { bsqlite.Error } {
+    let before = segments(mut db, table, id)?
+    if before < 2 { return }
+    let insert = db.prepare("INSERT INTO ${table}_fts_$id (rowid, $column) VALUES (?, ?)")?
+    defer close(move insert, mut db)
+    for row in 1..17i64 {
+        insert.bind(1, .Int(last + row))?
+        insert.bind(2, bsqlite.OwnedVal.text("\u{E000}"))?
+        run(mut insert, mut db)?
+        // The read also ends the batch.
+        if segments(mut db, table, id)? <= before { return }
+    }
+}
+
+/// How many segments a text index has. FTS5 keeps its structure in row 10: a cookie of four bytes,
+/// the level count, and the segment count, which each take one byte up to 127.
+priv fn segments(mut db: bsqlite.Database, table: str, id: i64) -> u8 needs { std.sys.Fs } fails { bsqlite.Error } {
+    let rows = db.query("SELECT block FROM ${table}_fts_${id}_data WHERE id = 10")?
+    if rows.rows.is_empty() { return 0 }
+    let structure = rows.rows[0].vals[0].as_blob() ?? []
+    if structure.len() < 6 { 0 } else { structure[5] }
+}
+
 pub fn rollback(mut db: bsqlite.Database) needs { std.sys.Fs } { try { let _ = db.exec("ROLLBACK")? } catch { _ => {} } }
-
-pub fn create_indexes(mut db: bsqlite.Database) needs { std.sys.Fs } fails { bsqlite.Error } {
-    for (_, name, columns) in INDEXES { let _ = db.exec("CREATE INDEX IF NOT EXISTS $name ON $columns")? }
-}
-
-pub fn drop_indexes(mut db: bsqlite.Database, table: str) needs { std.sys.Fs } fails { bsqlite.Error } {
-    for (on, name, _) in INDEXES { if on == table { let _ = db.exec("DROP INDEX IF EXISTS $name")? } }
-}

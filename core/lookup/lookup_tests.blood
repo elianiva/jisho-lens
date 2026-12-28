@@ -9,7 +9,7 @@ priv fn offset(text: str, word: str) -> u64 { std.text.find(text, word) ?? text.
 priv fn gloss(t: Term) -> str { jisho.glossary.text(std.bytes.of_str(t.glossary)) }
 
 /// A dictionary in memory that holds `archive`.
-priv fn dictionary(archive: [u8]) -> bsqlite.Database needs { std.sys.Fs } fails { bsqlite.Error, jisho.db.OtherLayout, jisho.yomitan.FormatError, jisho.yomitan.Cancelled } {
+priv fn dictionary(archive: [u8]) -> bsqlite.Database needs { std.sys.Fs, std.tasks.Tasks } fails { bsqlite.Error, jisho.db.OtherLayout, jisho.yomitan.FormatError, jisho.yomitan.Cancelled } {
     let db = jisho.yomitan.database()?
     errdefer bsqlite.Database.close(move db)
     provide { jisho.yomitan.Progress.Silent } { let _ = jisho.yomitan.import(mut db, archive, 0)? }
@@ -17,12 +17,13 @@ priv fn dictionary(archive: [u8]) -> bsqlite.Database needs { std.sys.Fs } fails
 }
 
 test "a lookup finds headwords, readings in any kana, and dictionary forms" {
-    provide { std.sys.SystemFs } {
+    provide { std.sys.SystemFs, std.tasks.PoolTasks } {
         let file = std.sys.Fs.read(MODEL)?
         let model = file.view_of()
         let db = dictionary(jisho.yomitan.sample([]))?
         defer bsqlite.Database.close(move db)
         let l = Lookup.new()
+        defer Lookup.close(move l, mut db)
         let verb = l.lookup(mut db, model, "食べる", 32)?
         assert verb.len() == 1
         assert verb[0].reading == "たべる" && verb[0].definition_tags == "v1 vt" && verb[0].term_tags == "common"
@@ -37,10 +38,11 @@ test "a lookup finds headwords, readings in any kana, and dictionary forms" {
 }
 
 test "a search matches parts of words, glosses, and romaji" {
-    provide { std.sys.SystemFs } {
+    provide { std.sys.SystemFs, std.tasks.PoolTasks } {
         let db = dictionary(jisho.yomitan.sample([]))?
         defer bsqlite.Database.close(move db)
         let l = Lookup.new()
+        defer Lookup.close(move l, mut db)
         for (query, want) in [("食べる", "食べる"), ("たべ", "食べる"), ("たべ", "食べ"), ("べる", "食べる"), ("食", "食べる"), ("eat", "食べる"), ("Tシャツ", "Ｔシャツ"), ("drink", "飲む")] {
             assert expressions(l.search(mut db, query, 50)?).contains(want)
         }
@@ -50,13 +52,13 @@ test "a search matches parts of words, glosses, and romaji" {
         assert expressions(l.containing(mut db, "食", 1)?) == ["食べる"]
         // The reading and the gloss do not count as the expression.
         assert l.containing(mut db, "のむ", 40)?.is_empty()
-        assert kanji(mut db, "食", 8)?[0].onyomi == "ショク,ジキ"
-        assert search_kanji(mut db, "food", 8)?[0].character == "食"
+        assert l.kanji(mut db, "食", 8)?[0].onyomi == "ショク,ジキ"
+        assert l.search_kanji(mut db, "food", 8)?[0].character == "食"
     }
 }
 
 test "searches keep the reader's dictionary order and skip disabled dictionaries" {
-    provide { std.sys.MemFs, jisho.yomitan.Progress.Silent } {
+    provide { std.sys.MemFs, jisho.yomitan.Progress.Silent, std.tasks.PoolTasks } {
         let db = jisho.yomitan.database()?
         defer bsqlite.Database.close(move db)
         let ids: Vec<i64> = []
@@ -65,19 +67,39 @@ test "searches keep the reader's dictionary order and skip disabled dictionaries
             ids.push(jisho.yomitan.import(mut db, jisho.yomitan.archive_of([("index.json", "{\"title\":\"D$n\",\"format\":3}"), ("term_bank_1.json", "[[\"語$n\",\"ご\",\"\",\"\",$n,[\"word\"],1,\"\"]]")]), 0)?.id)
         }
         let l = Lookup.new()
+        defer Lookup.close(move l, mut db)
         assert expressions(l.search(mut db, "語", 50)?) == ["語1", "語2"]
         assert expressions(l.search(mut db, "語", 1)?) == ["語1"]
         assert jisho.db.move_dictionary(mut db, ids[1], -1)?
-        l.invalidate()
         assert expressions(l.search(mut db, "word", 50)?) == ["語2", "語1"]
         jisho.db.set_enabled(mut db, ids[1], false)?
-        l.invalidate()
         assert expressions(l.search(mut db, "語", 50)?) == ["語1"]
     }
 }
 
+test "a search wants the characters of a word side by side, and its words anywhere" {
+    provide { std.sys.MemFs, jisho.yomitan.Progress.Silent, std.tasks.PoolTasks } {
+        let db = jisho.yomitan.database()?
+        defer bsqlite.Database.close(move db)
+        // よう and うじ also stand in ようか with うじ, but never as ようじ. Many rows of よう make the
+        // search check the text itself instead of asking the engine.
+        let rows = ["[\"様$n\",\"よう\",\"\",\"\",0,[\"way $n\"],0,\"\"]" for n in 0..400u64]
+        rows.push(r#"["用事","ようじ","","",1,["errand"],0,""]"#)
+        rows.push(r#"["八日","ようか","","",9,["うじ, eighth day"],0,""]"#)
+        rows.push(r#"["爪楊枝","つまようじ","","",5,["toothpick","a small errand"],0,""]"#)
+        let _ = jisho.yomitan.import(mut db, jisho.yomitan.archive_of([("index.json", r#"{"title":"D","format":3}"#), ("term_bank_1.json", "[${std.text.join(rows, ",")}]")]), 0)?
+        let l = Lookup.new()
+        defer Lookup.close(move l, mut db)
+        assert expressions(l.search(mut db, "ようじ", 50)?) == ["爪楊枝", "用事"]
+        assert expressions(l.search(mut db, "ようじ", 1)?) == ["爪楊枝"]
+        assert expressions(l.search(mut db, "small errand", 50)?) == ["爪楊枝"]
+        assert expressions(l.search(mut db, "ようか eighth", 50)?) == ["八日"]
+        assert expressions(l.search(mut db, "様39", 50)?) == ["様39", "様390", "様391", "様392", "様393", "様394", "様395", "様396", "様397", "様398", "様399"]
+    }
+}
+
 test "terms keep their own glossary across banks and blocks" {
-    provide { std.sys.MemFs, jisho.yomitan.Progress.Silent } {
+    provide { std.sys.MemFs, jisho.yomitan.Progress.Silent, std.tasks.PoolTasks } {
         let db = jisho.yomitan.database()?
         defer bsqlite.Database.close(move db)
         // Rows already in the database keep ids and blocks from starting at 1.
@@ -97,6 +119,7 @@ test "terms keep their own glossary across banks and blocks" {
         }
         assert jisho.yomitan.import(mut db, jisho.yomitan.archive_of(files), 0)?.counts.terms == words.len().to_i64()
         let l = Lookup.new()
+        defer Lookup.close(move l, mut db)
         for word in words {
             let found = l.containing(mut db, word, 8)?
             assert found.len() == 1 && found[0].expression == word && found[0].glossary.starts_with("[\"$word x")
@@ -105,12 +128,13 @@ test "terms keep their own glossary across banks and blocks" {
 }
 
 test "a scan offers words, and a tap leads with the whole conjugated word" {
-    provide { std.sys.SystemFs } {
+    provide { std.sys.SystemFs, std.tasks.PoolTasks } {
         let file = std.sys.Fs.read(MODEL)?
         let model = file.view_of()
         let db = dictionary(jisho.yomitan.sample([]))?
         defer bsqlite.Database.close(move db)
         let l = Lookup.new()
+        defer Lookup.close(move l, mut db)
         let line = "食べる人と飲む"
         let words = l.scan(mut db, model, line, 6, false)?
         assert surfaces(words) == ["食べる", "飲む"] && words[0].terms[0].glossary.is_empty()
@@ -131,7 +155,7 @@ test "a scan offers words, and a tap leads with the whole conjugated word" {
 /// Each line of the fixture names a word that a reader would tap in a sentence. The rows come from
 /// Jitendex. The word needs a chip, and a tap on any of its characters must lead with it.
 test "real sentences split into the words a reader would tap" {
-    provide { std.sys.SystemFs } {
+    provide { std.sys.SystemFs, std.tasks.PoolTasks } {
         let fixture = std.sys.Fs.read_text("core/testdata/scan-fixtures.tsv")?
         let bank = std.sys.Fs.read_text("core/testdata/term_bank_1.json")?
         let file = std.sys.Fs.read(MODEL)?
@@ -139,6 +163,7 @@ test "real sentences split into the words a reader would tap" {
         let db = dictionary(jisho.yomitan.archive_of([("index.json", r#"{"title":"Jitendex","format":3}"#), ("term_bank_1.json", bank)]))?
         defer bsqlite.Database.close(move db)
         let l = Lookup.new()
+        defer Lookup.close(move l, mut db)
         let sentence = ""
         let from: u64 = 0
         let checks: u64 = 0
