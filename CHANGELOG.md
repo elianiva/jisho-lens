@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-28
+
 ### Changed
 
 - import your dictionaries again after you update. The app has a new dictionary engine, which cannot read the old files and deletes them. Your notes, known words, and history stay
