@@ -14,9 +14,9 @@ priv fn line(name: str, scale: f32, start: str) -> Line needs { Ort, std.sys.Fs,
     let e = engine()?
     defer Engine.close(e)
     let picture = image.decode(std.sys.Fs.read("ocr/testdata/$name")?, image.Caps.default())?
-    let page = Page { width: picture.w.to_u64(), height: picture.h.to_u64(), rgba: picture.pixels.clone() }
-    for box in e.detect(page, scale)? {
-        if e.read(page, box)? is .Some(found) { if found.text.starts_with(start) { return found } }
+    let page = Page { width: picture.w.to_u64(), height: picture.h.to_u64() }
+    for box in e.detect(picture.pixels, page, scale)? {
+        if e.read(picture.pixels, page, box)? is .Some(found) { if found.text.starts_with(start) { return found } }
     }
     fail Error { message: "no line starts with $start" }
 }

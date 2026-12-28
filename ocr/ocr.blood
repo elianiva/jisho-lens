@@ -23,8 +23,9 @@ pub struct Error { pub message: str }
 @derive(Copy, Eq, Show)
 pub struct Box { pub left: i64, pub top: i64, pub right: i64, pub bottom: i64 }
 
-/// A page as RGBA bytes.
-pub struct Page { pub width: u64, pub height: u64, pub rgba: Vec<u8> }
+/// The size of a page, whose pixels come as RGBA bytes.
+@derive(Copy)
+pub struct Page { pub width: u64, pub height: u64 }
 
 /// One line of text, with one box per character.
 pub struct Line { pub text: str, pub box: Box, pub characters: Vec<Box>, pub vertical: bool }
@@ -69,14 +70,14 @@ priv fn clamp(v: i64, high: u64) -> i64 { std.num.max(0i64, std.num.min(v, high.
 
 /// Finds the lines of a page in reading order. The detector sees the page at `scale` of its size.
 /// Screen text is sharp, so half scale still finds it and takes about a third of the time.
-pub fn Engine.detect(e: Engine, page: Page, scale: f32) -> Vec<Box> needs { Ort } fails { Error } {
+pub fn Engine.detect(e: Engine, rgba: [u8], page: Page, scale: f32) -> Vec<Box> needs { Ort } fails { Error } {
     let (pw, ph) = (page.width.to_f32(), page.height.to_f32())
     let ratio = std.num.min(scale, MAX_SIDE / std.num.max(pw, ph))
     let w = std.num.max(32i64, round(pw * ratio / 32.0) * 32).to_u64()
     let h = std.num.max(32i64, round(ph * ratio / 32.0) * 32).to_u64()
     let map: Vec<f32> = Vec.filled(w * h, 0.0)
     let why: [u8; 512] = [0u8; 512]
-    if Ort.detect(e.raw, page.rgba, page.width.to_i64(), page.height.to_i64(), w.to_i64(), h.to_i64(), mut map, mut why) == 0 { fail reason(why) }
+    if Ort.detect(e.raw, rgba, page.width.to_i64(), page.height.to_i64(), w.to_i64(), h.to_i64(), mut map, mut why) == 0 { fail reason(why) }
     reading_order(regions(map, w, h, page))
 }
 
@@ -158,13 +159,13 @@ priv fn plan(b: Box) -> Plan {
 }
 
 /// Reads the line in `box`, or `.None` when it holds no text. Safe to call from several threads.
-pub fn Engine.read(e: Engine, page: Page, box: Box) -> Option<Line> needs { Ort } fails { Error } {
+pub fn Engine.read(e: Engine, rgba: [u8], page: Page, box: Box) -> Option<Line> needs { Ort } fails { Error } {
     let p = plan(box)
     let strip: Vec<f32> = Vec.filled((3 * STRIP_HEIGHT * p.width).to_u64(), 0.0)
     let labels: Vec<i64> = Vec.filled(p.width.to_u64(), 0)
     let why: [u8; 512] = [0u8; 512]
     let steps = Ort.read(
-        e.raw, page.rgba, page.width.to_i64(), page.height.to_i64(), box.left, box.top, box.right, box.bottom,
+        e.raw, rgba, page.width.to_i64(), page.height.to_i64(), box.left, box.top, box.right, box.bottom,
         if p.vertical { 1 } else { 0 }, p.drawn, mut strip, p.width, STRIP_HEIGHT, mut labels, mut why,
     )
     if steps < 0 { fail reason(why) }
