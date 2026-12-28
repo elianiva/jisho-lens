@@ -243,7 +243,7 @@ priv fn fill_ranks(mut c: Conn, mut list: Vec<Entry>) needs { std.sys.Fs } {
         list[i].pitch = m.pitch
         for j in 0..list[i].sources.len() {
             for n in 0..list[i].sources[j].senses.len() {
-                list[i].sources[j].senses[n].tags = [short_tag(c.tag_name(t)) for t in list[i].sources[j].senses[n].tags]
+                list[i].sources[j].senses[n].tags = [short_tag(c.tag_name(t)) for t in list[i].sources[j].senses[n].tags if !is_grammar_code(t)]
             }
         }
     }

@@ -229,8 +229,8 @@ test "the hover card takes the word that holds the pointer's byte, and none on p
 
 test "the hover card goes under a word, over one near the bottom, and stays on the display" {
     let vis = ui.Rect.new(0.0, 25.0, 1280.0, 700.0)
-    let (under, above) = peek_place(ui.Rect.new(500.0, 300.0, 20.0, 24.0), vis, PEEK_H)
-    assert !above && under.y == 330.0 && under.x == 476.0
+    let (under, above) = peek_place(ui.Rect.new(500.0, 200.0, 20.0, 24.0), vis, PEEK_H)
+    assert !above && under.y == 230.0 && under.x == 476.0 && under.y + under.h <= 717.0
     let (over, up) = peek_place(ui.Rect.new(1260.0, 600.0, 20.0, 24.0), vis, PEEK_H)
     assert up && over.y + over.h == 594.0
     assert over.x + over.w <= 1280.0 - 8.0
@@ -257,4 +257,27 @@ test "the scan key maps to macOS's Shift and Option flags" {
     // kCGEventFlagMaskShift and kCGEventFlagMaskAlternate.
     assert scan_flag(false) == 0x20000u64
     assert scan_flag(true) == 0x80000u64
+}
+
+test "an inflected word reads as English, as on Android" {
+    assert derived_meaning(["causative", "passive/potential", "past"], "to eat") == "was made to eat"
+    assert derived_meaning(["past"], "to eat; to live on") == "ate"
+    assert derived_meaning(["negative"], "to read (a book)") == "not read"
+    assert derived_meaning(["teiru"], "to hear, to listen") == "is hearing"
+    assert derived_meaning(["past"], "to study") == "studied"
+    assert derived_meaning(["potential", "past"], "to swim") == "could swim"
+    // A rule the phrase cannot carry leaves nothing to show.
+    assert derived_meaning(["masu stem"], "to eat") == ""
+    assert step_label("passive/potential") == "passive or potential"
+    assert step_label("causative") == "causative"
+}
+
+test "part-of-speech codes become the kana a verb moves through and its particle" {
+    let anger = grammar_of(["v5r", "vi"], "おこる")
+    assert anger.endings == ["ら", "り", "る", "れ", "ろ"] && anger.ending == "る" && anger.particles == ["が"]
+    let eat = grammar_of(["v1", "vt"], "たべる")
+    assert eat.endings == ["る"] && eat.particles == ["を"] && !eat.noun
+    let study = grammar_of(["n", "vs", "vt"], "べんきょう")
+    assert study.endings.is_empty() && study.noun && study.forms == ["する"]
+    assert lead_end("to live on (e.g. a salary, a pension), to live off") == 37
 }

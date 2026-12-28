@@ -45,7 +45,13 @@ priv struct Kit {
     word: ui.StyleId, word_on: ui.StyleId, word_text: ui.StyleId, word_on_text: ui.StyleId, gap_text: ui.StyleId,
     line_row: ui.StyleId, line_row_on: ui.StyleId, tab: ui.StyleId, tab_text: ui.StyleId, tab_on_text: ui.StyleId,
     kanji_tile: ui.StyleId, kanji_big: ui.StyleId, kanji_chip: ui.StyleId, kanji_text: ui.StyleId, book_row: ui.StyleId,
+    quote: ui.StyleId, lead: ui.StyleId, rest: ui.StyleId, more: ui.StyleId, strong_mint: ui.StyleId,
+    kana: ui.StyleId, kana_on: ui.StyleId, kana_text: ui.StyleId, kana_on_text: ui.StyleId, head_kanji: ui.StyleId,
+    track: ui.StyleId, token: ui.StyleId, token_on: ui.StyleId, token_text: ui.StyleId, token_on_text: ui.StyleId, token_gap: ui.StyleId,
     word_size: f32,
+    /// The floating widgets, the lens card, the hover card, and the quick panel, show an entry at
+    /// the Android compact card's scale: two senses, one line each.
+    compact: bool,
     /// Sizes that the compact widgets, the lens card and the quick panel, set smaller.
     chip_h: f32, pill_h: f32, bead: f32, coin_size: f32, tile: f32, gap: f32, chip_font: f32, chip_pad: f32,
 }
@@ -135,7 +141,24 @@ priv fn kit<Msg>(mut v: ui.View<Msg>, p: Palette, word_size: f32, compact: bool)
         kanji_chip: v.style(ui.Style { bg: .Some(p.soda), hover_bg: .Some(hover(p, p.soda)), pressed_bg: .Some(press(p, p.soda)), radius: z(c, 20.0, 15.0) }),
         kanji_text: v.style(centered(p.on_candy, FACE_HEAD, z(c, 20.0, 15.0))),
         book_row: v.style(ui.Style { bg: .Some(p.card), radius: RADIUS_MD + SPACE_XS, pad: ui.Insets.xy(SPACE_LG, SPACE_MD) }),
+        quote: v.style(text_style(p.muted, FACE_BODY, z(c, 15.0, 13.0))),
+        lead: v.style(text_style(p.ink, FACE_STRONG, z(c, 15.0, 13.0))),
+        rest: v.style(text_style(p.muted, FACE_BODY, z(c, 15.0, 13.0))),
+        more: v.style(text_style(p.mint, FACE_STRONG, z(c, 13.0, 12.0))),
+        strong_mint: v.style(text_style(p.mint, FACE_TITLE, chip_font + 1.0)),
+        kana: v.style(ui.Style { bg: .Some(p.card), radius: 4.0 }),
+        kana_on: v.style(ui.Style { bg: .Some(p.mint), radius: 4.0 }),
+        kana_text: v.style(centered(p.mint, FACE_STRONG, chip_font)),
+        kana_on_text: v.style(centered(p.card, FACE_STRONG, chip_font)),
+        head_kanji: v.style(ui.Style { radius: RADIUS_XS, hover_bg: .Some(p.faint), pressed_bg: .Some(p.mint_wash) }),
+        track: v.style(ui.Style { bg: .Some(p.sheet), radius: z(c, 22.0, 17.0), pad: ui.Insets.all(SPACE_XXS) }),
+        token: v.style(ui.Style { radius: z(c, 20.0, 15.0), pad: ui.Insets.xy(z(c, SPACE_MD, SPACE_SM), 0.0), hover_bg: .Some(p.faint), pressed_bg: .Some(p.mint_wash) }),
+        token_on: v.style(ui.Style { bg: .Some(p.rose), radius: z(c, 20.0, 15.0), pad: ui.Insets.xy(z(c, SPACE_MD, SPACE_SM), 0.0) }),
+        token_text: v.style(text_style(p.ink, FACE_BODY, word_size)),
+        token_on_text: v.style(text_style(p.on_rose, FACE_STRONG, word_size)),
+        token_gap: v.style(text_style(p.muted, FACE_BODY, word_size)),
         word_size,
+        compact,
         chip_h, pill_h: z(c, 40.0, 30.0), bead: z(c, BEAD, 22.0), coin_size: z(c, COIN, 20.0), tile: z(c, 40.0, 30.0), gap: z(c, SPACE_LG, SPACE_MD), chip_font, chip_pad,
     }
 }
@@ -329,20 +352,60 @@ priv fn pitch_chip(k: Kit, shape: PitchShape) -> (ui.StyleId, ui.StyleId) {
 }
 
 /// One item in a run of chips that wraps.
-priv struct Bit { text: str, bg: ui.StyleId, fg: ui.StyleId, arrow: bool = false }
+priv struct Bit {
+    text: str, bg: ui.StyleId, fg: ui.StyleId, arrow: bool = false,
+    /// Set heavier before `text`: the particle of "を takes an object", the する of "勉強する".
+    strong: str = "", strong_first: bool = true,
+    /// A verb's ending row after `text`, with `on` marked.
+    kana: Vec<str> = [], on: str = "",
+}
+
+/// The kana tile's size in a chip of the kit's height.
+priv fn kana_tile(k: Kit) -> (f32, f32) { (k.chip_h - 8.0, k.chip_h - 6.0) }
+
+priv fn bit_width(mut v: ui.View<Msg>, k: Kit, b: Bit) -> f32 {
+    let f = font(FACE_STRONG, k.chip_font)
+    if b.arrow { return v.measure_text(b.text, font(FACE_STRONG, k.chip_font + 1.0)) }
+    let w = v.measure_text(b.text, f) + k.chip_pad * 2.0
+    if !b.strong.is_empty() { w += v.measure_text(b.strong, font(FACE_STRONG, k.chip_font + 1.0)) }
+    if !b.kana.is_empty() {
+        let (tw, _) = kana_tile(k)
+        w += SPACE_XS + (tw + SPACE_XXS) * b.kana.len().to_f32() - k.chip_pad + SPACE_XS
+    }
+    w
+}
+
+/// One chip of a run, by what it holds.
+priv fn bit_chip(mut v: ui.View<Msg>, k: Kit, b: Bit) {
+    if b.arrow { v.text("a", b.text, k.arrow); return }
+    let pad = if b.kana.is_empty() { ui.Insets.unset() } else { ui.Insets { left: k.chip_pad, right: SPACE_XS, top: 0.0, bottom: 0.0, specified: true } }
+    v.row("c", ui.Box { w: .Hug, h: .Fixed { pt: k.chip_h }, align: .Center, gap: SPACE_XXS, style: b.bg, pad }) { mut v =>
+        if !b.strong.is_empty() && b.strong_first { v.text("s", b.strong, k.strong_mint) }
+        v.text("t", b.text, b.fg)
+        if !b.strong.is_empty() && !b.strong_first { v.text("s", b.strong, k.strong_mint) }
+        if !b.kana.is_empty() {
+            let (tw, th) = kana_tile(k)
+            v.spacer("gap", .Fixed { pt: SPACE_XS - SPACE_XXS }, .Fixed { pt: 1.0 })
+            for i in 0..b.kana.len() {
+                let on = b.kana[i] == b.on
+                v.col_ix(i, ui.Box { w: .Fixed { pt: tw }, h: .Fixed { pt: th }, align: .Center, justify: .Center, style: if on { k.kana_on } else { k.kana } }) { mut v =>
+                    v.text("k", b.kana[i], if on { k.kana_on_text } else { k.kana_text })
+                }
+            }
+        }
+    }
+}
 
 priv fn bits(mut v: ui.View<Msg>, key: str, k: Kit, items: [Bit], width: f32) {
     if items.is_empty() { return }
-    let f = font(FACE_STRONG, k.chip_font)
-    let fa = font(FACE_STRONG, k.chip_font + 1.0)
-    let widths = [if b.arrow { v.measure_text(b.text, fa) } else { v.measure_text(b.text, f) + k.chip_pad * 2.0 } for b in items]
+    let widths = [bit_width(mut v, k, b) for b in items]
     let rows = flow(widths, width, SPACE_SM)
     v.col(key, ui.Box { gap: SPACE_SM }) { mut v =>
         for r in 0..rows.len() {
             v.row_ix(r, ui.Box { w: .Hug, gap: SPACE_SM, align: .Center }) { mut v =>
                 for i in rows[r] {
                     let b = items[i]
-                    v.row_ix(i, ui.Box { w: .Hug }) { mut v => if b.arrow { v.text("a", b.text, k.arrow) } else { kchip(mut v, k, "c", b.text, b.bg, b.fg) } }
+                    v.row_ix(i, ui.Box { w: .Hug }) { mut v => bit_chip(mut v, k, b) }
                 }
             }
         }
@@ -358,18 +421,128 @@ priv fn dict_label(mut v: ui.View<Msg>, key: str, k: Kit, title: str) {
     }
 }
 
-/// One entry card, `width` wide inside its padding.
-priv fn entry_card(mut v: ui.View<Msg>, k: Kit, e: Entry, pane: Pane, ix: u64, width: f32) {
-    let p = k.p
-    v.col_ix(ix, ui.Box { gap: k.gap, style: k.card }) { mut v =>
-        if !e.sources.is_empty() { dict_label(mut v, "dict", k, e.sources[0].dictionary) }
-        v.row("top", ui.Box { align: .Start, gap: SPACE_MD }) { mut v =>
-            v.col("word", ui.Box { w: .Hug, gap: SPACE_SM }) { mut v =>
-                v.text("h", e.expression, k.head)
-                if e.reading != e.expression || e.pitch is .Some(_) { beads(mut v, k, e.reading, e.pitch) }
+/// The grammar chips of an entry, as the Android card shows them, with "common" last.
+priv fn grammar_bits(k: Kit, e: Entry) -> Vec<Bit> {
+    let g = grammar_of(e.codes, e.reading)
+    let out: Vec<Bit> = []
+    if !g.endings.is_empty() { out.push(Bit { text: if g.endings.len() > 1 { "五段" } else { "一段" }, bg: k.mint, fg: k.mint_text, kana: g.endings.clone(), on: g.ending.clone() }) }
+    if g.noun { out.push(Bit { text: "名詞", bg: k.tag, fg: k.tag_text }) }
+    for form in g.forms {
+        // The word, then what it takes: 勉強する, 元気な〜.
+        let tail = if form == "する" { "" } else { "〜" }
+        out.push(Bit { text: e.expression.clone(), strong: "$form$tail", strong_first: false, bg: k.mint, fg: k.mint_text })
+    }
+    for particle in g.particles {
+        out.push(Bit { text: if particle == "を" { "  takes an object" } else { "  no object" }, strong: particle.clone(), bg: k.mint, fg: k.mint_text })
+    }
+    if e.common { out.push(Bit { text: "common", bg: k.lime, fg: k.lime_text }) }
+    out
+}
+
+/// The headword, with each kanji a button that opens its card.
+priv fn headword(mut v: ui.View<Msg>, k: Kit, e: Entry, pane: Pane) {
+    v.row("h", ui.Box { w: .Hug, align: .End }) { mut v =>
+        let at: u64 = 0
+        let i: u64 = 0
+        while at < e.expression.len() {
+            let d = std.text.decode_char(e.expression, at)
+            let ch = e.expression[at..at + d.len]
+            if jisho.text.is_kanji(d.c) {
+                v.row_ix(i, ui.Box { w: .Hug, style: k.head_kanji }) { mut v =>
+                    v.on_click(Msg.Kanji { pane, character: ch.clone() })
+                    v.text("c", ch, k.head)
+                }
+            } else {
+                v.row_ix(i, ui.Box { w: .Hug }) { mut v => v.text("c", ch, k.head) }
             }
+            at += d.len
+            i += 1
+        }
+    }
+}
+
+/// `text` cut to fit `width` in `f`, with an ellipsis when it had to lose its end.
+priv fn fit(mut v: ui.View<Msg>, text: str, f: ui.Font, width: f32) -> str {
+    if v.measure_text(text, f) <= width { return text.clone() }
+    let cuts: Vec<u64> = []
+    let at: u64 = 0
+    while at < text.len() { cuts.push(at); at += std.text.decode_char(text, at).len }
+    let lo: u64 = 0
+    let hi = cuts.len()
+    while lo + 1 < hi {
+        let mid = (lo + hi) / 2
+        if v.measure_text("${text[..cuts[mid]].trim()}…", f) <= width { lo = mid } else { hi = mid }
+    }
+    "${text[..cuts[lo]].trim()}…"
+}
+
+/// The first two senses, one line each with the lead gloss strong, then how many more there are,
+/// as the Android compact card shows them.
+priv fn first_senses(mut v: ui.View<Msg>, k: Kit, e: Entry, width: f32) {
+    let all: Vec<str> = []
+    for src in e.sources { for sense in src.senses { all.push(std.text.join(sense.lines.clone(), ", ")) } }
+    let shown = std.num.min(all.len(), 2u64)
+    let room = width - k.coin_size - SPACE_MD
+    let f_lead = font(FACE_STRONG, 13.0)
+    let f_rest = font(FACE_BODY, 13.0)
+    v.col("senses", ui.Box { gap: SPACE_SM }) { mut v =>
+        for n in 0..shown {
+            let text = all[n]
+            let cut = lead_end(text)
+            let head = text[..cut].clone()
+            let lead = fit(mut v, head, f_lead, room)
+            let left = room - v.measure_text(lead, f_lead)
+            let rest = if cut < text.len() && left > 24.0 { let tail = text[cut..].clone(); fit(mut v, tail, f_rest, left) } else { "" }
+            v.row_ix(n, ui.Box { gap: SPACE_MD, align: .Center }) { mut v =>
+                v.col("coin", ui.Box { w: .Fixed { pt: k.coin_size }, h: .Fixed { pt: k.coin_size }, align: .Center, justify: .Center, style: k.coin }) { mut v =>
+                    v.text("n", "${n + 1}", k.coin_text)
+                }
+                v.row("g", ui.Box { w: .Hug, align: .Center }) { mut v =>
+                    v.text("lead", lead, k.lead)
+                    if !rest.is_empty() { v.text("rest", rest, k.rest) }
+                }
+            }
+        }
+        let more = all.len() - shown
+        if more > 0 { v.text("more", if more == 1 { "+1 more sense" } else { "+$more more senses" }, k.more) }
+    }
+}
+
+/// Every sense under its dictionary, with its tags when they change, each marked with a dot as
+/// in the Android app's full entry.
+priv fn all_senses(mut v: ui.View<Msg>, k: Kit, e: Entry, width: f32) {
+    let p = k.p
+    for si in 0..e.sources.len() {
+        let src = e.sources[si]
+        v.col_ix(si, ui.Box { gap: SPACE_MD }) { mut v =>
+            if si > 0 { dict_label(mut v, "dict", k, src.dictionary) }
+            for n in 0..src.senses.len() {
+                let sense = src.senses[n]
+                v.col_ix(n, ui.Box { gap: SPACE_SM }) { mut v =>
+                    let same = n > 0 && src.senses[n - 1].tags == sense.tags
+                    if !sense.tags.is_empty() && !same {
+                        let tags = [Bit { text: t.clone(), bg: k.tag, fg: k.tag_text } for t in sense.tags]
+                        bits(mut v, "tags", k, tags[..std.num.min(tags.len(), 4u64)], width)
+                    }
+                    v.row("sense", ui.Box { gap: SPACE_LG, align: .Start }) { mut v =>
+                        v.canvas("dot", ui.Size { w: 8.0, h: 22.0 }, |mut ctx, _t| { dot(mut ctx, ui.canvas.Pt.new(4.0, 12.0), 3.0, ui.Color.mix_srgb(p.mint, p.card, 0.35)) })
+                        v.text("g", std.text.join(sense.lines.clone(), ", "), k.gloss)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// One entry card, `width` wide inside its padding. Its parts come in the Android card's order:
+/// the dictionary, how the word was reached, the headword over its reading, the pitch and
+/// frequency, what the inflected word means, its grammar, and the senses.
+priv fn entry_card(mut v: ui.View<Msg>, k: Kit, e: Entry, pane: Pane, ix: u64, width: f32) {
+    v.col_ix(ix, ui.Box { gap: k.gap, style: k.card }) { mut v =>
+        v.row("label", ui.Box { gap: SPACE_MD, align: .Center }) { mut v =>
+            if !e.sources.is_empty() { dict_label(mut v, "dict", k, e.sources[0].dictionary) }
             v.spacer("s", .Fill, .Fixed { pt: 1.0 })
-            v.row("copy", ui.Box { w: .Hug, h: .Fixed { pt: k.pill_h }, align: .Center, style: k.soda }) { mut v =>
+            v.row("copy", ui.Box { w: .Hug, h: .Fixed { pt: k.chip_h + SPACE_XS }, align: .Center, style: k.soda }) { mut v =>
                 v.on_click(Msg.Copy { text: e.expression.clone() })
                 v.text("t", "Copy", k.candy_text)
             }
@@ -378,61 +551,25 @@ priv fn entry_card(mut v: ui.View<Msg>, k: Kit, e: Entry, pane: Pane, ix: u64, w
             let chain: Vec<Bit> = [Bit { text: e.from.clone(), bg: k.sun, fg: k.sun_text }]
             for r in e.reasons {
                 chain.push(Bit { text: "→", bg: k.tag, fg: k.arrow, arrow: true })
-                chain.push(Bit { text: r.clone(), bg: k.lilac, fg: k.lilac_text })
+                chain.push(Bit { text: step_label(r), bg: k.lilac, fg: k.lilac_text })
             }
             bits(mut v, "chain", k, chain, width)
         }
+        v.col("word", ui.Box { w: .Hug, gap: SPACE_SM }) { mut v =>
+            headword(mut v, k, e, pane)
+            if e.reading != e.expression || e.pitch is .Some(_) { beads(mut v, k, e.reading, e.pitch) }
+        }
         let marks: Vec<Bit> = []
         if e.pitch is .Some(at) {
-            let shape = pitch_shape(at, morae(e.reading).len())
-            let (bg, fg) = pitch_chip(k, shape)
-            marks.push(Bit { text: shape.name(), bg, fg })
+            let (bg, fg) = pitch_chip(k, pitch_shape(at, morae(e.reading).len()))
+            marks.push(Bit { text: pitch_shape(at, morae(e.reading).len()).name(), bg, fg })
         }
         if !e.ranks.is_empty() { marks.push(Bit { text: rank_text(e.ranks[0].value), bg: k.tag, fg: k.tag_text }) }
-        if e.common { marks.push(Bit { text: "common", bg: k.lime, fg: k.lime_text }) }
         bits(mut v, "marks", k, marks, width)
-        for si in 0..e.sources.len() {
-            let src = e.sources[si]
-            v.col_ix(si, ui.Box { gap: SPACE_MD }) { mut v =>
-                if si > 0 { dict_label(mut v, "dict", k, src.dictionary) }
-                for n in 0..src.senses.len() {
-                    let sense = src.senses[n]
-                    v.col_ix(n, ui.Box { gap: SPACE_SM }) { mut v =>
-                        let same = n > 0 && src.senses[n - 1].tags == sense.tags
-                        if !sense.tags.is_empty() && !same {
-                            let tags = [Bit { text: t.clone(), bg: k.mint, fg: k.mint_text } for t in sense.tags]
-                            bits(mut v, "tags", k, tags[..std.num.min(tags.len(), 4u64)], width)
-                        }
-                        v.row("sense", ui.Box { gap: SPACE_MD, align: .Start }) { mut v =>
-                            v.col("coin", ui.Box { w: .Fixed { pt: k.coin_size }, h: .Fixed { pt: k.coin_size }, align: .Center, justify: .Center, style: k.coin }) { mut v =>
-                                v.text("n", "${n + 1}", k.coin_text)
-                            }
-                            v.col("lines", ui.Box { gap: SPACE_XS, pad: ui.Insets { left: 0.0, right: 0.0, top: SPACE_XXS, bottom: 0.0, specified: true } }) { mut v =>
-                                for g in 0..sense.lines.len() {
-                                    v.row_ix(g, ui.Box { gap: SPACE_SM, align: .Start }) { mut v =>
-                                        if sense.lines.len() > 1 {
-                                            v.canvas("dot", ui.Size { w: 6.0, h: 20.0 }, |mut ctx, _t| { dot(mut ctx, ui.canvas.Pt.new(3.0, 11.0), 2.6, p.mint) })
-                                        }
-                                        v.text("g", sense.lines[g], k.gloss)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if !e.kanji.is_empty() {
-            v.row("kanji", ui.Box { gap: SPACE_SM, align: .Center }) { mut v =>
-                for i in 0..e.kanji.len() {
-                    let ch = e.kanji[i]
-                    v.col_ix(i, ui.Box { w: .Fixed { pt: k.tile }, h: .Fixed { pt: k.tile }, align: .Center, justify: .Center, style: k.kanji_chip }) { mut v =>
-                        v.on_click(Msg.Kanji { pane, character: ch.clone() })
-                        v.text("k", ch, k.kanji_text)
-                    }
-                }
-            }
-        }
+        let meaning = derived_meaning(e.reasons, e.gist())
+        if !meaning.is_empty() { v.text("meaning", "“$meaning”", k.quote) }
+        bits(mut v, "grammar", k, grammar_bits(k, e), width)
+        if k.compact { first_senses(mut v, k, e, width) } else { all_senses(mut v, k, e, width) }
     }
 }
 
@@ -744,6 +881,28 @@ priv fn units(mut v: ui.View<Msg>, k: Kit, s: State) {
     }
 }
 
+/// Choices across the whole width, as on Android: the picked one a rose pill that stands out of
+/// the track above and below.
+priv fn wide_segments(mut v: ui.View<Msg>, k: Kit, key: str, items: [(str, bool, Msg)]) {
+    let track = v.style(ui.Style { bg: .Some(k.p.sheet), radius: 18.0 })
+    let on_style = v.style(ui.Style { bg: .Some(k.p.rose), radius: 22.0 })
+    let off_style = v.style(ui.Style { radius: 22.0, hover_bg: .Some(hover(k.p, k.p.sheet)) })
+    v.stack(key, ui.Box { w: .Fill, h: .Fixed { pt: 44.0 } }) { mut v =>
+        v.col("track", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.xy(0.0, SPACE_XS) }) { mut v =>
+            v.row("bg", ui.Box { w: .Fill, h: .Fill, style: track }) { mut v => }
+        }
+        v.row("items", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            for i in 0..items.len() {
+                let (name, on, msg) = items[i]
+                v.row_ix(i, ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, style: if on { on_style } else { off_style } }) { mut v =>
+                    v.on_click(msg.clone())
+                    v.text("t", name, if on { k.seg_on_text } else { k.seg_text })
+                }
+            }
+        }
+    }
+}
+
 /// Two or more choices in one pill, the picked one in rose.
 priv fn segments(mut v: ui.View<Msg>, k: Kit, key: str, items: [(str, bool, Msg)]) {
     let track = v.style(ui.Style { bg: .Some(k.p.sheet), radius: 20.0, pad: ui.Insets.all(SPACE_XXS) })
@@ -762,7 +921,10 @@ priv fn settings_view(mut v: ui.View<Msg>, k: Kit, s: State) {
     v.scroll("settings", ui.Box { h: .Fill, gap: SPACE_LG, pad: ui.Insets.all(SPACE_XXL) }) { mut v =>
         v.col("look", ui.Box { gap: SPACE_LG, style: k.card, max_w: 760.0 }) { mut v =>
             units(mut v, k, s)
-            segments(mut v, k, "night", [("Day", !s.night, Msg.Night { on: false }), ("Night", s.night, Msg.Night { on: true })])
+            let w = UNITS.to_f32() * 40.0 + (UNITS.to_f32() - 1.0) * SPACE_MD
+            v.col("night", ui.Box { w: .Fixed { pt: w } }) { mut v =>
+                wide_segments(mut v, k, "s", [("Day", !s.night, Msg.Night { on: false }), ("Night", s.night, Msg.Night { on: true })])
+            }
         }
         v.row("books-bar", ui.Box { gap: SPACE_SM, align: .Center, max_w: 760.0, pad: ui.Insets { left: SPACE_SM, right: 0.0, top: SPACE_SM, bottom: 0.0, specified: true } }) { mut v =>
             v.text("t", "Dictionaries", k.title)
@@ -833,6 +995,54 @@ priv fn at_rect(mut v: ui.View<Msg>, ix: u64, r: ui.Rect, style: ui.StyleId) {
 
 priv fn with_alpha(c: ui.Color, a: f32) -> ui.Color { ui.Color { a, ..c } }
 
+/// Whether `text` holds only punctuation and spaces, which the word track leaves out.
+priv fn is_punct(text: str) -> bool {
+    let at: u64 = 0
+    while at < text.len() {
+        let d = std.text.decode_char(text, at)
+        if jisho.text.is_kanji(d.c) || (d.c >= 0x3041u32 && d.c <= 0x30FFu32 && d.c != 0x30FBu32) || (d.c >= 0x30u32 && d.c <= 0x39u32) || (d.c >= 0x41u32 && d.c <= 0x7Au32 && (d.c <= 0x5Au32 || d.c >= 0x61u32)) || (d.c >= 0xFF10u32 && d.c <= 0xFF5Au32) { return false }
+        at += d.len
+    }
+    true
+}
+
+/// The words around the picked one as pills on a track, the picked one in rose, as the Android
+/// lens shows the line it read. As many as fit `width` show, centered on the picked word.
+priv fn word_track(mut v: ui.View<Msg>, k: Kit, l: Line, pane: Pane, index: u64, focus: Focus, width: f32) {
+    let shown: Vec<u64> = []
+    for j in 0..l.words.len() { if !is_punct(l.word(j)) { shown.push(j) } }
+    if shown.is_empty() { return }
+    let pad = z(k.compact, SPACE_MD, SPACE_SM)
+    let f = font(FACE_BODY, k.word_size)
+    let f_on = font(FACE_STRONG, k.word_size)
+    let widths = [v.measure_text(l.word(j), if j == focus.word { f_on } else { f }) + pad * 2.0 for j in shown]
+    let at: u64 = 0
+    for i in 0..shown.len() { if shown[i] == focus.word { at = i } }
+    // Grow from the picked word, one step to the right, then one to the left.
+    let lo = at
+    let hi = at + 1
+    let used = widths[at]
+    let room = width - SPACE_XXS * 2.0
+    let grew = true
+    while grew {
+        grew = false
+        if hi < shown.len() && used + widths[hi] <= room { used += widths[hi]; hi += 1; grew = true }
+        if lo > 0 && used + widths[lo - 1] <= room { used += widths[lo - 1]; lo -= 1; grew = true }
+    }
+    let h = k.chip_h + SPACE_SM
+    v.row("track", ui.Box { w: .Hug, align: .Center, style: k.track }) { mut v =>
+        for i in lo..hi {
+            let j = shown[i]
+            let on = j == focus.word
+            let known = l.words[j].known
+            v.row_ix(i, ui.Box { w: .Hug, h: .Fixed { pt: h }, align: .Center, style: if on { k.token_on } else { k.token } }) { mut v =>
+                if known { v.on_click(Msg.Pick { pane, line: index, word: j }) }
+                v.text("w", l.word(j), if on { k.token_on_text } else if known { k.token_text } else { k.token_gap })
+            }
+        }
+    }
+}
+
 /// A word's entry as a small card: the word's line in the header with the cat peeking over the
 /// sheet, and the entries under it. The lens and the hover card both show it.
 priv fn word_card(mut v: ui.View<Msg>, k: Kit, line: Line, f: Focus, look: Look, pane: Pane, w: f32, max_h: f32) {
@@ -841,8 +1051,8 @@ priv fn word_card(mut v: ui.View<Msg>, k: Kit, line: Line, f: Focus, look: Look,
         // A click on the card stays on the card.
         v.on_click(Msg.Pet)
         v.row("header", ui.Box { align: .End, gap: SPACE_SM, pad: ui.Insets { left: SPACE_MD, right: SPACE_MD, top: SPACE_SM, bottom: 0.0, specified: true } }) { mut v =>
-            v.col("words", ui.Box { pad: ui.Insets { left: 0.0, right: 0.0, top: 0.0, bottom: SPACE_XS, specified: true } }) { mut v =>
-                line_words(mut v, k, line, pane, f.line, .Some(f), w - SPACE_MD * 2.0 - 56.0 - SPACE_SM)
+            v.col("words", ui.Box { pad: ui.Insets { left: 0.0, right: 0.0, top: 0.0, bottom: SPACE_SM, specified: true } }) { mut v =>
+                word_track(mut v, k, line, pane, f.line, f, w - SPACE_MD * 2.0 - 56.0 - SPACE_SM)
             }
             peeking_cat(mut v, k, 56.0)
         }

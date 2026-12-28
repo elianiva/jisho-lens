@@ -26,6 +26,8 @@ pub struct Entry {
     pub ranks: Vec<Rank> = [],
     /// The pitch accent's downstep, which `Conn.meta` fills in.
     pub pitch: Option<i64> = .None,
+    /// The part-of-speech codes of every sense, each once, for the grammar chips.
+    pub codes: Vec<str> = [],
 }
 
 /// Tags that mark a common word in JMdict, Jitendex, and their kin.
@@ -103,6 +105,7 @@ pub fn entries(terms: [jisho.lookup.Term]) -> Vec<Entry> {
             }
         }
         if common { out[i].common = true }
+        for code in sense.tags { if !out[i].codes.contains(code) { out[i].codes.push(code.clone()) } }
         let s: Option<u64> = .None
         for j in 0..out[i].sources.len() { if out[i].sources[j].dictionary == t.dictionary { s = .Some(j); break } }
         match s {
@@ -156,4 +159,206 @@ pub fn PitchShape.name(s: PitchShape) -> str {
 /// Whether mora `i`, counted from 1, is high in a word whose pitch drops after mora `position`.
 pub fn is_high(i: u64, position: i64) -> bool {
     if position == 0 { i > 1 } else if position == 1 { i == 1 } else { i > 1 && i.to_i64() <= position }
+}
+
+/// What a deinflector reason reads as in the chain, as the Android app names it.
+pub fn step_label(reason: str) -> str {
+    let names = [
+        ("passive/potential", "passive or potential"), ("teiru", "progressive"), ("teru (teiru)", "progressive"),
+        ("teoru", "progressive"), ("toru (teoru)", "progressive"), ("polite volitional", "volitional"),
+        ("shortened volitional", "volitional"), ("provisional conditional", "conditional"), ("formal conditional", "conditional"),
+        ("too much", "excess"), ("seemingness", "seeming"), ("garu", "shows signs of"), ("past polite", "past, polite"),
+        ("negative polite", "negative, polite"), ("formal negative", "negative, formal"), ("formal negative past", "past, negative, formal"),
+        ("past negative polite", "past, negative, polite"), ("polite command", "polite imperative"), ("negative polite (classical ぬ)", "negative, classical"),
+    ]
+    for (from, to) in names { if from == reason { return to.clone() } }
+    reason.clone()
+}
+
+priv fn before(s: str, sep: str) -> str {
+    let cut = try { s.find(sep)? } catch { _ => s.len() }
+    s[..cut].clone()
+}
+
+priv fn drop_prefix(s: str, p: str) -> str { if s.starts_with(p) { s[p.len()..].clone() } else { s.clone() } }
+
+priv fn lookup(table: [(str, str)], word: str) -> Option<str> {
+    for (a, b) in table { if a == word { return .Some(b.clone()) } }
+    .None
+}
+
+priv const PASTS: [(str, str); 27] = [
+    ("be", "was"), ("become", "became"), ("begin", "began"), ("bring", "brought"), ("buy", "bought"), ("come", "came"),
+    ("do", "did"), ("drink", "drank"), ("eat", "ate"), ("get", "got"), ("give", "gave"), ("go", "went"), ("have", "had"),
+    ("hear", "heard"), ("know", "knew"), ("make", "made"), ("read", "read"), ("run", "ran"), ("say", "said"), ("see", "saw"),
+    ("sit", "sat"), ("speak", "spoke"), ("take", "took"), ("teach", "taught"), ("think", "thought"), ("understand", "understood"), ("write", "wrote"),
+]
+
+priv const PARTICIPLES: [(str, str); 16] = [
+    ("be", "been"), ("become", "become"), ("begin", "begun"), ("come", "come"), ("do", "done"), ("drink", "drunk"),
+    ("eat", "eaten"), ("get", "gotten"), ("give", "given"), ("go", "gone"), ("know", "known"), ("run", "run"),
+    ("see", "seen"), ("speak", "spoken"), ("take", "taken"), ("write", "written"),
+]
+
+priv const ING: [(str, str); 4] = [("get", "getting"), ("run", "running"), ("sit", "sitting"), ("stop", "stopping")]
+
+priv fn is_vowel(b: u8) -> bool { b == 97u8 || b == 101u8 || b == 105u8 || b == 111u8 || b == 117u8 }
+
+priv fn past_tense(word: str) -> str {
+    if lookup(PASTS, word) is .Some(w) { return w }
+    let n = word.len()
+    if word.ends_with("e") { return "${word}d" }
+    if word.ends_with("y") && n > 1 && !is_vowel(word.byte(n - 2)) { return "${word[..n - 1]}ied" }
+    "${word}ed"
+}
+
+priv fn participle_of(word: str) -> str { lookup(PARTICIPLES, word) ?? past_tense(word) }
+
+priv fn ing_of(word: str) -> str {
+    if lookup(ING, word) is .Some(w) { return w }
+    let n = word.len()
+    if word.ends_with("ie") { return "${word[..n - 2]}ying" }
+    if word.ends_with("e") && n > 2 { return "${word[..n - 1]}ing" }
+    "${word}ing"
+}
+
+/// Inflects the verb that `phrase` opens with, and keeps the words after it: 0 past, 1 past
+/// participle, 2 present participle.
+priv fn on_verb(phrase: str, form: u8) -> str {
+    let verb = before(phrase, " ")
+    let done = if form == 0u8 { past_tense(verb) } else if form == 1u8 { participle_of(verb) } else { ing_of(verb) }
+    "$done${phrase[verb.len()..]}"
+}
+
+priv fn causative(p: str) -> str {
+    if p.starts_with("be ") { "make (someone) ${drop_prefix(p, "be ")}" } else { "make (someone) ${drop_prefix(p, "to ")}" }
+}
+
+priv fn passive(p: str) -> str {
+    if p.starts_with("make (someone) ") { return "be made to ${drop_prefix(p, "make (someone) ")}" }
+    if p.starts_with("be ") { return p.clone() }
+    if p.starts_with("not ") { return "not be ${on_verb(drop_prefix(p, "not "), 1u8)}" }
+    "be ${on_verb(p, 1u8)}"
+}
+
+priv fn past(p: str) -> str {
+    let swaps = [
+        ("not be ", "was not "), ("be ", "was "), ("is ", "was "), ("are ", "were "), ("can ", "could "), ("cannot ", "could not "),
+        ("make (someone) ", "made (someone) "), ("want to ", "wanted to "),
+    ]
+    for (from, to) in swaps { if p.starts_with(from) { return "$to${drop_prefix(p, from)}" } }
+    if p.starts_with("not ") { return "did not ${drop_prefix(drop_prefix(p, "not "), "to ")}" }
+    if p.starts_with("let's ") { return p.clone() }
+    on_verb(p, 0u8)
+}
+
+priv fn negative(p: str) -> str {
+    if p.starts_with("is ") { return "is not ${drop_prefix(p, "is ")}" }
+    if p.starts_with("are ") { return "are not ${drop_prefix(p, "are ")}" }
+    if p.starts_with("can ") { return "cannot ${drop_prefix(p, "can ")}" }
+    if p.starts_with("be ") { return "not $p" }
+    "not ${drop_prefix(p, "to ")}"
+}
+
+priv fn progressive(p: str) -> str {
+    if p.starts_with("be ") { return "being ${drop_prefix(p, "be ")}" }
+    if p.starts_with("not ") { return "is not ${on_verb(drop_prefix(p, "not "), 2u8)}" }
+    "is ${on_verb(p, 2u8)}"
+}
+
+/// The first dictionary sense, without `to`, alternatives, or a parenthetical note.
+pub fn first_sense(gloss: str) -> str {
+    drop_prefix(before(before(before(gloss.trim(), ";"), ","), " (").trim(), "to ")
+}
+
+/// What the looked-up word means, from the dictionary gloss and the rules in the order a learner
+/// applies them: "was made to eat" for 食べさせられた. Empty when no rule changes the meaning.
+pub fn derived_meaning(reasons: [str], gloss: str) -> str {
+    let base = first_sense(gloss)
+    if base.is_empty() || reasons.is_empty() { return "" }
+    let p = base.clone()
+    for r in reasons {
+        let inf = drop_prefix(p, "to ")
+        p = if r == "causative" || r == "short causative" { causative(p) }
+            else if r == "passive" || r == "passive/potential" { passive(p) }
+            else if r == "past" || r == "past polite" || r == "formal negative past" || r == "past negative polite" { past(p) }
+            else if r == "negative" || r == "negative polite" || r == "formal negative" || r == "negative polite (classical ぬ)" { negative(p) }
+            else if r == "teiru" || r == "teru (teiru)" || r == "teoru" || r == "toru (teoru)" { progressive(p) }
+            else if r == "potential" { "can $inf" }
+            else if r == "volitional" || r == "polite volitional" || r == "shortened volitional" { "let's $inf" }
+            else if r == "imperative" || r == "polite command" { "$inf!" }
+            else if r == "conditional" || r == "provisional conditional" || r == "formal conditional" { "if $inf" }
+            else if r == "negative conditional" { "if ${negative(p)}" }
+            else if r == "want" { "want to $inf" }
+            else if r == "too much" || r == "excess" { "over-$inf" }
+            else { p.clone() }
+    }
+    if p == base { "" } else { p }
+}
+
+/// A word's part-of-speech codes as a reader meets them in the word itself, as the Android card
+/// shows ら り る れ ろ and を instead of "5-dan transitive".
+pub struct Grammar {
+    /// For a verb, the kana its ending moves through: ら り る れ ろ for 怒る, only る for 食べる.
+    pub endings: Vec<str> = [],
+    /// The dictionary form's last kana, one of `endings`, or empty.
+    pub ending: str = "",
+    pub noun: bool = false,
+    /// What the word takes as a whole: する for a suru noun, の or な for an adjectival noun.
+    pub forms: Vec<str> = [],
+    /// を when the word takes an object, が when it takes none, both when its senses differ.
+    pub particles: Vec<str> = [],
+}
+
+priv const GODAN: [str; 9] = ["わいうえお", "かきくけこ", "がぎぐげご", "さしすせそ", "たちつてと", "なにぬねの", "ばびぶべぼ", "まみむめも", "らりるれろ"]
+
+priv fn chars(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let at: u64 = 0
+    while at < text.len() {
+        let n = std.text.decode_char(text, at).len
+        out.push(text[at..at + n].clone())
+        at += n
+    }
+    out
+}
+
+priv fn has(codes: [str], code: str) -> bool {
+    for c in codes { if c == code { return true } }
+    false
+}
+
+/// Reads JMdict codes such as `v5r`, `v1`, `vs`, `adj-no`, `vt`, and `vi`.
+pub fn grammar_of(codes: [str], reading: str) -> Grammar {
+    let kana = chars(reading)
+    let last = if kana.is_empty() { "" } else { kana[kana.len() - 1].clone() }
+    let endings: Vec<str> = []
+    let godan = false
+    let ichidan = false
+    for c in codes { if c.starts_with("v5") { godan = true } else if c == "v1" || c == "v1-s" { ichidan = true } }
+    if godan { for row in GODAN { let r = chars(row); if r[2] == last { endings = r } } }
+    else if ichidan { endings = ["る"] }
+    let g = Grammar { endings, noun: has(codes, "n") }
+    if g.endings.contains(last) { g.ending = last }
+    if has(codes, "vs") { g.forms.push("する") }
+    if has(codes, "adj-no") { g.forms.push("の") }
+    if has(codes, "adj-na") { g.forms.push("な") }
+    if has(codes, "vt") { g.particles.push("を") }
+    if has(codes, "vi") { g.particles.push("が") }
+    g
+}
+
+/// The codes that the grammar chips show, so a sense's tags leave them out.
+pub fn is_grammar_code(code: str) -> bool {
+    code.starts_with("v5") || code == "v1" || code == "v1-s" || code == "n" || code == "vs" || code == "adj-no" || code == "adj-na" || code == "vt" || code == "vi"
+}
+
+/// Where the lead gloss of a sense ends: at its first comma outside parentheses.
+pub fn lead_end(sense: str) -> u64 {
+    let depth: u64 = 0
+    for i in 0..sense.len() {
+        let b = sense.byte(i)
+        if b == 40u8 { depth += 1 } else if b == 41u8 { if depth > 0 { depth -= 1 } } else if b == 44u8 && depth == 0 { return i }
+    }
+    sense.len()
 }

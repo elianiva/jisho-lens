@@ -74,7 +74,7 @@ pub struct Card { pub on: bool = false, pub card: ui.Rect = ui.Rect.zero(), pub 
 
 /// The card's width, and the room its window keeps for it.
 pub const PEEK_W: f32 = 340.0
-pub const PEEK_H: f32 = 320.0
+pub const PEEK_H: f32 = 400.0
 /// The strip read around the pointer in an app that gives no text.
 pub const STRIP_W: f32 = 640.0
 pub const STRIP_H: f32 = 200.0
