@@ -1,0 +1,53 @@
+/// Compares the tags of a deinflection with an entry's part of speech.
+namespace jisho.text
+
+priv const CLASSES: str = " v1 v1-s v4k v4g v4s v4t v4n v4b v4m v4r v4h v5aru v5b v5g v5k v5k-s v5m v5n v5r v5r-i v5s v5t v5u v5u-s v5uru vz vk vs vs-i vs-s vs-c vn vr aux aux-v adj-i adj-ix adj-na "
+priv const DIRECT_VERBS: str = " v1 v1-s v5aru v5b v5g v5k v5k-s v5m v5n v5r v5r-i v5s v5t v5u v5u-s v5uru vk vz v4k v4g v4s v4t v4n v4b v4m v4r v4h v2a-s v2b-k v2d-s v2g-k v2g-s v2h-k v2h-s v2k-k v2k-s v2m-k v2m-s v2n-s v2r-k v2r-s v2s-s v2t-k v2t-s v2w-s v2y-k v2y-s v2z-s vn vr aux-v "
+priv const STEMS: str = " stem-past stem-te stem-te-defective stem-te-verbal stem-ren stem-ren-less stem-ren-less-v "
+
+priv fn listed(list: str, tag: str) -> bool { !tag.is_empty() && !tag.contains(" ") && list.contains(" $tag ") }
+
+/// Whether `tag` names a part of speech that these rules understand.
+pub fn is_pos_tag(tag: str) -> bool { listed(CLASSES, tag) || listed(STEMS, tag) }
+
+/// Whether a form with these tags can be an entry. A form that reached a word class and then
+/// stopped on a stem, such as the 食べ of 食べる, is only a step.
+pub fn is_dictionary_form(tags: [str]) -> bool {
+    if tags.is_empty() { return true }
+    let last = tags[tags.len() - 1]
+    if last == "n" || listed(CLASSES, last) { return true }
+    for tag in tags { if listed(CLASSES, tag) { return false } }
+    true
+}
+
+/// The other classes that an entry may use for the class `tag`.
+priv fn alternatives(tag: str) -> str {
+    for (class, others) in [
+        ("v1", " v1-s "), ("v1-s", " v1 "), ("vs-i", " vs vs-s "), ("vs-s", " vs vs-i "), ("vs-c", " vs "), ("adj-i", " exp "),
+        ("v5k", " v5k-s "), ("v5k-s", " v5k "), ("v5r", " v5r-i v4r "), ("v5r-i", " v5r "), ("v5u", " v5u-s "), ("v5u-s", " v5u "),
+        ("v5aru", " v5r v5r-i v4r "), ("v4r", " v5r v5r-i v5aru "),
+    ] {
+        if class == tag { return others.clone() }
+    }
+    ""
+}
+
+/// Whether a word with these parts of speech can take the conjugation that `tags` describes.
+pub fn pos_matches(parts: [str], tags: [str]) -> bool {
+    let last = ""
+    for tag in tags { if is_pos_tag(tag) { last = tag.clone() } }
+    if last.is_empty() { return true }
+    if listed(STEMS, last) {
+        let adjectives = last == "stem-past" || last == "stem-te"
+        for part in parts {
+            if listed(DIRECT_VERBS, part) || (adjectives && part == "adj-i") { return true }
+            if (adjectives || last == "stem-ren-less-v") && part == "adj-na" { return true }
+        }
+        return false
+    }
+    let others = alternatives(last)
+    for part in parts {
+        if part == last || listed(others, part) || (part == "v5" && last.starts_with("v5")) { return true }
+    }
+    false
+}

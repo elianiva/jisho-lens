@@ -1,0 +1,37 @@
+/// Folds hiragana and katakana into each other, so either finds the same entry.
+namespace jisho.text
+
+pub fn to_hiragana(text: str) -> str {
+    let out = std.text.with_capacity(text.len)
+    for c: u32 in text.chars() {
+        std.text.push_scalar(mut out, if (c >= 0x30A1 && c <= 0x30F6) || c == 0x30FD || c == 0x30FE { c - 0x60 } else { c })
+    }
+    out
+}
+
+pub fn to_katakana(text: str) -> str {
+    let out = std.text.with_capacity(text.len)
+    for c: u32 in text.chars() {
+        std.text.push_scalar(mut out, if (c >= 0x3041 && c <= 0x3096) || c == 0x309D || c == 0x309E { c + 0x60 } else { c })
+    }
+    out
+}
+
+/// Kana, kanji, and the marks that Japanese words contain.
+pub fn is_japanese(c: u32) -> bool {
+    c == 0x3005 || c == 0x3006 || c == 0x303B || c == 0x3007
+        || (c >= 0x3040 && c <= 0x30FF)
+        || (c >= 0x3400 && c <= 0x4DBF)
+        || (c >= 0x4E00 && c <= 0x9FFF)
+        || (c >= 0xF900 && c <= 0xFAFF)
+        || (c >= 0xFF66 && c <= 0xFF9F)
+        || (c >= 0x20000 && c <= 0x3FFFF)
+}
+
+pub fn is_kanji(c: u32) -> bool {
+    c == 0x3005 || c == 0x3006 || c == 0x303B || c == 0x3007
+        || (c >= 0x3400 && c <= 0x4DBF)
+        || (c >= 0x4E00 && c <= 0x9FFF)
+        || (c >= 0xF900 && c <= 0xFAFF)
+        || (c >= 0x20000 && c <= 0x2FFFF)
+}

@@ -1,0 +1,58 @@
+/// Reads a Yomitan dictionary archive.
+namespace jisho.yomitan
+
+/// The archive does not hold a dictionary this core can read.
+@derive(Show)
+pub struct FormatError { pub message: str }
+
+pub struct Archive { priv zip: zip.Archive, priv scratch: zip.DecodeScratch }
+
+/// Some dictionaries put everything in one bank, and some carry tens of thousands of images.
+priv const LIMITS: zip.Options = zip.Options {
+    max_entries: 1 << 20, max_archive_bytes: 1 << 31, max_entry_bytes: 1 << 30,
+    max_inflated_bytes: 1 << 33, max_inflate_bytes: 1 << 30,
+}
+
+pub fn Archive.open(data: [u8]) -> Archive fails { FormatError } {
+    let opened = try { zip.Archive.from_bytes_with(data, LIMITS)? } catch { e => fail FormatError { message: "not a readable ZIP file: $e" } }
+    Archive { zip: opened, scratch: zip.DecodeScratch.new() }
+}
+
+/// Replaces `out` with the contents of `name`.
+pub fn Archive.read(mut a: Archive, name: str, mut out: Vec<u8>) fails { FormatError } {
+    out.clear()
+    let _ = try { a.zip.bytes_into(name, LIMITS, mut a.scratch, mut out)? } catch { e => fail FormatError { message: "$name: $e" } }
+}
+
+pub fn Archive.has(a: Archive, name: str) -> bool { a.zip.find(name) is .Some(_) }
+
+/// The bank files that start with `prefix`, such as `term_bank_`, in the order of their numbers.
+pub fn Archive.banks(a: Archive, prefix: str) -> Vec<str> {
+    let found: Vec<(u64, str)> = []
+    for entry in a.zip.entries() {
+        let path = entry.path
+        if !path.starts_with(prefix) || !path.ends_with(".json") || path.len <= prefix.len + 5 { continue }
+        let number = try { std.text.parse_u64(path[prefix.len..path.len - 5])? } catch { _ => continue }
+        found.push((number, path.clone()))
+    }
+    found.sort_by { x, y => x.0.cmp(y.0) }
+    [name.clone() for (_, name) in found]
+}
+
+/// The MIME type of a media file, or `.None` for a file that is not media.
+pub fn media_type(path: str) -> Option<str> {
+    let dot = std.text.rfind(path, ".") ?? path.len
+    let extension = std.text.ascii_lower_str(path[dot..].clone())
+    for (known, mime) in [
+        (".png", "image/png"), (".jpg", "image/jpeg"), (".jpeg", "image/jpeg"), (".webp", "image/webp"),
+        (".svg", "image/svg+xml"), (".avif", "image/avif"), (".gif", "image/gif"), (".apng", "image/png"),
+        (".bmp", "image/bmp"), (".ico", "image/x-icon"), (".tga", "image/x-tga"), (".tif", "image/tiff"), (".tiff", "image/tiff"),
+    ] {
+        if extension == known { return .Some(mime.clone()) }
+    }
+    .None
+}
+
+pub fn Archive.media(a: Archive) -> Vec<str> {
+    [entry.path.clone() for entry in a.zip.entries() if media_type(entry.path) is .Some(_)]
+}

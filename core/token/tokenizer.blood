@@ -1,0 +1,261 @@
+/// Splits Japanese text into morphemes with the IPADIC model.
+///
+/// This follows Kuromoji (Apache-2.0) in its normal mode, so both choose the same words. The
+/// model is the file that core/tools/pack_ipadic.py writes. Callers map it and pass its bytes.
+namespace jisho.token
+
+/// One morpheme. `start` and `end` are bytes in the original text.
+pub struct Token {
+    pub surface: str,
+    pub start: u64,
+    pub end: u64,
+    /// The dictionary form, or `surface` when the model has none.
+    pub base_form: str,
+    /// Katakana, or `*` when the model has no reading.
+    pub reading: str,
+    /// Part of speech at levels 1 to 4, as IPADIC defines them.
+    pub pos: [str; 4],
+    /// The conjugation form, such as 基本形, or `*` for a word that does not inflect.
+    pub conjugation: str,
+}
+
+pub fn Token.is_inflected(t: Token) -> bool { t.conjugation != "*" }
+
+// Sections of the model, in file order.
+priv const BASE: u64 = 0
+priv const CHECK: u64 = 1
+priv const TAIL: u64 = 2
+priv const COSTS: u64 = 3
+priv const WORD_AT: u64 = 4
+priv const WORDS: u64 = 5
+priv const TOKENS: u64 = 6
+priv const CHARS: u64 = 7
+priv const CHAR_LISTS: u64 = 8
+priv const CATEGORIES: u64 = 9
+priv const POS_AT: u64 = 10
+priv const POS: u64 = 11
+priv const STRING_AT: u64 = 12
+priv const STRINGS: u64 = 13
+priv const SECTIONS: u64 = 14
+
+priv const TOKEN_BYTES: u64 = 20
+/// Trie bases from here on point into the tail.
+priv const TAIL_OFFSET: i64 = 100000000
+priv const NO_NODE: u64 = 0xFFFF_FFFF
+
+/// Whether `model` starts with a header this tokenizer reads and holds every section whole.
+pub fn is_model(model: [u8]) -> bool {
+    if model.len() < 8 + SECTIONS * 8 || model[0..8] != b"JLIPA001" { return false }
+    for i in 0..SECTIONS {
+        let at = std.bytes.load_u32_le(model, 8 + i * 8).to_u64()
+        if at + std.bytes.load_u32_le(model, 12 + i * 8).to_u64() > model.len() { return false }
+    }
+    true
+}
+
+@inline
+priv fn section(model: [u8], i: u64) -> [u8] {
+    let at = std.bytes.load_u32_le(model, 8 + i * 8).to_u64()
+    model[at..at + std.bytes.load_u32_le(model, 12 + i * 8).to_u64()]
+}
+
+@inline
+priv fn int(s: [u8], i: u64) -> i64 { std.bytes.load_i32_le(s, i * 4).to_i64() }
+
+priv fn string(at: [u8], data: [u8], i: u64) -> str {
+    std.text.from_utf8_lossy(data[int(at, i).to_u64()..int(at, i + 1).to_u64()])
+}
+
+/// A word that spans part of the text, with the cheapest path that reaches it.
+@derive(Copy)
+priv struct Node { word: u64, start: u64, end: u64, right: u64, cost: i64, prev: u64, next_ending: u64 }
+
+/// Nodes grouped by where they end, in the order they were added.
+priv struct Lattice { nodes: Vec<Node>, first: Vec<u64>, last: Vec<u64> }
+
+/// The cheapest node that ends at `at` for a word with this left id, and the cost up to and
+/// including the connection. The earliest node wins a tie, as in Kuromoji.
+priv fn best_before(l: Lattice, costs: [u8], ids: u64, at: u64, left: u64) -> (u64, i64) {
+    let best = NO_NODE
+    let least: i64 = 0
+    let i = l.first[at]
+    while i != NO_NODE {
+        let node = l.nodes[i]
+        let cost = node.cost + std.bytes.load_i16_le(costs, (left + node.right * ids) * 2).to_i64()
+        if best == NO_NODE || cost < least { best = i; least = cost }
+        i = node.next_ending
+    }
+    (best, least)
+}
+
+priv fn add_word(mut l: Lattice, tokens: [u8], costs: [u8], ids: u64, word: u64, start: u64, end: u64) {
+    let at = word * TOKEN_BYTES
+    let left = std.bytes.load_u16_le(tokens, at).to_u64()
+    let right = std.bytes.load_u16_le(tokens, at + 2).to_u64()
+    let (prev, before) = best_before(l, costs, ids, start, left)
+    let cost = before + std.bytes.load_i16_le(tokens, at + 4).to_i64()
+    let index = l.nodes.len()
+    l.nodes.push(Node { word, start, end, right, cost, prev, next_ending: NO_NODE })
+    if l.first[end] == NO_NODE { l.first[end] = index } else { l.nodes[l.last[end]].next_ending = index }
+    l.last[end] = index
+}
+
+/// The number of UTF-16 units from `start` that share the category at place `place` of their list.
+priv fn group_len(chars: [u8], lists: [u8], units: [u16], start: u64, place: u64, category: u8) -> u64 {
+    let end = start + 1
+    while end < units.len() {
+        let list = chars[units[end].to_u64()].to_u64() * 8
+        if place >= lists[list].to_u64() || lists[list + 1 + place] != category { break }
+        end += 1
+    }
+    end - start
+}
+
+/// The words of the cheapest path through `units`, in order.
+priv fn best_path(model: [u8], units: [u16]) -> Vec<Node> {
+    let base = section(model, BASE)
+    let check = section(model, CHECK)
+    let tail = section(model, TAIL)
+    let costs = section(model, COSTS)
+    let word_at = section(model, WORD_AT)
+    let words = section(model, WORDS)
+    let tokens = section(model, TOKENS)
+    let chars = section(model, CHARS)
+    let lists = section(model, CHAR_LISTS)
+    let categories = section(model, CATEGORIES)
+    let slots = base.len() / 4
+    let ids = std.u64.isqrt(costs.len() / 2)
+
+    let l = Lattice { nodes: [], first: [], last: [] }
+    for _ in 0..units.len() + 1 { l.first.push(NO_NODE); l.last.push(NO_NODE) }
+    // The start of the text acts as a word with connection id 0.
+    l.nodes.push(Node { word: NO_NODE, start: 0, end: 0, right: 0, cost: 0, prev: NO_NODE, next_ending: NO_NODE })
+    l.first[0] = 0
+    l.last[0] = 0
+
+    let unknown_end: u64 = 0
+    for start in 0..units.len() {
+        if l.first[start] == NO_NODE { continue }
+
+        // Every known word that starts here. `tail_at` is set once the trie leaves only one path.
+        let found = false
+        let slot: u64 = 0
+        let next: i64 = 1
+        let tail_at: Option<u64> = .None
+        for end in start..units.len() {
+            let unit = units[end].to_u64()
+            let complete = false
+            if tail_at is .Some(at) {
+                if at * 2 + 4 > tail.len() || std.bytes.load_u16_le(tail, at * 2).to_u64() != unit { break }
+                tail_at = .Some(at + 1)
+                complete = std.bytes.load_u16_le(tail, at * 2 + 2) == 1
+            } else {
+                let to = next + unit.to_i64()
+                if to < 0 || to.to_u64() >= slots { break }
+                let previous = slot
+                slot = to.to_u64()
+                next = int(base, slot)
+                if next == 0 || int(check, slot) != previous.to_i64() { break }
+                if next >= TAIL_OFFSET {
+                    let at = (next - TAIL_OFFSET).to_u64()
+                    tail_at = .Some(at)
+                    complete = std.bytes.load_u16_le(tail, at * 2) == 1
+                } else {
+                    let stop = next + 1
+                    complete = stop >= 0 && stop.to_u64() < slots && int(check, stop.to_u64()) == slot.to_i64()
+                }
+            }
+            if !complete { continue }
+            found = true
+            let list = int(word_at, slot)
+            if list < 0 { continue }
+            for i in 0..int(words, list.to_u64()).to_u64() {
+                add_word(mut l, tokens, costs, ids, int(words, list.to_u64() + 1 + i).to_u64(), start, end + 1)
+            }
+        }
+
+        // An unknown word covers its whole run, so none starts inside one.
+        if unknown_end > start { continue }
+        let list = chars[units[start].to_u64()].to_u64() * 8
+        for place in 0..lists[list].to_u64() {
+            let category = lists[list + 1 + place]
+            let at = category.to_u64() * 12
+            if categories[at] != 1 && found { continue }
+            let len = if categories[at + 1] == 0 { 1 } else { group_len(chars, lists, units, start, place, category) }
+            let first = std.bytes.load_u32_le(categories, at + 4).to_u64()
+            for word in first..first + std.bytes.load_u32_le(categories, at + 8).to_u64() {
+                add_word(mut l, tokens, costs, ids, word, start, start + len)
+            }
+            unknown_end = start + len
+        }
+    }
+
+    let path: Vec<Node> = []
+    let (at, _) = best_before(l, costs, ids, units.len(), 0)
+    while at != NO_NODE && l.nodes[at].word != NO_NODE {
+        path.push(l.nodes[at])
+        at = l.nodes[at].prev
+    }
+    path.reverse()
+    path
+}
+
+/// Tokenizes one sentence, whose text starts at byte `offset` of the original.
+priv fn tokenize_sentence(model: [u8], text: str, offset: u64, mut out: Vec<Token>) {
+    // The model counts UTF-16 units. `at[i]` is the byte where unit `i` starts.
+    let units: Vec<u16> = []
+    let at: Vec<u64> = []
+    for (byte, c) in text.char_indices() {
+        let c: u32 = c
+        at.push(byte)
+        if c < 0x10000 {
+            units.push(c.to_u16())
+        } else {
+            units.push((0xD800 + ((c - 0x10000) >> 10)).to_u16())
+            units.push((0xDC00 + ((c - 0x10000) & 0x3FF)).to_u16())
+            // A word that would split the pair gives the whole character to its first half.
+            at.push(byte + 4)
+        }
+    }
+    at.push(text.len)
+
+    let tokens = section(model, TOKENS)
+    let pos_at = section(model, POS_AT)
+    let pos = section(model, POS)
+    let string_at = section(model, STRING_AT)
+    let strings = section(model, STRINGS)
+    for node in best_path(model, units) {
+        let (start, end) = (at[node.start], at[node.end])
+        if start == end { continue }
+        let surface = text[start..end].clone()
+        let t = node.word * TOKEN_BYTES
+        let base_form = string(string_at, strings, std.bytes.load_u32_le(tokens, t + 12).to_u64())
+        out.push(Token {
+            base_form: if base_form == "*" { surface.clone() } else { base_form },
+            surface,
+            start: offset + start,
+            end: offset + end,
+            reading: string(string_at, strings, std.bytes.load_u32_le(tokens, t + 16).to_u64()),
+            pos: [
+                string(pos_at, pos, tokens[t + 6].to_u64()), string(pos_at, pos, tokens[t + 7].to_u64()),
+                string(pos_at, pos, tokens[t + 8].to_u64()), string(pos_at, pos, tokens[t + 9].to_u64()),
+            ],
+            conjugation: string(pos_at, pos, tokens[t + 10].to_u64()),
+        })
+    }
+}
+
+/// The morphemes of `text`. Each 。 and 、 ends a sentence, and no word crosses one.
+pub fn tokenize(model: [u8], text: str) -> Vec<Token> {
+    let out: Vec<Token> = []
+    let from: u64 = 0
+    for (at, c) in text.char_indices() {
+        let c: u32 = c
+        if c == 0x3001 || c == 0x3002 {
+            tokenize_sentence(model, text[from..at + 3], from, mut out)
+            from = at + 3
+        }
+    }
+    if from < text.len { tokenize_sentence(model, text[from..], from, mut out) }
+    out
+}

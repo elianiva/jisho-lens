@@ -1,0 +1,81 @@
+/// Text and queries for the FTS5 columns.
+///
+/// SQLite's `unicode61` tokenizer reads a run of Japanese as one word, so partial input would
+/// never match. The index therefore gives each Japanese character a token with the character after
+/// it: 食べ物 becomes `食べ べ物 物`. A phrase of such pairs finds any substring, and a prefix finds
+/// one character. Pairs are rare enough to look up fast, where の alone fills 40,000 entries.
+namespace jisho.text
+
+/// ・ only joins words, so ピアスホール also finds ピアス・ホール.
+priv const MIDDLE_DOT: u32 = 0x30FB
+
+/// `value` as the index stores it.
+pub fn index_text(value: str) -> str {
+    let text = nfkc(value)
+    if std.text.is_ascii(text) { return text }
+    let out = std.text.with_capacity(text.len * 2)
+    // The Japanese character that waits for the one after it.
+    let waiting: Option<u32> = .None
+    for c: u32 in text.chars() {
+        if c == MIDDLE_DOT {
+            if waiting is .None { out.push(" ") }
+            continue
+        }
+        let japanese = is_japanese(c)
+        if waiting is .Some(first) {
+            std.text.push_scalar(mut out, first)
+            if japanese { std.text.push_scalar(mut out, c) }
+            out.push(" ")
+        } else if japanese && !out.is_empty() && out.byte(out.len - 1) != ' ' {
+            out.push(" ")
+        }
+        waiting = if japanese { .Some(c) } else { .None }
+        if !japanese { std.text.push_scalar(mut out, c) }
+    }
+    if waiting is .Some(last) { std.text.push_scalar(mut out, last) }
+    out
+}
+
+/// An FTS5 `MATCH` expression, or `.None` when `input` holds nothing to search for. Japanese
+/// becomes a phrase of pairs, and every other word and a lone character a prefix. Quotes keep FTS5 from reading a word such as
+/// `NOT` as an operator.
+pub fn build_query(input: str) -> Option<str> {
+    let query = ""
+    let term = ""
+    let term_japanese = false
+    for c: u32 in nfkc(input).chars() {
+        if c == MIDDLE_DOT && term_japanese { continue }
+        let japanese = is_japanese(c) && c != MIDDLE_DOT
+        let space = c == MIDDLE_DOT || std.text.is_whitespace(std.text.Char(c))
+        if space || japanese != term_japanese {
+            push_term(mut query, term, term_japanese)
+            term = ""
+            term_japanese = japanese
+        }
+        if japanese {
+            std.text.push_scalar(mut term, c)
+        } else if std.text.is_alphanumeric(std.text.Char(c)) {
+            std.text.push_scalar(mut term, c)
+        }
+    }
+    push_term(mut query, term, term_japanese)
+    if query.is_empty() { .None } else { .Some(query) }
+}
+
+priv fn push_term(mut query: str, term: str, japanese: bool) {
+    if term.is_empty() { return }
+    if !query.is_empty() { query.push(" AND ") }
+    let chars: Vec<u32> = [c for c: u32 in term.chars()]
+    query.push("\"")
+    if japanese && chars.len() > 1 {
+        for i in 1..chars.len() {
+            if i > 1 { query.push(" ") }
+            std.text.push_scalar(mut query, chars[i - 1])
+            std.text.push_scalar(mut query, chars[i])
+        }
+        query.push("\"")
+    } else {
+        query.push(term)
+        query.push("\"*")
+    }
+}

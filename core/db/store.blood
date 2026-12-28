@@ -1,0 +1,142 @@
+/// Dictionaries as a whole: listing, enabling, ordering, removal, and their metadata.
+namespace jisho.db
+
+@derive(Copy, Eq, Show)
+pub struct Counts { pub terms: i64 = 0, pub term_meta: i64 = 0, pub kanji: i64 = 0, pub kanji_meta: i64 = 0, pub tags: i64 = 0, pub media: i64 = 0 }
+
+pub struct Dictionary {
+    pub id: i64, pub title: str, pub revision: str, pub format: i64, pub enabled: bool, pub priority: i64,
+    pub alias: Option<str>, pub imported_at: i64, pub counts: Counts,
+    /// The metadata modes it has, among `freq`, `pitch`, and `ipa`.
+    pub modes: Vec<str>,
+}
+
+pub struct TagRow { pub dictionary_id: i64, pub name: str, pub category: str, pub sort_order: i64, pub notes: str, pub score: f64 }
+
+/// `data` holds the original JSON. `frequency` and `reading` come from a `freq` row.
+pub struct TermMeta { pub dictionary_id: i64, pub expression: str, pub mode: str, pub data: str, pub frequency: Option<f64>, pub reading: Option<str> }
+
+pub struct Media { pub media_type: str, pub data: Vec<u8> }
+
+/// Every dictionary, in the reader's order.
+pub fn dictionaries(mut db: bsqlite.Database) -> Vec<Dictionary> needs { std.sys.Fs } fails { bsqlite.Error } {
+    let st = db.prepare("SELECT id, title, revision, format, enabled, priority, alias, imported_at, terms, term_meta, kanji, kanji_meta, tags, media, modes FROM dictionaries ORDER BY priority, title")?
+    defer close(move st, mut db)
+    let out: Vec<Dictionary> = []
+    while next(mut st, mut db)? {
+        out.push(Dictionary {
+            id: int(st, 0)?, title: text(st, 1)?, revision: text(st, 2)?, format: int(st, 3)?, enabled: int(st, 4)? != 0,
+            priority: int(st, 5)?, alias: opt_text(st, 6)?, imported_at: int(st, 7)?,
+            counts: Counts { terms: int(st, 8)?, term_meta: int(st, 9)?, kanji: int(st, 10)?, kanji_meta: int(st, 11)?, tags: int(st, 12)?, media: int(st, 13)? },
+            modes: [m.clone() for m in text(st, 14)?.split(" ") if !m.is_empty()],
+        })
+    }
+    out
+}
+
+/// The enabled dictionaries that hold rows in `table`, in the reader's order.
+pub fn enabled_with(mut db: bsqlite.Database, table: str) -> Vec<i64> needs { std.sys.Fs } fails { bsqlite.Error } {
+    let rows = db.query("SELECT id FROM dictionaries WHERE enabled = 1 AND $table > 0 ORDER BY priority")?
+    [r.vals[0].as_i64() ?? 0 for r in rows.rows]
+}
+
+/// Runs one write with integer parameters.
+priv fn write(mut db: bsqlite.Database, sql: str, values: [i64]) needs { std.sys.Fs } fails { bsqlite.Error } {
+    let st = db.prepare(sql)?
+    defer close(move st, mut db)
+    for i in 0..values.len() { st.bind(i.to_u32() + 1, .Int(values[i]))? }
+    run(mut st, mut db)?
+}
+
+pub fn set_enabled(mut db: bsqlite.Database, id: i64, enabled: bool) needs { std.sys.Fs } fails { bsqlite.Error } {
+    write(mut db, "UPDATE dictionaries SET enabled = ? WHERE id = ?", [if enabled { 1 } else { 0 }, id])?
+}
+
+/// Swaps a dictionary with the one `delta` places away. False when there is none.
+pub fn move_dictionary(mut db: bsqlite.Database, id: i64, delta: i64) -> bool needs { std.sys.Fs } fails { bsqlite.Error } {
+    let all = dictionaries(mut db)?
+    for i in 0..all.len() {
+        if all[i].id != id { continue }
+        let to = i.to_i64() + delta
+        if to < 0 || to >= all.len().to_i64() { return false }
+        let other = to.to_u64()
+        let _ = db.exec("BEGIN")?
+        errdefer rollback(mut db)
+        write(mut db, "UPDATE dictionaries SET priority = ? WHERE id = ?", [all[other].priority, id])?
+        write(mut db, "UPDATE dictionaries SET priority = ? WHERE id = ?", [all[i].priority, all[other].id])?
+        let _ = db.exec("COMMIT")?
+        return true
+    }
+    false
+}
+
+/// Removes a dictionary and every row it owns. Runs inside the caller's transaction.
+pub fn delete_rows(mut db: bsqlite.Database, id: i64) needs { std.sys.Fs } fails { bsqlite.Error } {
+    let _ = db.exec("DROP TABLE IF EXISTS terms_fts_$id")?
+    let _ = db.exec("DROP TABLE IF EXISTS kanji_fts_$id")?
+    for sql in [
+        "DELETE FROM glossary_blocks WHERE dictionary_id = ?", "DELETE FROM terms WHERE dictionary_id = ?",
+        "DELETE FROM kanji WHERE dictionary_id = ?", "DELETE FROM term_meta WHERE dictionary_id = ?",
+        "DELETE FROM tags WHERE dictionary_id = ?", "DELETE FROM media WHERE dictionary_id = ?",
+        "DELETE FROM dictionaries WHERE id = ?",
+    ] {
+        write(mut db, sql, [id])?
+    }
+}
+
+pub fn delete_dictionary(mut db: bsqlite.Database, id: i64) needs { std.sys.Fs } fails { bsqlite.Error } {
+    let _ = db.exec("BEGIN")?
+    errdefer rollback(mut db)
+    delete_rows(mut db, id)?
+    let _ = db.exec("COMMIT")?
+}
+
+pub fn tags(mut db: bsqlite.Database) -> Vec<TagRow> needs { std.sys.Fs } fails { bsqlite.Error } {
+    let st = db.prepare("SELECT dictionary_id, name, category, sort_order, notes, score FROM tags ORDER BY dictionary_id, sort_order, name")?
+    defer close(move st, mut db)
+    let out: Vec<TagRow> = []
+    while next(mut st, mut db)? {
+        out.push(TagRow { dictionary_id: int(st, 0)?, name: text(st, 1)?, category: text(st, 2)?, sort_order: int(st, 3)?, notes: text(st, 4)?, score: real(st, 5)? })
+    }
+    out
+}
+
+/// The metadata of `expressions` in enabled dictionaries, in the reader's dictionary order.
+pub fn term_meta(mut db: bsqlite.Database, expressions: [str]) -> Vec<TermMeta> needs { std.sys.Fs } fails { bsqlite.Error } {
+    // One probe per expression, because `IN` scans the whole table.
+    let st = db.prepare("SELECT m.dictionary_id, m.expression, m.mode, m.data, m.frequency, m.reading, d.priority, m.id FROM term_meta m JOIN dictionaries d ON d.id = m.dictionary_id WHERE d.enabled = 1 AND m.expression = ?")?
+    defer close(move st, mut db)
+    let found: Vec<(i64, i64, TermMeta)> = []
+    let asked: Map<str, bool> = Map.new()
+    for expression in expressions {
+        if asked.contains_str(expression) { continue }
+        asked.insert(expression.clone(), true)
+        st.bind(1, bsqlite.OwnedVal.text(expression))?
+        while next(mut st, mut db)? {
+            found.push((int(st, 6)?, int(st, 7)?, TermMeta {
+                dictionary_id: int(st, 0)?, expression: text(st, 1)?, mode: text(st, 2)?, data: text(st, 3)?,
+                frequency: st.column(4)?.as_f64(), reading: opt_text(st, 5)?,
+            }))
+        }
+        st.reset(mut db)?
+    }
+    found.sort_by { a, b => if a.0 != b.0 { a.0.cmp(b.0) } else { a.1.cmp(b.1) } }
+    [row.clone() for (_, _, row) in found]
+}
+
+/// Words of rank `from` and up, most common first, from the first enabled dictionary that ranks
+/// words. One that counts occurrences puts its rarest words first, so this skips it. A kanji
+/// spelling marked ㋕ only repeats the rank of its kana, so する does not bring 為る along.
+pub fn most_common(mut db: bsqlite.Database, limit: i64, offset: i64, from: f64) -> Vec<str> needs { std.sys.Fs } fails { bsqlite.Error } {
+    let ranking = count(mut db, "SELECT id FROM dictionaries WHERE enabled = 1 AND COALESCE(frequency_mode, '') != 'occurrence-based' AND modes LIKE '%freq%' ORDER BY priority LIMIT 1")?
+    let rows = db.query_params("SELECT expression FROM term_meta WHERE dictionary_id = ? AND frequency >= ? AND (reading IS NULL OR data NOT LIKE '%㋕%') ORDER BY frequency LIMIT ? OFFSET ?", [.Int(ranking), .Real(from), .Int(limit), .Int(offset)])?
+    [r.vals[0].as_str() ?? "" for r in rows.rows]
+}
+
+pub fn media(mut db: bsqlite.Database, dictionary_id: i64, path: str) -> Option<Media> needs { std.sys.Fs } fails { bsqlite.Error } {
+    let st = db.prepare("SELECT media_type, data FROM media WHERE dictionary_id = ? AND path = ? LIMIT 1")?
+    defer close(move st, mut db)
+    st.bind(1, .Int(dictionary_id))?
+    st.bind(2, bsqlite.OwnedVal.text(path))?
+    if next(mut st, mut db)? { .Some(Media { media_type: text(st, 0)?, data: std.slice.to_vec(st.column(1)?.as_blob() ?? []) }) } else { .None }
+}

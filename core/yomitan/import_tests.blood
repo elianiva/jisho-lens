@@ -1,0 +1,200 @@
+namespace jisho.yomitan
+
+pub const INDEX: str = r#"{"title":"Test Dictionary","format":3,"revision":"2026.01.01"}"#
+
+/// A small dictionary with one of everything. `files` adds to it or replaces parts of it.
+pub fn sample(files: [(str, str)]) -> Vec<u8> {
+    let all: Vec<(str, str)> = [
+        ("index.json", INDEX),
+        ("term_bank_1.json", r#"[
+            ["食べる","たべる","v1 vt","v1",10,[{"type":"structured-content","content":{"tag":"ul","content":[{"tag":"li","content":["to eat","to consume"]}]}}],100,"common"],
+            ["食べ","たべ","n","",5,["eating","to live on"],100,""],
+            ["Ｔシャツ","ティーシャツ","n","",3,["T-shirt"],200,""],
+            ["テスト","","n","",1,["test"],null,""]]"#),
+        ("term_bank_2.json", r#"[["飲む","のむ","v5m","v5m",2,["to drink"],300,""]]"#),
+        ("kanji_bank_1.json", r#"[["食","ショク,ジキ","く.う,た.べる","",["eat","food"],{"strokes":9}]]"#),
+        ("term_meta_bank_1.json", r#"[["食べる","freq",100],["食べ","freq",{"value":5,"displayValue":"five"}],["飲む","freq","three"],["食べる","pitch",{"reading":"たべる","pitches":[{"position":1}]}]]"#),
+        ("kanji_meta_bank_1.json", r#"[["食","freq",1]]"#),
+        ("tag_bank_1.json", r#"[["n","partOfSpeech",1,"noun",0],["v1","partOfSpeech",2,"",0],["common","default",0,"",0]]"#),
+        ("media/logo.svg", "<svg/>"),
+    ]
+    let archive = zip.Archive.new()
+    for (name, text) in all {
+        let replaced = false
+        for (other, _) in files { if other == name { replaced = true } }
+        if !replaced { put(mut archive, name, text) }
+    }
+    for (name, text) in files { put(mut archive, name, text) }
+    archive.to_bytes()
+}
+
+pub fn archive_of(files: [(str, str)]) -> Vec<u8> {
+    let archive = zip.Archive.new()
+    for (name, text) in files { put(mut archive, name, text) }
+    archive.to_bytes()
+}
+
+priv fn put(mut archive: zip.Archive, name: str, text: str) {
+    let done = try { archive.put(name, std.bytes.of_str(text), .Deflated)? }
+    assert done is .Ok(_)
+}
+
+/// An empty database in memory with the tables.
+pub fn database() -> bsqlite.Database needs { std.sys.Fs } fails { bsqlite.Error, jisho.db.OtherLayout } {
+    let db = bsqlite.Database.open_memory_rw()?
+    errdefer bsqlite.Database.close(move db)
+    jisho.db.ensure_schema(mut db)?
+    db
+}
+
+test "an import stores every bank and lists what it holds" {
+    provide { std.sys.MemFs, Progress.Silent } {
+        let db = database()?
+        defer bsqlite.Database.close(move db)
+        let done = import(mut db, sample([]), 7)?
+        assert done.counts == jisho.db.Counts { terms: 5, term_meta: 4, kanji: 1, kanji_meta: 1, tags: 3, media: 1 }
+        let all = jisho.db.dictionaries(mut db)?
+        assert all.len() == 1
+        assert all[0].title == "Test Dictionary" && all[0].revision == "2026.01.01" && all[0].format == 3
+        assert all[0].enabled && all[0].imported_at == 7 && all[0].counts == done.counts
+        assert all[0].modes == ["freq", "pitch"]
+
+        let tags = jisho.db.tags(mut db)?
+        assert tags[0].name == "common" && tags[1].notes == "noun" && tags[2].category == "partOfSpeech"
+        let meta = jisho.db.term_meta(mut db, ["食べる", "飲む"])?
+        assert meta.len() == 3
+        assert meta[0].data == "100" && meta[0].frequency == .Some(100.0)
+        assert meta[1].data == "\"three\"" && meta[1].frequency is .None
+        assert meta[2].mode == "pitch"
+        let logo = jisho.db.media(mut db, done.id, "media/logo.svg")?
+        assert logo is .Some(m) && m.media_type == "image/svg+xml" && m.data.len() == 6
+        assert jisho.db.media(mut db, done.id, "media/none.svg")? is .None
+    }
+}
+
+test "a second import replaces the dictionary and keeps the reader's settings" {
+    provide { std.sys.MemFs, Progress.Silent } {
+        let db = database()?
+        defer bsqlite.Database.close(move db)
+        let old = import(mut db, sample([]), 0)?
+        let _ = import(mut db, sample([("index.json", r#"{"title":"Other","format":3}"#)]), 0)?
+        jisho.db.set_enabled(mut db, old.id, false)?
+        let new = import(mut db, sample([("term_bank_2.json", "[]")]), 0)?
+        let all = jisho.db.dictionaries(mut db)?
+        assert all.len() == 2
+        assert all[0].id == new.id && !all[0].enabled && all[0].counts.terms == 4
+        assert all[1].title == "Other" && all[1].counts.terms == 5
+        assert jisho.db.count(mut db, "SELECT count(*) FROM terms")? == 9
+    }
+}
+
+test "removing a dictionary leaves no rows behind" {
+    provide { std.sys.MemFs, Progress.Silent } {
+        let db = database()?
+        defer bsqlite.Database.close(move db)
+        let tables = "SELECT count(*) FROM sqlite_master"
+        let before = jisho.db.count(mut db, tables)?
+        let done = import(mut db, sample([]), 0)?
+        jisho.db.delete_dictionary(mut db, done.id)?
+        for table in ["dictionaries", "terms", "glossary_blocks", "term_meta", "kanji", "tags", "media"] {
+            assert jisho.db.count(mut db, "SELECT count(*) FROM $table")? == 0
+        }
+        assert jisho.db.count(mut db, tables)? == before
+    }
+}
+
+test "a broken archive fails and changes nothing" {
+    provide { std.sys.MemFs, Progress.Silent } {
+        let db = database()?
+        defer bsqlite.Database.close(move db)
+        for archive in [sample([("term_bank_3.json", "{}")]), sample([("index.json", "{}")]), archive_of([("term_bank_1.json", "[]")])] {
+            let done: Option<Imported> = try { import(mut db, archive, 0)? }
+            assert done is .None
+            assert jisho.db.dictionaries(mut db)?.is_empty()
+            assert jisho.db.count(mut db, "SELECT count(*) FROM terms")? == 0
+        }
+        // The connection still works after a rollback.
+        assert import(mut db, sample([]), 0)?.counts.terms == 5
+    }
+}
+
+layer StopAtBank: Progress { fn step(message: str) -> bool { message != "term_bank_2.json" } }
+
+test "a cancelled import rolls back" {
+    provide { std.sys.MemFs, StopAtBank } {
+        let db = database()?
+        defer bsqlite.Database.close(move db)
+        let done: Option<Imported> = try { import(mut db, sample([]), 0)? }
+        assert done is .None
+        assert jisho.db.dictionaries(mut db)?.is_empty()
+        assert jisho.db.count(mut db, "SELECT count(*) FROM terms")? == 0
+    }
+}
+
+test "format 1 spreads its glossary over the row, and tags can come from the index" {
+    provide { std.sys.MemFs, Progress.Silent } {
+        let db = database()?
+        defer bsqlite.Database.close(move db)
+        let done = import(mut db, archive_of([
+            ("index.json", r#"{"title":"Old","format":1,"tagMeta":{"n":{"category":"partOfSpeech","order":1,"notes":"noun"},"v5":{"category":"partOfSpeech"}}}"#),
+            ("term_bank_1.json", r#"[["走る","はしる","v5r","v5r",1,"to run","to dash"]]"#),
+            ("kanji_bank_1.json", r#"[["走","ソウ","はし.る","","to run","extra meaning"]]"#),
+        ]), 0)?
+        assert done.counts == jisho.db.Counts { terms: 1, kanji: 1, tags: 2 }
+        assert jisho.db.tags(mut db)?[1].notes == "noun"
+        let kanji = jisho.lookup.kanji(mut db, "走", 8)?
+        assert kanji.len() == 1 && kanji[0].meanings == r#"["to run","extra meaning"]"#
+    }
+}
+
+test "banks follow their numbers" {
+    let a = Archive.open(archive_of([("term_bank_10.json", "[]"), ("term_bank_2.json", "[]"), ("term_bank_1.json", "[]"), ("term_bank_x.json", "[]")]))?
+    assert a.banks("term_bank_") == ["term_bank_1.json", "term_bank_2.json", "term_bank_10.json"]
+}
+
+test "metadata follows the reader's order and skips disabled dictionaries" {
+    provide { std.sys.MemFs, Progress.Silent } {
+        let db = database()?
+        defer bsqlite.Database.close(move db)
+        let ids: Vec<i64> = []
+        for n in 1..4 {
+            ids.push(import(mut db, archive_of([("index.json", "{\"title\":\"D$n\",\"format\":3}"), ("term_meta_bank_1.json", "[[\"食べる\",\"freq\",$n]]")]), 0)?.id)
+        }
+        assert jisho.db.term_meta(mut db, ["食べる"])?[0].data == "1"
+        assert jisho.db.move_dictionary(mut db, ids[2], -1)?
+        assert jisho.db.move_dictionary(mut db, ids[2], -1)?
+        assert !jisho.db.move_dictionary(mut db, ids[2], -1)?
+        assert [m.data.clone() for m in jisho.db.term_meta(mut db, ["食べる"])?] == ["3", "1", "2"]
+        jisho.db.set_enabled(mut db, ids[2], false)?
+        assert [m.data.clone() for m in jisho.db.term_meta(mut db, ["食べる"])?] == ["1", "2"]
+    }
+}
+
+test "common words come from the first ranking dictionary, without a kanji at its kana's rank" {
+    provide { std.sys.MemFs, Progress.Silent } {
+        let db = database()?
+        defer bsqlite.Database.close(move db)
+        let _ = import(mut db, archive_of([("index.json", r#"{"title":"Counts","format":3,"frequencyMode":"occurrence-based"}"#), ("term_meta_bank_1.json", r#"[["稀","freq",1]]"#)]), 0)?
+        assert jisho.db.most_common(mut db, 10, 0, 0.0)?.is_empty()
+        let _ = import(mut db, archive_of([("index.json", r#"{"title":"Ranks","format":3,"frequencyMode":"rank-based"}"#), ("term_meta_bank_1.json", r#"[
+            ["思う","freq",{"reading":"おもう","frequency":{"value":40,"displayValue":"40"}}],
+            ["為る","freq",{"reading":"する","frequency":{"value":11,"displayValue":"11㋕"}}],
+            ["する","freq",{"value":11,"displayValue":"11㋕"}],
+            ["言う","freq",{"reading":"いう","frequency":{"value":22,"displayValue":"22"}}]]"#)]), 0)?
+        assert jisho.db.most_common(mut db, 10, 0, 0.0)? == ["する", "言う", "思う"]
+        assert jisho.db.most_common(mut db, 10, 0, 12.0)? == ["言う", "思う"]
+        assert jisho.db.most_common(mut db, 1, 1, 0.0)? == ["言う"]
+    }
+}
+
+test "frequencies read numbers, strings, and nested values" {
+    let cases: [(str, f64, str); 5] = [
+        ("100", 100.0, ""), ("\"3\"", 3.0, ""), (r#"{"value":5,"displayValue":"five"}"#, 5.0, ""),
+        (r#"{"reading":"の","frequency":1}"#, 1.0, "の"), (r#"{"reading":"の","frequency":{"value":12,"displayValue":"12㋕"}}"#, 12.0, "の"),
+    ]
+    for (json, value, reading) in cases {
+        let .Some(f) = frequency(std.bytes.of_str(json)) else { assert false; return }
+        assert f.value == value && (f.reading ?? "") == reading
+    }
+    for json in ["\"three\"", "not json", r#"{"reading":"の"}"#] { assert frequency(std.bytes.of_str(json)) is .None }
+}

@@ -1,0 +1,185 @@
+/// Joins the tokenizer's morphemes back into the words a reader would tap.
+///
+/// Two joins matter. A conjugation chain such as 食べ + させ + られ + た becomes one word. Adjacent
+/// nouns such as 東京 + 都 become a compound, but only when the dictionary has it with the same
+/// reading, which keeps 今日 + は from becoming the greeting 今日は.
+namespace jisho.lookup
+
+/// A range of the text, in bytes.
+priv struct Span {
+    start: u64, end: u64, surface: str,
+    /// The katakana reading of the whole span, when every morpheme in it has one.
+    reading: Option<str>,
+    /// The dictionary form of the first morpheme, when it differs from the surface.
+    base: Option<str>,
+}
+
+priv struct TapSpan {
+    span: Span,
+    /// The tokenizer drew both ends.
+    aligned: bool,
+    /// The span is a conjugation chain.
+    chain: bool,
+}
+
+/// The most morphemes in one compound.
+priv const MAX_MERGE: u64 = 6
+
+priv fn starts_japanese(t: jisho.token.Token) -> bool {
+    !t.surface.is_empty() && jisho.text.is_japanese(std.text.scalar_at(t.surface, 0))
+}
+priv fn is_suru(t: jisho.token.Token) -> bool { t.pos[0] == "動詞" && t.base_form == "する" }
+priv fn is_copula(t: jisho.token.Token) -> bool { t.pos[0] == "助動詞" && (t.base_form == "だ" || t.base_form == "です") }
+
+priv fn reading_for(tokens: [jisho.token.Token], start: u64, end: u64) -> Option<str> {
+    let out = ""
+    let covered = start
+    for t in tokens {
+        if t.end <= start || t.start >= end { continue }
+        if t.start != covered || t.reading == "*" || t.reading.is_empty() { return .None }
+        out.push(t.reading)
+        covered = t.end
+    }
+    if covered == end { .Some(out) } else { .None }
+}
+
+priv fn span_of(text: str, tokens: [jisho.token.Token], from: u64, to: u64) -> Span {
+    let start = tokens[from].start
+    let end = tokens[to - 1].end
+    let surface = text[start..end].clone()
+    let base: Option<str> = if tokens[from].base_form == surface { .None } else { .Some(tokens[from].base_form.clone()) }
+    Span { start, end, surface, reading: reading_for(tokens, start, end), base }
+}
+
+priv fn starts_chain(tokens: [jisho.token.Token], i: u64) -> bool {
+    let t = tokens[i]
+    if t.pos[0] == "助動詞" { return true }
+    if t.pos[0] == "動詞" || t.pos[0] == "形容詞" { return t.pos[1] == "自立" }
+    if t.pos[0] != "名詞" || i + 1 >= tokens.len() { return false }
+    (t.pos[1] == "サ変接続" && is_suru(tokens[i + 1])) || (t.pos[1] == "形容動詞語幹" && is_copula(tokens[i + 1]))
+}
+
+priv fn continues_chain(tokens: [jisho.token.Token], start: u64, i: u64) -> bool {
+    let t = tokens[i]
+    if is_suru(t) && tokens[start].pos[1] == "サ変接続" { return true }
+    if is_copula(t) && tokens[start].pos[1] == "形容動詞語幹" { return true }
+    if t.pos[0] == "助動詞" { return t.base_form != "らしい" }
+    if t.pos[0] == "助詞" { return t.pos[1] == "接続助詞" }
+    if t.pos[0] == "動詞" { return t.pos[1] == "接尾" || t.pos[1] == "非自立" }
+    if t.pos[0] == "形容詞" { return t.pos[1] == "非自立" }
+    // IPADIC tags the そう of 遅れそう as a noun stem, and the deinflector reads it.
+    t.pos[0] == "名詞" && t.pos[2] == "助動詞語幹" && t.surface == "そう"
+}
+
+/// The index after the last morpheme of the chain that starts at `start`.
+priv fn chain_end(tokens: [jisho.token.Token], start: u64) -> u64 {
+    let end = start + 1
+    while end < tokens.len() && starts_japanese(tokens[end]) && tokens[end].start == tokens[end - 1].end && continues_chain(tokens, start, end) { end += 1 }
+    end
+}
+
+/// The index after the last morpheme that can join a noun compound from `start`.
+priv fn nouns_end(tokens: [jisho.token.Token], start: u64) -> u64 {
+    let last = std.num.min(tokens.len(), start + MAX_MERGE)
+    let end = start
+    while end < last {
+        let t = tokens[end]
+        if !starts_japanese(t) || (t.pos[0] != "名詞" && t.pos[0] != "接頭詞") { break }
+        if end > start && t.start != tokens[end - 1].end { break }
+        end += 1
+    }
+    end
+}
+
+/// Every span that may be a headword as written.
+priv fn exact_spans(text: str, tokens: [jisho.token.Token]) -> Vec<Span> {
+    let out: Vec<Span> = []
+    for start in 0..tokens.len() {
+        if !starts_japanese(tokens[start]) { continue }
+        for end in start + 1..std.num.max(start + 1, nouns_end(tokens, start)) + 1 { out.push(span_of(text, tokens, start, end)) }
+    }
+    out
+}
+
+/// The spans worth deinflecting.
+priv fn chain_spans(text: str, tokens: [jisho.token.Token]) -> Vec<Span> {
+    let out: Vec<Span> = []
+    for start in 0..tokens.len() {
+        if !starts_japanese(tokens[start]) { continue }
+        if starts_chain(tokens, start) {
+            let end = chain_end(tokens, start)
+            if end > start + 1 { out.push(span_of(text, tokens, start, end)) }
+        }
+        if tokens[start].is_inflected() { out.push(span_of(text, tokens, start, start + 1)) }
+    }
+    out
+}
+
+/// The line as words that the dictionary resolves. An unknown span is left out, so it can't
+/// swallow its neighbours.
+priv fn groups(text: str, tokens: [jisho.token.Token], lexicon: Lexicon, l: Lookup) -> Vec<Span> {
+    let out: Vec<Span> = []
+    let i: u64 = 0
+    while i < tokens.len() {
+        if !starts_japanese(tokens[i]) { i += 1; continue }
+        let next = i + 1
+        if starts_chain(tokens, i) {
+            let end = chain_end(tokens, i)
+            while end >= i + 2 {
+                if resolves(lexicon, text[tokens[i].start..tokens[end - 1].end]) { next = end; break }
+                end -= 1
+            }
+        }
+        if next == i + 1 {
+            let end = nouns_end(tokens, i)
+            while end >= i + 2 {
+                let span = span_of(text, tokens, i, end)
+                if span.reading is .Some(reading) {
+                    if has_reading(lexicon, l, span.surface, jisho.text.to_hiragana(reading)) { next = end; break }
+                }
+                end -= 1
+            }
+        }
+        let span = span_of(text, tokens, i, next)
+        if resolves(lexicon, span.surface) { out.push(span) }
+        i = next
+    }
+    out
+}
+
+priv fn add_tap(mut out: Vec<TapSpan>, move span: Span, offset: u64, aligned: bool, chain: bool) {
+    if span.start > offset || span.end <= offset { return }
+    for i in 0..out.len() {
+        if out[i].span.start == span.start && out[i].span.end == span.end {
+            if aligned { out[i].aligned = true }
+            if chain { out[i].chain = true }
+            return
+        }
+    }
+    out.push(TapSpan { span: move span, aligned, chain })
+}
+
+/// Every span that could answer a tap at byte `offset`: the morpheme under it, the chains and
+/// compounds that contain it, and each prefix of up to `max_chars` characters from it.
+priv fn tap_spans(text: str, tokens: [jisho.token.Token], offset: u64, max_chars: u64) -> Vec<TapSpan> {
+    let out: Vec<TapSpan> = []
+    let at: u64 = 0
+    while at < tokens.len() && !(offset >= tokens[at].start && offset < tokens[at].end) { at += 1 }
+    if at == tokens.len() { return out }
+    add_tap(mut out, span_of(text, tokens, at, at + 1), offset, true, tokens[at].is_inflected())
+    for i in (if at > MAX_MERGE { at - MAX_MERGE } else { 0 })..at + 1 {
+        if !starts_japanese(tokens[i]) { continue }
+        if starts_chain(tokens, i) {
+            for end in i + 2..std.num.max(i + 1, chain_end(tokens, i)) + 1 { add_tap(mut out, span_of(text, tokens, i, end), offset, true, true) }
+        }
+        for end in i + 2..std.num.max(i + 1, nouns_end(tokens, i)) + 1 { add_tap(mut out, span_of(text, tokens, i, end), offset, true, false) }
+    }
+    let end = offset
+    let chars: u64 = 0
+    while end < text.len && chars < max_chars && jisho.text.is_japanese(std.text.scalar_at(text, end)) {
+        end += std.text.scalar_len(text.byte(end))
+        chars += 1
+        add_tap(mut out, Span { start: offset, end, surface: text[offset..end].clone(), reading: reading_for(tokens, offset, end), base: .None }, offset, false, false)
+    }
+    out
+}

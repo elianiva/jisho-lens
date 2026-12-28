@@ -1,0 +1,8 @@
+/// UTF-16 lengths, for callers whose strings count UTF-16 units.
+namespace jisho.text
+
+pub fn utf16_len(text: str) -> u64 {
+    let n: u64 = 0
+    for c: u32 in text.chars() { n += if c >= 0x10000 { 2 } else { 1 } }
+    n
+}

@@ -1,0 +1,114 @@
+/// Unicode NFKC normalization, which folds halfwidth and fullwidth forms.
+namespace jisho.text
+
+/// The last index in sorted `keys` whose value is at most `want`, or `.None`.
+priv fn floor_index(keys: [u32], want: u32) -> Option<u64> {
+    let lo: u64 = 0
+    let hi = keys.len()
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        if keys[mid] <= want { lo = mid + 1 } else { hi = mid }
+    }
+    if lo == 0 { .None } else { .Some(lo - 1) }
+}
+
+priv fn combining_class(c: u32) -> u8 {
+    if c < 0x300 { return 0 }
+    match floor_index(CLASS_FROM, c) {
+        .Some(i) if c <= CLASS_TO[i] => CLASS[i],
+        _ => 0,
+    }
+}
+
+priv fn may_change(c: u32) -> bool {
+    if c < 0xA0 || (c >= 0x3041 && c <= 0x3096) || (c >= 0x30A1 && c <= 0x30FE) || (c >= 0x4E00 && c <= 0x9FFF) {
+        return false
+    }
+    match floor_index(CHANGES_FROM, c) {
+        .Some(i) => c <= CHANGES_TO[i],
+        .None => false,
+    }
+}
+
+priv fn decompose(c: u32, mut out: Vec<u32>) {
+    if c >= 0xAC00 && c <= 0xD7A3 {
+        let s = c - 0xAC00
+        out.push(0x1100 + s / 588)
+        out.push(0x1161 + s % 588 / 28)
+        if s % 28 != 0 { out.push(0x11A7 + s % 28) }
+        return
+    }
+    if c >= 0xA0 {
+        if floor_index(DECOMPOSE, c) is .Some(i) {
+            if DECOMPOSE[i] == c {
+                for k in DECOMPOSE_AT[i].to_u64()..DECOMPOSE_AT[i + 1].to_u64() { out.push(DECOMPOSED[k]) }
+                return
+            }
+        }
+    }
+    out.push(c)
+}
+
+priv fn compose(a: u32, b: u32) -> Option<u32> {
+    if a >= 0x1100 && a <= 0x1112 && b >= 0x1161 && b <= 0x1175 {
+        return .Some(0xAC00 + ((a - 0x1100) * 21 + (b - 0x1161)) * 28)
+    }
+    if a >= 0xAC00 && a <= 0xD7A3 && (a - 0xAC00) % 28 == 0 && b > 0x11A7 && b <= 0x11C2 {
+        return .Some(a + (b - 0x11A7))
+    }
+    let want = (a.to_u64() << 32) | b.to_u64()
+    let lo: u64 = 0
+    let hi = COMPOSE.len()
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        if COMPOSE[mid] < want { lo = mid + 1 } else { hi = mid }
+    }
+    if lo < COMPOSE.len() && COMPOSE[lo] == want { .Some(COMPOSED[lo]) } else { .None }
+}
+
+/// `text` in NFKC.
+pub fn nfkc(text: str) -> str {
+    if std.text.is_ascii(text) { return text.clone() }
+    let changes = false
+    for c: u32 in text.chars() {
+        if may_change(c) { changes = true; break }
+    }
+    if !changes { return text.clone() }
+
+    let chars: Vec<u32> = []
+    for c: u32 in text.chars() { decompose(c, mut chars) }
+    // Put each run of combining marks in class order. Marks of one class keep their order.
+    for i in 1..chars.len() {
+        let class = combining_class(chars[i])
+        if class == 0 { continue }
+        let moved = chars[i]
+        let at = i
+        while at > 0 && combining_class(chars[at - 1]) > class {
+            chars[at] = chars[at - 1]
+            at -= 1
+        }
+        chars[at] = moved
+    }
+
+    let composed: Vec<u32> = []
+    let starter: Option<u64> = .None
+    let last_class: u8 = 0
+    for c in chars {
+        let class = combining_class(c)
+        if starter is .Some(at) {
+            let blocked = composed.len() - 1 != at && last_class >= class
+            if !blocked {
+                if compose(composed[at], c) is .Some(joined) {
+                    composed[at] = joined
+                    continue
+                }
+            }
+        }
+        if class == 0 { starter = .Some(composed.len()) }
+        last_class = class
+        composed.push(c)
+    }
+    let out = std.text.with_capacity(text.len)
+    for c in composed { std.text.push_scalar(mut out, c) }
+    out
+}

@@ -1,0 +1,33 @@
+/// Shorthand over Blood's SQLite engine. Parameters count from 1 and columns from 0, as in SQLite.
+namespace jisho.db
+
+/// Moves to the next row. False means the statement finished.
+pub fn next(mut st: bsqlite.Statement, mut db: bsqlite.Database) -> bool needs { std.sys.Fs } fails { bsqlite.Error } {
+    st.step(mut db)? == .Row
+}
+
+/// Runs a write and makes the statement ready for the next one.
+pub fn run(mut st: bsqlite.Statement, mut db: bsqlite.Database) needs { std.sys.Fs } fails { bsqlite.Error } {
+    while st.step(mut db)? == .Row {}
+    st.reset(mut db)?
+}
+
+/// Frees a statement. Stepping it already reported any failure.
+pub fn close(move st: bsqlite.Statement, mut db: bsqlite.Database) needs { std.sys.Fs } {
+    match bsqlite.Statement.finish(move st, mut db) {
+        .Closed | .Failed(_) => {}
+        .WrongOwner(other) => bsqlite.internal.release_statement(move other)
+    }
+}
+
+/// The first column of the first row, or 0 without one.
+pub fn count(mut db: bsqlite.Database, sql: str) -> i64 needs { std.sys.Fs } fails { bsqlite.Error } {
+    let rows = db.query(sql)?
+    if rows.cell(0, 0) is .Some(v) { v.as_i64() ?? 0 } else { 0 }
+}
+
+pub fn is_null(st: bsqlite.Statement, i: u32) -> bool fails { bsqlite.Error } { st.column(i)?.is_null() }
+pub fn int(st: bsqlite.Statement, i: u32) -> i64 fails { bsqlite.Error } { st.column(i)?.as_i64() ?? 0 }
+pub fn real(st: bsqlite.Statement, i: u32) -> f64 fails { bsqlite.Error } { st.column(i)?.as_f64() ?? 0.0 }
+pub fn text(st: bsqlite.Statement, i: u32) -> str fails { bsqlite.Error } { st.column(i)?.as_str() ?? "" }
+pub fn opt_text(st: bsqlite.Statement, i: u32) -> Option<str> fails { bsqlite.Error } { st.column(i)?.as_str() }

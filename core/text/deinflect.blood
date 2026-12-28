@@ -1,0 +1,142 @@
+/// Walks Japanese conjugation rules backwards, from 食べた to 食べる.
+namespace jisho.text
+
+@derive(Copy, Eq)
+priv enum Mode { Standard, OnlyFinal, NeverFinal, Rewrite, NotAfterStem, NotAfterSa, AfterTe }
+
+/// One form that the rules reach from the input. It may be only a step on the way to a
+/// dictionary form, so callers check `tags` against an entry's part of speech.
+pub struct Deinflection {
+    /// The text that the caller asked about.
+    pub original: str,
+    pub text: str,
+    /// The last class tag names the word class.
+    pub tags: Vec<str>,
+    /// Rule descriptions in the order they applied.
+    pub reasons: Vec<str>,
+    /// The text that each rule in `reasons` applied to, such as 食べさせられた for `past`.
+    pub forms: Vec<str>,
+}
+
+pub struct Deinflector {
+    /// Rule numbers by the ending they remove.
+    priv by_ending: Map<str, Vec<u64>>,
+    priv longest: u64,
+}
+
+priv const MAX_TEXT_GROWTH: u64 = 10
+priv const MAX_CHAIN_DEPTH: u64 = 6
+priv const MAX_FORMS: u64 = 2000
+
+pub fn Deinflector.new() -> Deinflector {
+    let by_ending: Map<str, Vec<u64>> = Map.new()
+    let longest: u64 = 0
+    for i in 0..RULES.len() {
+        let ending = RULES[i].2
+        let rules = by_ending.get_cloned_str(ending) ?? []
+        rules.push(i)
+        by_ending.insert(ending.clone(), move rules)
+        longest = std.num.max(longest, ending.len)
+    }
+    Deinflector { by_ending, longest }
+}
+
+priv fn applies(rule: u64, form: Deinflection) -> bool {
+    let mode = RULES[rule].0
+    let ending = RULES[rule].2
+    let needs_tag = RULES[rule].4
+    let first = form.tags.is_empty()
+    // A rule without a description needs a tag that an earlier rule set.
+    if first && RULES[rule].5.is_empty() { return false }
+    if !first && form.tags[form.tags.len() - 1] != needs_tag { return false }
+    let stem = form.text[..form.text.len - ending.len]
+    match mode {
+        .Standard => true,
+        .OnlyFinal => first,
+        .NeverFinal => !first,
+        .Rewrite => stem.is_empty(),
+        .NotAfterStem => !(form.tags.len() == 1 && form.tags[0] == "stem-ren"),
+        .NotAfterSa => !std.text.ends_with(stem, "さ"),
+        .AfterTe => std.text.ends_with(stem, "て") || std.text.ends_with(stem, "で"),
+    }
+}
+
+priv fn state_key(text: str, tags: [str]) -> str {
+    let key = text.clone()
+    for tag in tags { key.push("\n"); key.push(tag) }
+    key
+}
+
+/// `text` without Unicode whitespace at either end.
+pub fn trimmed(text: str) -> str {
+    let from: u64 = text.len
+    let to: u64 = 0
+    for (at, c) in text.char_indices() {
+        if !std.text.is_whitespace(c) {
+            from = std.num.min(from, at)
+            to = at + std.text.scalar_len(text.byte(at))
+        }
+    }
+    if from >= to { "" } else { text[from..to].clone() }
+}
+
+/// The forms reachable from `text`, longest first, without `text` itself.
+pub fn Deinflector.deinflect(d: Deinflector, text: str) -> Vec<Deinflection> {
+    let found: Vec<Deinflection> = []
+    // The rules use hiragana, so タベタ has to follow the same path as たべた.
+    let input = to_hiragana(trimmed(text))
+    if input.is_empty() { return found }
+    let max_text = utf16_len(input) + MAX_TEXT_GROWTH
+    let max_tags = utf16_len(input) + MAX_CHAIN_DEPTH
+    let seen: Map<str, bool> = Map.new()
+    seen.insert(input.clone(), true)
+    let start = Deinflection { original: trimmed(text), text: input.clone(), tags: [], reasons: [], forms: [] }
+    d.step(start, input, max_text, max_tags, mut seen, mut found)
+    // `found` is its own queue: each form expands once, in the order it was found.
+    let next: u64 = 0
+    while next < found.len() && found.len() < MAX_FORMS {
+        let form = found[next].clone()
+        d.step(form, input, max_text, max_tags, mut seen, mut found)
+        next += 1
+    }
+    found.sort_by { a, b =>
+        let (x, y) = (utf16_len(a.text), utf16_len(b.text))
+        if x != y { y.cmp(x) } else { std.text.cmp(a.text, b.text) }
+    }
+    found
+}
+
+/// Adds every new form that one rule reaches from `form`, shortest ending first.
+priv fn Deinflector.step(
+    d: Deinflector, form: Deinflection, input: str, max_text: u64, max_tags: u64,
+    mut seen: Map<str, bool>, mut found: Vec<Deinflection>,
+) {
+    if form.text.is_empty() || utf16_len(form.text) > max_text || form.tags.len() > max_tags { return }
+    let at = form.text.len
+    while true {
+        if d.by_ending.get_view_str(form.text[at..]) is .Some(rules) {
+            for rule in rules {
+                if !applies(rule, form) { continue }
+                let text = form.text[..at].clone()
+                text.push(RULES[rule].1)
+                if text == input { continue }
+                let tags = form.tags.clone()
+                if tags.is_empty() && !RULES[rule].4.is_empty() { tags.push(RULES[rule].4.clone()) }
+                if !RULES[rule].3.is_empty() { tags.push(RULES[rule].3.clone()) }
+                let key = state_key(text, tags)
+                if seen.contains_str(key) { continue }
+                seen.insert(move key, true)
+                let reasons = form.reasons.clone()
+                let forms = form.forms.clone()
+                if !RULES[rule].5.is_empty() {
+                    reasons.push(RULES[rule].5.clone())
+                    forms.push(form.text.clone())
+                }
+                found.push(Deinflection { original: form.original.clone(), text, tags, reasons, forms })
+                if found.len() >= MAX_FORMS { return }
+            }
+        }
+        if at == 0 || form.text.len - at >= d.longest { return }
+        at = std.text.char_start_before(form.text, at)
+    }
+}

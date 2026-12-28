@@ -1,0 +1,18 @@
+namespace jisho.db
+
+test "a new database gets the tables once, and another layout fails" {
+    provide { std.sys.MemFs } {
+        let db = bsqlite.Database.open_rw("/new.db")?
+        defer bsqlite.Database.close(move db)
+        ensure_schema(mut db)?
+        ensure_schema(mut db)?
+        assert dictionaries(mut db)?.is_empty()
+
+        let old = bsqlite.Database.open_rw("/old.db")?
+        defer bsqlite.Database.close(move old)
+        let _ = old.exec("CREATE TABLE terms (id INTEGER)")?
+        let made: Option<()> = try { ensure_schema(mut old)? }
+        assert made is .None
+        assert count(mut old, "SELECT count(*) FROM sqlite_master")? == 1
+    }
+}

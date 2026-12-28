@@ -1,0 +1,103 @@
+/// Reads Yomitan JSON in place. A bank holds hundreds of thousands of rows, so this hands out
+/// byte ranges and builds no tree.
+namespace jisho.json
+
+@inline
+priv fn is_space(b: u8) -> bool { b == ' ' || b == '\n' || b == '\r' || b == '\t' }
+
+/// The byte after the string that starts at `from`, whose first byte is its opening quote.
+pub fn string_end(json: [u8], from: u64) -> u64 {
+    let at = from + 1
+    while at < json.len() {
+        if json[at] == '\\' { at += 2; continue }
+        if json[at] == '"' { return at + 1 }
+        at += 1
+    }
+    json.len()
+}
+
+/// The byte after the value that starts at `from`: the next `,` or closing bracket of its parent.
+priv fn value_end(json: [u8], from: u64) -> u64 {
+    let depth: u64 = 0
+    let at = from
+    while at < json.len() {
+        let b = json[at]
+        if b == '"' { at = string_end(json, at); continue }
+        if b == '[' || b == '{' {
+            depth += 1
+        } else if b == ']' || b == '}' {
+            if depth == 0 { return at }
+            depth -= 1
+        } else if b == ',' && depth == 0 {
+            return at
+        }
+        at += 1
+    }
+    at
+}
+
+/// Moves `at` to the next element of an array and answers its range. Start with `at` on the byte
+/// after the opening bracket.
+pub fn next_element(json: [u8], mut at: u64) -> Option<(u64, u64)> {
+    while at < json.len() && (is_space(json[at]) || json[at] == ',') { at += 1 }
+    if at >= json.len() || json[at] == ']' { return .None }
+    let start = at
+    at = value_end(json, start)
+    let end = at
+    while end > start && is_space(json[end - 1]) { end -= 1 }
+    if end == start { .None } else { .Some((start, end)) }
+}
+
+/// The first element's place in the array that `json` holds, or `.None` when it holds none.
+pub fn array_start(json: [u8]) -> Option<u64> {
+    let at: u64 = 0
+    while at < json.len() && is_space(json[at]) { at += 1 }
+    if at < json.len() && json[at] == '[' { .Some(at + 1) } else { .None }
+}
+
+priv fn hex4(json: [u8], at: u64) -> Option<u32> { std.json.decode_hex4(json, at) }
+
+/// Appends the text of the string literal `raw`, quotes included, to `out`.
+pub fn decode_into(raw: [u8], mut out: std.bytes.Bytes) {
+    if raw.len() < 2 { return }
+    let last = raw.len() - 1
+    let at: u64 = 1
+    while at < last {
+        let run = std.bytes.find_byte(raw, at, last, '\\')
+        out.push_bytes(raw[at..run])
+        at = run
+        if at + 1 >= last { return }
+        let b = raw[at + 1]
+        at += 2
+        if b == 'n' { out.push_byte('\n') }
+        else if b == 't' { out.push_byte('\t') }
+        else if b == 'r' { out.push_byte('\r') }
+        else if b == 'b' { out.push_byte(8) }
+        else if b == 'f' { out.push_byte(12) }
+        else if b == 'u' {
+            let c = if at + 4 <= last { hex4(raw, at) ?? 0xFFFD } else { 0xFFFDu32 }
+            at = std.num.min(at + 4, last)
+            if c >= 0xD800 && c < 0xDC00 && at + 6 <= last && raw[at] == '\\' && raw[at + 1] == 'u' {
+                let low = hex4(raw, at + 2) ?? 0
+                if low >= 0xDC00 && low < 0xE000 {
+                    c = 0x10000 + ((c - 0xD800) << 10) + (low - 0xDC00)
+                    at += 6
+                }
+            }
+            if c >= 0xD800 && c < 0xE000 { c = 0xFFFD }
+            out.push_str(std.text.from_scalar(c))
+        }
+        else { out.push_byte(b) }
+    }
+}
+
+/// The text of the string literal `raw`, or `.None` when `raw` is another kind of value.
+pub fn as_string(raw: [u8]) -> Option<str> {
+    if raw.len() < 2 || raw[0] != '"' { return .None }
+    if std.bytes.find_byte(raw, 1, raw.len(), '\\') == raw.len() {
+        return .Some(std.text.from_utf8_lossy(raw[1..raw.len() - 1]))
+    }
+    let out = std.bytes.Bytes.with_capacity(raw.len())
+    decode_into(raw, mut out)
+    .Some(std.text.from_utf8_lossy(out.view_of()))
+}

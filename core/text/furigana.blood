@@ -1,0 +1,74 @@
+/// Aligns a Japanese expression with its reading for ruby display.
+namespace jisho.text
+
+/// A run of the headword and, when present, the reading above it.
+@derive(Eq, Show)
+pub struct RubySegment { pub text: str, pub reading: Option<str> }
+
+priv fn whole(expression: str, move reading: Option<str>) -> Vec<RubySegment> {
+    [RubySegment { text: expression.clone(), reading }]
+}
+
+/// The byte where a run of kanji (or of anything else) that starts at `from` ends.
+priv fn run_end(text: str, from: u64, kanji: bool) -> u64 {
+    let at = from
+    while at < text.len && is_kanji(std.text.scalar_at(text, at)) == kanji {
+        at += std.text.scalar_len(text.byte(at))
+    }
+    at
+}
+
+/// Splits `expression` so that each kanji run carries its own part of `reading`. The kana
+/// between the runs must match the reading exactly. When the two don't line up, one segment
+/// carries the whole reading, which never guesses and never drops a character.
+pub fn align(expression: str, reading: str) -> Vec<RubySegment> {
+    if expression.is_empty() { return [] }
+    if reading.is_empty() || expression == reading || run_end(expression, 0, false) == expression.len {
+        return whole(expression, .None)
+    }
+    let segments: Vec<RubySegment> = []
+    let at: u64 = 0
+    let read: u64 = 0
+    while at < expression.len {
+        let size = std.text.scalar_len(expression.byte(at))
+        if !is_kanji(std.text.scalar_at(expression, at)) {
+            if !std.text.matches_at(reading, read, expression[at..at + size]) {
+                return whole(expression, .Some(reading.clone()))
+            }
+            segments.push(RubySegment { text: expression[at..at + size].clone(), reading: .None })
+            at += size
+            read += size
+            continue
+        }
+        let end = run_end(expression, at, true)
+        let kana = expression[end..run_end(expression, end, false)]
+        // Take the last place the following kana fits: かわいい has two い where 可愛い writes one.
+        let until = if kana.is_empty() { reading.len } else { std.text.rfind(reading, kana) ?? 0 }
+        if until <= read { return whole(expression, .Some(reading.clone())) }
+        segments.push(RubySegment { text: expression[at..end].clone(), reading: .Some(reading[read..until].clone()) })
+        at = end
+        read = until
+    }
+    if read != reading.len { return whole(expression, .Some(reading.clone())) }
+    segments
+}
+
+/// The reading of an inflected `surface`, from the `ruby` of its dictionary form. 食べた takes
+/// the た over 食 from 食べる and keeps its own kana tail.
+pub fn surface_reading(surface: str, ruby: [RubySegment]) -> str {
+    let out = ""
+    if ruby.is_empty() { return out }
+    let cursor: u64 = 0
+    for segment in ruby {
+        let at = std.text.find_from(surface, segment.text, cursor) ?? surface.len + 1
+        if at > surface.len { continue }
+        out.push(surface[cursor..at])
+        match segment.reading {
+            .Some(reading) => out.push(reading),
+            .None => out.push(segment.text),
+        }
+        cursor = at + segment.text.len
+    }
+    out.push(surface[cursor..])
+    out
+}

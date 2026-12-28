@@ -1,0 +1,129 @@
+namespace jisho.text
+
+priv fn ruby(expression: str, reading: str) -> str {
+    let out = ""
+    for s in align(expression, reading) {
+        out.push("[${s.text}")
+        if s.reading is .Some(r) { out.push(":$r") }
+        out.push("]")
+    }
+    out
+}
+
+test "kana folds both ways and leaves kanji alone" {
+    assert to_hiragana("タベル") == "たべる"
+    assert to_hiragana("食べる") == "食べる"
+    assert to_katakana("食べる") == "食ベル"
+}
+
+test "romaji reads hepburn and keyboard spellings" {
+    for (romaji, kana) in [
+        ("aimai", "あいまい"), ("Taberu", "たべる"), ("shashin", "しゃしん"), ("syasin", "しゃしん"),
+        ("chotto", "ちょっと"), ("matchi", "まっち"), ("zasshi", "ざっし"), ("ra-men", "らーめん"),
+        ("tōkyō", "とうきょう"), ("fairu", "ふぁいる"), ("jishou", "じしょう"), ("shimbun", "しんぶん"),
+    ] {
+        assert romaji_to_hiragana(romaji) == Option.Some(kana.clone())
+    }
+}
+
+test "romaji tells the syllabic n from the start of na" {
+    for (romaji, kana) in [
+        ("kana", "かな"), ("kanna", "かんな"), ("kan'i", "かんい"), ("kani", "かに"), ("kinyuu", "きにゅう"),
+        ("kin'yuu", "きんゆう"), ("sannin", "さんにん"), ("honn", "ほん"), ("shinbun", "しんぶん"),
+    ] {
+        assert romaji_to_hiragana(romaji) == Option.Some(kana.clone())
+    }
+}
+
+test "romaji offers each kana that a spelling can stand for" {
+    assert readings("ōkii") == ["おうきい", "おおきい"]
+    assert readings("tsuzuku") == ["つずく", "つづく"]
+    assert readings("aimai") == ["あいまい"]
+}
+
+test "romaji leaves english alone" {
+    for text in ["hello", "eat", "dog", "to eat", "influence", "食べる", "", "-"] {
+        assert romaji_to_hiragana(text) == Option<str>.None
+    }
+}
+
+test "furigana gives each kanji run its own reading" {
+    assert ruby("食べる", "たべる") == "[食:た][べ][る]"
+    assert ruby("今日", "きょう") == "[今日:きょう]"
+    assert ruby("お茶", "おちゃ") == "[お][茶:ちゃ]"
+    assert ruby("可愛い", "かわいい") == "[可愛:かわい][い]"
+    assert ruby("𠮟る", "しかる") == "[𠮟:しか][る]"
+    assert ruby("たべる", "たべる") == "[たべる]"
+}
+
+test "furigana keeps the whole reading when it does not fit" {
+    assert ruby("食べる", "たべません") == "[食べる:たべません]"
+}
+
+test "an inflected surface keeps the kanji reading and its own kana" {
+    let taberu = align("食べる", "たべる")
+    assert surface_reading("食べる", taberu) == "たべる"
+    assert surface_reading("食べた", taberu) == "たべた"
+    assert surface_reading("食べさせられた", taberu) == "たべさせられた"
+    assert surface_reading("美味しかった", align("美味しい", "おいしい")) == "おいしかった"
+}
+
+test "the index gives each japanese character its own token" {
+    assert index_text("食べる") == "食べ べる る"
+    assert index_text("食べfood") == "食べ べ food"
+    assert index_text("to eat") == "to eat"
+    assert index_text("ガス・コンロ") == index_text("ガスコンロ")
+    assert index_text("A・B・ガス") == "A B ガス ス"
+    assert index_text("ｶﾀｶﾅ") == "カタ タカ カナ ナ"
+}
+
+test "queries use pairs for japanese and prefixes for one character and other words" {
+    assert build_query("食べる") == Option.Some("\"食べ べる\"")
+    assert build_query("食") == Option.Some("\"食\"*")
+    assert build_query("to eat") == Option.Some("\"to\"* AND \"eat\"*")
+    assert build_query("食べ food") == Option.Some("\"食べ\" AND \"food\"*")
+    assert build_query("ガス・コンロ") == build_query("ガスコンロ")
+    assert build_query("A・B") == Option.Some("\"A\"* AND \"B\"*")
+    for text in ["", "   ", "!!!", "・"] { assert build_query(text) == Option<str>.None }
+}
+
+test "nfkc composes, reorders, and folds widths" {
+    assert nfkc("ﾊﾞﾝﾄﾞ") == "バンド"
+    assert nfkc("ＡＢＣ１２㌔①") == "ABC12キロ1"
+    assert nfkc("e\u{301}") == "é"
+    // Dot below (class 220) sorts before dot above (class 230), and then composes first.
+    assert nfkc("s\u{307}\u{323}") == "\u{1E69}"
+    assert nfkc("\u{1112}\u{1161}\u{11AB}") == "한"
+}
+
+priv fn reaches(d: Deinflector, from: str, to: str, tag: str) -> bool {
+    for form in d.deinflect(from) {
+        if form.text == to && (tag.is_empty() || form.tags.contains(tag)) { return true }
+    }
+    false
+}
+
+test "deinflection finds the dictionary form" {
+    let d = Deinflector.new()
+    for (from, to, tag) in [
+        ("食べさせられた", "食べる", "v1"), ("書いた", "書く", "v5k"), ("書かれた", "書く", "v5k"),
+        ("書かせられた", "書く", ""), ("食べられなかった", "食べる", ""), ("飲まなかった", "飲む", ""),
+        ("食べませんでした", "食べる", ""), ("食べちゃった", "食べる", ""), ("食べさせてあげた", "食べる", ""),
+        ("タベタ", "たべる", "v1"),
+    ] {
+        assert reaches(d, from, to, tag)
+    }
+    assert d.deinflect(" ").is_empty()
+}
+
+test "each deinflection reason keeps the text it applied to" {
+    let steps = ""
+    for form in Deinflector.new().deinflect("見られなかった") {
+        if form.text != "見る" || !form.reasons.contains("passive/potential") { continue }
+        for i in 0..form.reasons.len() {
+            if !form.reasons[i].starts_with("(") { steps.push("${form.reasons[i]}<${form.forms[i]} ") }
+        }
+        break
+    }
+    assert steps == "past<見られなかった negative<見られない passive/potential<見られる "
+}

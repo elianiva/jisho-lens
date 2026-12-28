@@ -1,0 +1,11 @@
+/// The dictionary core that every Jisho Lens app shares.
+Package {
+    name: "jisho"
+    src: "."
+    deps: [Dep { name: "zip", source: .Blood }, Dep { name: "bsqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] }]
+    test_caps: [.Fs]
+    batches: [
+        Batch { name: "tests", marks: [.Test, .Leaf], include: ["core/*_tests.blood"] }
+        Batch { name: "jisho", include: ["core/*.blood"] }
+    ]
+}

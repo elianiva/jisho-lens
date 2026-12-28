@@ -1,0 +1,675 @@
+/// Answers what a word is, which words a line holds, and which entries mention a text.
+namespace jisho.lookup
+
+/// A term without its glossary. Resolving a line reads hundreds, and only a few need one.
+priv struct TermRow {
+    id: i64, dictionary_id: i64, dictionary: str, priority: i64,
+    expression: str, reading: str, definition_tags: str, term_tags: str, rules: str,
+    score: f64, sequence: Option<i64>, block: i64, from: u64, len: u64,
+    /// Every part-of-speech code, from the columns and the glossary.
+    parts: Vec<str>,
+    expression_kana: str, reading_kana: str,
+    /// The expression's length in UTF-16 units.
+    units: u64,
+}
+
+/// A row, by its place in `Lookup.rows`, and the conjugation that reached it.
+priv struct Hit { row: u64, form: Option<jisho.text.Deinflection> }
+
+priv struct Planned { start: u64, end: u64, surface: str, hits: Vec<Hit>, exact: bool }
+
+pub struct Term {
+    pub id: i64, pub dictionary_id: i64, pub dictionary: str, pub expression: str, pub reading: str,
+    pub definition_tags: str, pub term_tags: str, pub rules: str, pub score: f64, pub sequence: Option<i64>,
+    pub parts: Vec<str>,
+    /// The original JSON, or empty when the caller asked for none.
+    pub glossary: str,
+    /// How the query led here, or `.None` for an exact match.
+    pub form: Option<jisho.text.Deinflection>,
+}
+
+/// A word in a text, with its byte range. A tap lists the best answer first.
+pub struct Match { pub start: u64, pub end: u64, pub surface: str, pub exact: bool, pub terms: Vec<Term> }
+
+pub struct Kanji {
+    pub id: i64, pub dictionary_id: i64, pub dictionary: str, pub character: str, pub onyomi: str, pub kunyomi: str,
+    pub tags: str, pub meanings: str, pub stats: str,
+}
+
+/// The rules and everything that earlier queries read. The caches refer to `rows` by place, so
+/// they clear together. Call `invalidate` after any change to the dictionaries.
+pub struct Lookup {
+    priv deinflector: jisho.text.Deinflector,
+    priv rows: Vec<TermRow>,
+    priv by_id: Map<i64, u64>,
+    priv by_value: Map<str, Vec<u64>>,
+    priv forms: Map<str, Vec<jisho.text.Deinflection>>,
+    priv tokens: Map<str, Vec<jisho.token.Token>>,
+    priv plans: Map<str, Vec<Planned>>,
+    priv taps: Map<str, Vec<Planned>>,
+    priv blocks: Map<i64, Vec<u8>>,
+    priv block_bytes: u64,
+}
+
+priv const MAX_ROWS: u64 = 12000
+priv const MAX_VALUES: u64 = 40000
+priv const MAX_FORMS: u64 = 2048
+priv const MAX_LINES: u64 = 256
+priv const MAX_BLOCK_BYTES: u64 = 4194304
+
+pub fn Lookup.new() -> Lookup {
+    Lookup {
+        deinflector: jisho.text.Deinflector.new(), rows: [], by_id: Map.new(), by_value: Map.new(), forms: Map.new(),
+        tokens: Map.new(), plans: Map.new(), taps: Map.new(), blocks: Map.new(), block_bytes: 0,
+    }
+}
+
+pub fn Lookup.invalidate(mut l: Lookup) {
+    l.rows.clear()
+    l.by_id.clear()
+    l.by_value.clear()
+    l.plans.clear()
+    l.taps.clear()
+    l.blocks.clear()
+    l.block_bytes = 0
+}
+
+/// Keeps the caches bounded. Runs before a query, when no hit is in use.
+priv fn Lookup.trim(mut l: Lookup) {
+    if l.rows.len() > MAX_ROWS || l.by_value.len() > MAX_VALUES { l.invalidate() }
+    if l.forms.len() > MAX_FORMS { l.forms.clear() }
+    if l.tokens.len() > MAX_LINES { l.tokens.clear() }
+    if l.plans.len() > MAX_LINES { l.plans.clear() }
+    if l.taps.len() > MAX_LINES { l.taps.clear() }
+}
+
+priv const COLUMNS: str = "t.id, t.dictionary_id, d.title, d.priority, t.expression, t.reading, t.definition_tags, t.term_tags, t.rules, t.score, t.sequence, t.block, t.block_from, t.block_len, t.pos"
+
+/// The place of the statement's current row, added when it's new.
+priv fn Lookup.keep(mut l: Lookup, st: bsqlite.Statement) -> u64 fails { bsqlite.Error } {
+    let id = jisho.db.int(st, 0)?
+    if l.by_id.get_cloned(id) is .Some(at) { return at }
+    let expression = jisho.db.text(st, 4)?
+    let reading = jisho.db.text(st, 5)?
+    let definition_tags = jisho.db.text(st, 6)?
+    let rules = jisho.db.text(st, 8)?
+    let parts = [p.clone() for p in "$rules $definition_tags ${jisho.db.text(st, 14)?}".split(" ") if !p.is_empty()]
+    let at = l.rows.len()
+    l.rows.push(TermRow {
+        id, dictionary_id: jisho.db.int(st, 1)?, dictionary: jisho.db.text(st, 2)?, priority: jisho.db.int(st, 3)?,
+        expression_kana: jisho.text.to_hiragana(expression), reading_kana: jisho.text.to_hiragana(reading),
+        units: jisho.text.utf16_len(expression), expression, reading, definition_tags, term_tags: jisho.db.text(st, 7)?, rules,
+        score: jisho.db.real(st, 9)?, sequence: if jisho.db.is_null(st, 10)? { .None } else { .Some(jisho.db.int(st, 10)?) },
+        block: jisho.db.int(st, 11)?, from: jisho.db.int(st, 12)?.to_u64(), len: jisho.db.int(st, 13)?.to_u64(), parts,
+    })
+    l.by_id.insert(id, at)
+    at
+}
+
+/// Adds the rows that `st` finds for `value`, each once.
+priv fn Lookup.probe(mut l: Lookup, mut st: bsqlite.Statement, mut db: bsqlite.Database, value: str, mut found: Vec<u64>) needs { std.sys.Fs } fails { bsqlite.Error } {
+    st.bind(1, bsqlite.OwnedVal.text(value))?
+    while jisho.db.next(mut st, mut db)? {
+        let row = l.keep(st)?
+        if !found.contains(row) { found.push(row) }
+    }
+    st.reset(mut db)?
+}
+
+/// Reads the rows whose expression or reading is each of `values` into the cache.
+priv fn Lookup.load(mut l: Lookup, mut db: bsqlite.Database, values: [str]) needs { std.sys.Fs } fails { bsqlite.Error } {
+    let missing = [v.clone() for v in values if !l.by_value.contains_str(v)]
+    if missing.is_empty() { return }
+    // Two statements, because the engine scans the whole table for an `OR`.
+    let from = "SELECT $COLUMNS FROM terms t JOIN dictionaries d ON d.id = t.dictionary_id WHERE d.enabled = 1 AND"
+    let expression = db.prepare("$from t.expression = ?")?
+    defer jisho.db.close(move expression, mut db)
+    let reading = db.prepare("$from t.reading = ?")?
+    defer jisho.db.close(move reading, mut db)
+    for value in missing {
+        let found: Vec<u64> = []
+        l.probe(mut expression, mut db, value, mut found)?
+        l.probe(mut reading, mut db, value, mut found)?
+        l.by_value.insert(value.clone(), move found)
+    }
+}
+
+/// `value` as written, in hiragana, and in katakana.
+priv fn push_variants(mut out: Vec<str>, value: str) {
+    let hiragana = jisho.text.to_hiragana(value)
+    let katakana = jisho.text.to_katakana(value)
+    out.push(value.clone())
+    if hiragana != value { out.push(hiragana) }
+    if katakana != value { out.push(katakana) }
+}
+
+priv fn variants(value: str) -> Vec<str> {
+    let out: Vec<str> = []
+    push_variants(mut out, value)
+    out
+}
+
+priv fn form_variants(forms: [jisho.text.Deinflection]) -> Vec<str> {
+    let out: Vec<str> = []
+    let last = ""
+    for form in forms {
+        // Forms come sorted by text, so repeats sit side by side.
+        if form.text == last { continue }
+        last = form.text.clone()
+        push_variants(mut out, form.text)
+    }
+    out
+}
+
+priv fn order_f64_desc(a: f64, b: f64) -> std.Ordering { if a > b { .Less } else if a < b { .Greater } else { .Equal } }
+
+/// The loaded rows under any of `values`, best first: dictionary order, score, the shorter
+/// headword, then a headword spelled as asked before one that only shares its reading.
+priv fn Lookup.union(l: Lookup, values: [str]) -> Vec<u64> {
+    let seen: Map<u64, bool> = Map.new()
+    let out: Vec<u64> = []
+    for value in values {
+        if l.by_value.get_view_str(value) is .Some(rows) {
+            for at in rows { if !seen.contains(at) { seen.insert(at, true); out.push(at) } }
+        }
+    }
+    if out.len() < 2 { return out }
+    let wanted: Map<str, bool> = Map.new()
+    for value in values { wanted.insert(value.clone(), true) }
+    out.sort_by { x, y =>
+        let a = l.rows[x]
+        let b = l.rows[y]
+        if a.priority != b.priority { return a.priority.cmp(b.priority) }
+        if a.score != b.score { return order_f64_desc(a.score, b.score) }
+        if a.units != b.units { return a.units.cmp(b.units) }
+        let spelled_a = wanted.contains_str(a.expression)
+        let spelled_b = wanted.contains_str(b.expression)
+        if spelled_a != spelled_b { return if spelled_a { .Less } else { .Greater } }
+        let order = if spelled_a { std.text.cmp(a.expression, b.expression) } else { std.text.cmp(a.reading, b.reading) }
+        if order == std.Ordering.Equal { a.id.cmp(b.id) } else { order }
+    }
+    out
+}
+
+priv fn Lookup.forms_of(mut l: Lookup, surface: str) -> Vec<jisho.text.Deinflection> {
+    if l.forms.get_cloned_str(surface) is .Some(known) { return known }
+    let forms = [f.clone() for f in l.deinflector.deinflect(surface) if jisho.text.is_dictionary_form(f.tags)]
+    l.forms.insert(surface.clone(), forms.clone())
+    forms
+}
+
+/// The first form that spells the row and fits its part of speech. One spelled as the headword
+/// goes before one that only shares its reading.
+priv fn Lookup.form_for(l: Lookup, row: u64, forms: [jisho.text.Deinflection], folded: [str]) -> Option<u64> {
+    let r = l.rows[row]
+    for i in 0..forms.len() { if folded[i] == r.expression_kana && jisho.text.pos_matches(r.parts, forms[i].tags) { return .Some(i) } }
+    for i in 0..forms.len() { if folded[i] == r.reading_kana && jisho.text.pos_matches(r.parts, forms[i].tags) { return .Some(i) } }
+    .None
+}
+
+/// Up to `limit` loaded rows that one of `forms` spells and fits.
+priv fn Lookup.form_hits(l: Lookup, forms: [jisho.text.Deinflection], limit: u64) -> Vec<Hit> {
+    let folded = [jisho.text.to_hiragana(f.text) for f in forms]
+    let out: Vec<Hit> = []
+    for row in l.union(form_variants(forms)) {
+        if l.form_for(row, forms, folded) is .Some(i) {
+            out.push(Hit { row, form: .Some(forms[i].clone()) })
+            if out.len() >= limit { break }
+        }
+    }
+    out
+}
+
+priv fn form_units(hit: Hit) -> u64 { if hit.form is .Some(f) { jisho.text.utf16_len(f.text) } else { 0 } }
+
+/// What the dictionary knows about the spans of one line.
+priv struct Lexicon { exact: Map<str, Vec<u64>>, deinflected: Map<str, Vec<Hit>>, seeded: Map<str, Vec<u64>> }
+
+priv fn Lookup.lexicon(mut l: Lookup, mut db: bsqlite.Database, exact: [str], deinflect: [str], chains: [Span], limit: u64) -> Lexicon
+    needs { std.sys.Fs } fails { bsqlite.Error } {
+    let x = Lexicon { exact: Map.new(), deinflected: Map.new(), seeded: Map.new() }
+    for surface in exact {
+        if x.exact.contains_str(surface) { continue }
+        let values = variants(surface)
+        l.load(mut db, values)?
+        let found = l.union(values)
+        if !found.is_empty() { x.exact.insert(surface.clone(), move found) }
+    }
+    for span in chains {
+        if span.base is .Some(base) {
+            let values = variants(base)
+            l.load(mut db, values)?
+            let found = l.union(values)
+            if !found.is_empty() { x.seeded.insert(span.surface.clone(), move found) }
+        }
+    }
+    for surface in deinflect {
+        if x.deinflected.contains_str(surface) { continue }
+        let forms = l.forms_of(surface)
+        if forms.is_empty() { continue }
+        l.load(mut db, form_variants(forms))?
+        let hits = l.form_hits(forms, limit)
+        if !hits.is_empty() { x.deinflected.insert(surface.clone(), move hits) }
+    }
+    x
+}
+
+priv fn resolves(x: Lexicon, surface: str) -> bool {
+    x.exact.contains_str(surface) || x.deinflected.contains_str(surface) || x.seeded.contains_str(surface)
+}
+
+/// Whether a headword spelled `surface` reads as `hiragana`.
+priv fn has_reading(x: Lexicon, l: Lookup, surface: str, hiragana: str) -> bool {
+    if x.exact.get_view_str(surface) is .Some(rows) { for row in rows { if l.rows[row].reading_kana == hiragana { return true } } }
+    false
+}
+
+priv struct Lemma { hit: Hit, units: u64 }
+
+/// The entries for a word. A dictionary form that covers the whole surface leads, longest first.
+/// Then come the entries of the surface itself, those with the tokenizer's reading first.
+priv fn Lexicon.hits(x: Lexicon, l: Lookup, surface: str, reading: Option<str>, limit: u64) -> Vec<Hit> {
+    let lemmas: Vec<Lemma> = []
+    if x.deinflected.get_view_str(surface) is .Some(hits) { for hit in hits { lemmas.push(Lemma { units: form_units(hit), hit: hit.clone() }) } }
+    if x.seeded.get_view_str(surface) is .Some(rows) { for row in rows { lemmas.push(Lemma { units: l.rows[row].units, hit: Hit { row, form: .None } }) } }
+    lemmas.sort_by { a, b => if a.units != b.units { b.units.cmp(a.units) } else { order_f64_desc(l.rows[a.hit.row].score, l.rows[b.hit.row].score) } }
+    let out: Vec<Hit> = []
+    let seen: Map<u64, bool> = Map.new()
+    for lemma in lemmas {
+        if out.len() >= limit { return out }
+        if !seen.contains(lemma.hit.row) { seen.insert(lemma.hit.row, true); out.push(lemma.hit.clone()) }
+    }
+    if x.exact.get_view_str(surface) is .Some(rows) {
+        let wanted = if reading is .Some(r) { jisho.text.to_hiragana(r) } else { "" }
+        for pass in 0..2u64 {
+            for row in rows {
+                if (l.rows[row].reading_kana == wanted) != (pass == 0) { continue }
+                if out.len() >= limit { return out }
+                if !seen.contains(row) { seen.insert(row, true); out.push(Hit { row, form: .None }) }
+            }
+        }
+    }
+    out
+}
+
+priv fn Lookup.tokens_of(mut l: Lookup, model: [u8], text: str) -> Vec<jisho.token.Token> {
+    if l.tokens.get_cloned_str(text) is .Some(known) { return known }
+    let tokens = jisho.token.tokenize(model, text)
+    l.tokens.insert(text.clone(), tokens.clone())
+    tokens
+}
+
+/// The words of a line, without glossaries.
+priv fn Lookup.plan(mut l: Lookup, mut db: bsqlite.Database, model: [u8], text: str, limit: u64) -> Vec<Planned>
+    needs { std.sys.Fs } fails { bsqlite.Error } {
+    let key = "$limit|$text"
+    if l.plans.get_cloned_str(key) is .Some(known) { return known }
+    let tokens = l.tokens_of(model, text)
+    let chains = chain_spans(text, tokens)
+    let exact = [s.surface.clone() for s in exact_spans(text, tokens)]
+    let deinflect = [s.surface.clone() for s in chains]
+    let lexicon = l.lexicon(mut db, exact, deinflect, chains, limit)?
+    let out: Vec<Planned> = []
+    for span in groups(text, tokens, lexicon, l) {
+        let hits = lexicon.hits(l, span.surface, span.reading, limit)
+        if hits.is_empty() { continue }
+        out.push(Planned { start: span.start, end: span.end, surface: span.surface.clone(), hits, exact: lexicon.exact.contains_str(span.surface) })
+    }
+    l.plans.insert(key, out.clone())
+    out
+}
+
+priv fn Lookup.glossary(mut l: Lookup, mut db: bsqlite.Database, row: u64) -> str needs { std.sys.Fs } fails { bsqlite.Error } {
+    let block = l.rows[row].block
+    if !l.blocks.contains(block) {
+        let st = db.prepare("SELECT data FROM glossary_blocks WHERE id = ?")?
+        defer jisho.db.close(move st, mut db)
+        st.bind(1, .Int(block))?
+        if !jisho.db.next(mut st, mut db)? { return "[]" }
+        let data = try { std.compress.deflate.inflate_zlib((st.column(0)?.as_blob() ?? []), std.compress.deflate.Options { max_out: 1 << 30 })? } catch { _ => fail bsqlite.Error.Corrupt }
+        if l.block_bytes + data.len() > MAX_BLOCK_BYTES { l.blocks.clear(); l.block_bytes = 0 }
+        l.block_bytes += data.len()
+        l.blocks.insert(block, move data)
+    }
+    let from = l.rows[row].from
+    let to = from + l.rows[row].len
+    if l.blocks.get_view(block) is .Some(data) { if to <= data.len() { return std.text.from_utf8_lossy(data.view_of()[from..to]) } }
+    "[]"
+}
+
+priv fn Lookup.term(mut l: Lookup, mut db: bsqlite.Database, hit: Hit, glossary: bool) -> Term needs { std.sys.Fs } fails { bsqlite.Error } {
+    let json = if glossary { l.glossary(mut db, hit.row)? } else { "" }
+    let r = l.rows[hit.row]
+    Term {
+        id: r.id, dictionary_id: r.dictionary_id, dictionary: r.dictionary.clone(), expression: r.expression.clone(), reading: r.reading.clone(),
+        definition_tags: r.definition_tags.clone(), term_tags: r.term_tags.clone(), rules: r.rules.clone(), score: r.score, sequence: r.sequence,
+        parts: r.parts.clone(), glossary: json, form: hit.form.clone(),
+    }
+}
+
+priv fn Lookup.terms(mut l: Lookup, mut db: bsqlite.Database, hits: [Hit]) -> Vec<Term> needs { std.sys.Fs } fails { bsqlite.Error } {
+    let out: Vec<Term> = []
+    for hit in hits { out.push(l.term(mut db, hit, true)?) }
+    out
+}
+
+priv fn Lookup.matches(mut l: Lookup, mut db: bsqlite.Database, planned: [Planned], glossary: bool) -> Vec<Match> needs { std.sys.Fs } fails { bsqlite.Error } {
+    let out: Vec<Match> = []
+    for p in planned {
+        let terms: Vec<Term> = []
+        for hit in p.hits { terms.push(l.term(mut db, hit, glossary)?) }
+        out.push(Match { start: p.start, end: p.end, surface: p.surface.clone(), exact: p.exact, terms })
+    }
+    out
+}
+
+/// The entries that all of `value` spells or conjugates, exact spellings first.
+priv fn Lookup.whole(mut l: Lookup, mut db: bsqlite.Database, value: str, limit: u64) -> Vec<Hit> needs { std.sys.Fs } fails { bsqlite.Error } {
+    let values = variants(value)
+    l.load(mut db, values)?
+    let out: Vec<Hit> = []
+    let seen: Map<u64, bool> = Map.new()
+    for row in l.union(values) {
+        if out.len() >= limit { return out }
+        seen.insert(row, true)
+        out.push(Hit { row, form: .None })
+    }
+    let forms = l.forms_of(value)
+    if forms.is_empty() { return out }
+    l.load(mut db, form_variants(forms))?
+    let hits = l.form_hits(forms, 0xFFFF_FFFF)
+    hits.sort_by { a, b =>
+        let (x, y) = (form_units(a), form_units(b))
+        if x != y { return y.cmp(x) }
+        let r = l.rows[a.row]
+        let s = l.rows[b.row]
+        if r.score != s.score { return order_f64_desc(r.score, s.score) }
+        if r.units != s.units { r.units.cmp(s.units) } else { std.text.cmp(r.expression, s.expression) }
+    }
+    hits.truncate(std.num.min(limit, hits.len()))
+    for hit in hits { if out.len() < limit && !seen.contains(hit.row) { out.push(hit.clone()) } }
+    out
+}
+
+/// The entries for a word. Text longer than any headword answers with the words inside it.
+pub fn Lookup.lookup(mut l: Lookup, mut db: bsqlite.Database, model: [u8], text: str, limit: u64) -> Vec<Term>
+    needs { std.sys.Fs } fails { bsqlite.Error } {
+    l.trim()
+    let value = jisho.text.trimmed(text)
+    if value.is_empty() || limit == 0 { return [] }
+    let hits = l.whole(mut db, value, limit)?
+    if hits.is_empty() {
+        let seen: Map<u64, bool> = Map.new()
+        for p in l.plan(mut db, model, value, limit)? {
+            for hit in p.hits {
+                if hits.len() < limit && !seen.contains(hit.row) { seen.insert(hit.row, true); hits.push(hit.clone()) }
+            }
+        }
+    }
+    l.terms(mut db, hits)?
+}
+
+/// The words in a line that a reader would tap. Without `glossary`, every entry's glossary is empty,
+/// which saves most of the work.
+pub fn Lookup.scan(mut l: Lookup, mut db: bsqlite.Database, model: [u8], text: str, limit: u64, glossary: bool) -> Vec<Match>
+    needs { std.sys.Fs } fails { bsqlite.Error } {
+    l.trim()
+    if text.is_empty() || limit == 0 { return [] }
+    let planned = l.plan(mut db, model, text, limit)?
+    l.matches(mut db, planned, glossary)?
+}
+
+/// Verbs that keep their own meaning after another verb, so a tap on one looks it up.
+priv fn is_standalone_helper(base: str) -> bool {
+    for helper in ["くださる", "下さる", "しまう", "あげる", "くれる", "もらう", "いただく", "やる", "さしあげる"] { if helper == base { return true } }
+    false
+}
+
+priv struct Candidate { p: Planned, group: u64, aligned: bool, units: u64, reading_match: bool, score: f64 }
+
+priv fn order_candidates(a: Candidate, b: Candidate) -> std.Ordering {
+    if a.group != b.group { return a.group.cmp(b.group) }
+    if a.aligned != b.aligned { return if a.aligned { .Less } else { .Greater } }
+    if a.units != b.units { return b.units.cmp(a.units) }
+    if a.reading_match != b.reading_match { return if a.reading_match { .Less } else { .Greater } }
+    if a.p.exact != b.p.exact { return if a.p.exact { .Less } else { .Greater } }
+    order_f64_desc(a.score, b.score)
+}
+
+/// The words that could answer a tap at byte `offset`, best first. The word that the line segments
+/// into around the tap leads, wherever in it the tap landed. Then come spans from that word's
+/// start, and then spans from the tapped character. Among those, one with the tokenizer's
+/// boundaries goes first, then the longer one, then one with the tokenizer's reading.
+pub fn Lookup.scan_at(mut l: Lookup, mut db: bsqlite.Database, model: [u8], text: str, offset: u64, max_chars: u64, limit: u64) -> Vec<Match>
+    needs { std.sys.Fs } fails { bsqlite.Error } {
+    l.trim()
+    if offset >= text.len || !text.is_char_boundary(offset) || max_chars == 0 || limit == 0 { return [] }
+    if !jisho.text.is_japanese(std.text.scalar_at(text, offset)) { return [] }
+    let key = "$max_chars|$limit|$offset|$text"
+    if l.taps.get_cloned_str(key) is .Some(known) { return l.matches(mut db, known, true)? }
+    let planned = l.plan_tap(mut db, model, text, offset, max_chars, limit)?
+    l.taps.insert(key, planned.clone())
+    l.matches(mut db, planned, true)?
+}
+
+priv fn Lookup.plan_tap(mut l: Lookup, mut db: bsqlite.Database, model: [u8], text: str, offset: u64, max_chars: u64, limit: u64) -> Vec<Planned>
+    needs { std.sys.Fs } fails { bsqlite.Error } {
+    let tokens = l.tokens_of(model, text)
+    let spans = tap_spans(text, tokens, offset, max_chars)
+    let exact = [s.span.surface.clone() for s in spans]
+    let deinflect = [s.span.surface.clone() for s in spans if s.chain || !s.aligned]
+    let chains = [s.span.clone() for s in spans if s.chain]
+    let lexicon = l.lexicon(mut db, exact, deinflect, chains, limit)?
+
+    // ください tapped in まとめてください is the word the reader means, so the chain it ends does
+    // not take the tap. The いる of 見ています stays part of its verb.
+    let helper: Option<u64> = .None
+    for t in tokens {
+        if offset >= t.start && offset < t.end && t.pos[1] == "非自立" && is_standalone_helper(t.base_form) { helper = .Some(t.start) }
+    }
+    let word: Option<Planned> = .None
+    for p in l.plan(mut db, model, text, limit)? {
+        if offset < p.start || offset >= p.end { continue }
+        let skipped = if helper is .Some(start) { p.start < start } else { false }
+        if !skipped { word = .Some(p.clone()) }
+    }
+    let anchor = if word is .Some(w) { w.start } else { helper ?? offset }
+
+    let found: Vec<Candidate> = []
+    let has_word = false
+    for s in spans {
+        let hits = lexicon.hits(l, s.span.surface, s.span.reading, limit)
+        if hits.is_empty() { continue }
+        let is_word = if word is .Some(w) { w.start == s.span.start && w.end == s.span.end } else { false }
+        if is_word { has_word = true }
+        let reading_match = if s.span.reading is .Some(r) { has_reading(lexicon, l, s.span.surface, jisho.text.to_hiragana(r)) } else { false }
+        found.push(Candidate {
+            group: if is_word { 0 } else if s.span.start == anchor { 1 } else if s.span.start == offset { 2 } else { 3 },
+            aligned: s.aligned, units: jisho.text.utf16_len(s.span.surface), reading_match, score: l.rows[hits[0].row].score,
+            p: Planned { start: s.span.start, end: s.span.end, surface: s.span.surface.clone(), hits, exact: lexicon.exact.contains_str(s.span.surface) },
+        })
+    }
+    if word is .Some(w) {
+        if !has_word { found.push(Candidate { p: w.clone(), group: 0, aligned: true, units: jisho.text.utf16_len(w.surface), reading_match: false, score: 0.0 }) }
+    }
+    found.sort_by { a, b => order_candidates(a, b) }
+
+    // Leave out a conjugated candidate that only repeats entries a better one offers.
+    let offered: Map<u64, bool> = Map.new()
+    let out: Vec<Planned> = []
+    for c in found {
+        let adds = c.p.exact
+        for hit in c.p.hits { if !offered.contains(hit.row) { adds = true } }
+        if !adds { continue }
+        for hit in c.p.hits { offered.insert(hit.row, true) }
+        if out.len() < limit { out.push(c.p.clone()) }
+    }
+    out
+}
+
+/// The rows that match `query`, in one column when `column` names it.
+priv fn Lookup.fts(mut l: Lookup, mut db: bsqlite.Database, query: str, column: Option<str>, limit: u64) -> Vec<u64> needs { std.sys.Fs } fails { bsqlite.Error } {
+    let out: Vec<u64> = []
+    for id in jisho.db.enabled_with(mut db, "terms")? {
+        if out.len() >= limit { break }
+        let index = "terms_fts_$id"
+        let target = if column is .Some(name) { "$index.$name" } else { index }
+        // `CROSS JOIN` keeps the index first. The planner would otherwise scan `terms`.
+        let st = db.prepare("SELECT $COLUMNS FROM $index CROSS JOIN terms t ON t.id = $index.rowid CROSS JOIN dictionaries d ON d.id = t.dictionary_id WHERE $target MATCH ? ORDER BY t.score DESC, LENGTH(t.expression), t.id LIMIT ?")?
+        defer jisho.db.close(move st, mut db)
+        st.bind(1, bsqlite.OwnedVal.text(query))?
+        st.bind(2, .Int((limit - out.len()).to_i64()))?
+        while jisho.db.next(mut st, mut db)? { out.push(l.keep(st)?) }
+    }
+    out
+}
+
+/// Whether `word` stands in `text` with no letter or digit on either side.
+priv fn has_word(text: str, word: str) -> bool {
+    let from: u64 = 0
+    while from < text.len {
+        let at = std.text.find_from(text, word, from) ?? text.len
+        if at == text.len { return false }
+        let end = at + word.len
+        let before = at > 0 && std.text.is_alphanumeric(std.text.Char(std.text.scalar_at(text, std.text.char_start_before(text, at))))
+        let after = end < text.len && std.text.is_alphanumeric(std.text.Char(std.text.scalar_at(text, end)))
+        if !before && !after { return true }
+        from = at + std.text.scalar_len(text.byte(at))
+    }
+    false
+}
+
+priv const NO_RANK: u64 = 1000000
+
+/// How well a glossary answers `wanted`: 0 when its first sense is exactly that.
+priv fn gloss_rank(wanted: str, glossary: str) -> u64 {
+    let best = NO_RANK
+    let index: u64 = 0
+    for sense in jisho.glossary.senses(std.bytes.of_str(glossary)) {
+        let text = jisho.text.trimmed(std.text.lower(sense))
+        let paren = std.text.find(text, " (") ?? text.len
+        let bare = jisho.text.trimmed(text[..paren])
+        if bare.starts_with("to ") { bare = bare[3..].clone() }
+        let tier = if text == wanted || bare == wanted { 0u64 } else if text.starts_with(wanted) { 1 } else if has_word(text, wanted) { 2 } else { NO_RANK }
+        if tier < NO_RANK { best = std.num.min(best, tier * 1000 + index) }
+        index += 1
+    }
+    best
+}
+
+priv struct Ranked { rank: u64, group: u64, term: Term }
+
+/// Latin letters spell an English gloss, or Japanese in romaji. Entries whose first sense is the
+/// query lead, so `name` finds 名前 before 舐め. Then come the words that the romaji spells, and
+/// then the other glosses.
+priv fn Lookup.search_latin(mut l: Lookup, mut db: bsqlite.Database, value: str, query: str, limit: u64) -> Vec<Term>
+    needs { std.sys.Fs } fails { bsqlite.Error } {
+    let wanted = std.text.lower(value)
+    let ranked: Vec<Ranked> = []
+    let order: Vec<i64> = []
+    for row in l.fts(mut db, query, .None, std.num.min(limit * 3, 150u64))? {
+        let term = l.term(mut db, Hit { row, form: .None }, true)?
+        let group = order.index_of(term.dictionary_id) ?? order.len()
+        if group == order.len() { order.push(term.dictionary_id) }
+        ranked.push(Ranked { rank: gloss_rank(wanted, term.glossary), group, term })
+    }
+    ranked.sort_by { a, b => if a.group != b.group { a.group.cmp(b.group) } else { a.rank.cmp(b.rank) } }
+    let all = [r.term.clone() for r in ranked if r.rank == 0]
+    for reading in jisho.text.readings(value) {
+        let hits = l.whole(mut db, reading, limit)?
+        for term in move l.terms(mut db, hits)? { all.push(move term) }
+    }
+    for r in ranked { if r.rank != 0 { all.push(r.term.clone()) } }
+    let seen: Map<i64, bool> = Map.new()
+    let out: Vec<Term> = []
+    for term in all {
+        if out.len() < limit && !seen.contains(term.id) { seen.insert(term.id, true); out.push(term.clone()) }
+    }
+    out
+}
+
+/// The entries that mention `text` in any column, or that it conjugates.
+pub fn Lookup.search(mut l: Lookup, mut db: bsqlite.Database, text: str, limit: u64) -> Vec<Term> needs { std.sys.Fs } fails { bsqlite.Error } {
+    l.trim()
+    let value = jisho.text.trimmed(text)
+    if limit == 0 { return [] }
+    let query = jisho.text.build_query(value) ?? ""
+    if query.is_empty() { return [] }
+    let latin = true
+    for c: u32 in value.chars() { if jisho.text.is_japanese(c) { latin = false } }
+    let out: Vec<Term> = []
+    if latin {
+        out = l.search_latin(mut db, value, query, limit)?
+    } else {
+        for row in l.fts(mut db, query, .None, limit)? { out.push(l.term(mut db, Hit { row, form: .None }, true)?) }
+    }
+    if out.len() >= limit { return out }
+    let seen: Map<i64, bool> = Map.new()
+    for term in out { seen.insert(term.id, true) }
+    let forms = l.forms_of(value)
+    let i: u64 = 0
+    while i < forms.len() && out.len() < limit {
+        // Forms with one text sit side by side.
+        let end = i + 1
+        while end < forms.len() && forms[end].text == forms[i].text { end += 1 }
+        let form_query = jisho.text.build_query(forms[i].text) ?? ""
+        if !form_query.is_empty() {
+            for row in l.fts(mut db, form_query, .None, limit)? {
+                if out.len() >= limit { break }
+                if seen.contains(l.rows[row].id) { continue }
+                for k in i..end {
+                    if !jisho.text.pos_matches(l.rows[row].parts, forms[k].tags) { continue }
+                    seen.insert(l.rows[row].id, true)
+                    out.push(l.term(mut db, Hit { row, form: .Some(forms[k].clone()) }, true)?)
+                    break
+                }
+            }
+        }
+        i = end
+    }
+    out
+}
+
+/// The entries whose expression contains `text`.
+pub fn Lookup.containing(mut l: Lookup, mut db: bsqlite.Database, text: str, limit: u64) -> Vec<Term> needs { std.sys.Fs } fails { bsqlite.Error } {
+    l.trim()
+    let query = jisho.text.build_query(text) ?? ""
+    if query.is_empty() || limit == 0 { return [] }
+    let hits = [Hit { row, form: .None } for row in l.fts(mut db, query, .Some("expression"), limit)?]
+    l.terms(mut db, hits)?
+}
+
+priv const KANJI_COLUMNS: str = "k.id, k.dictionary_id, d.title, k.character, k.onyomi, k.kunyomi, k.tags, k.meanings, k.stats"
+
+/// Runs a query for `value` that takes a row limit, and adds its rows.
+priv fn read_kanji(mut db: bsqlite.Database, sql: str, value: str, limit: u64, mut out: Vec<Kanji>) needs { std.sys.Fs } fails { bsqlite.Error } {
+    let st = db.prepare(sql)?
+    defer jisho.db.close(move st, mut db)
+    st.bind(1, bsqlite.OwnedVal.text(value))?
+    st.bind(2, .Int(limit.to_i64()))?
+    while jisho.db.next(mut st, mut db)? {
+        out.push(Kanji {
+            id: jisho.db.int(st, 0)?, dictionary_id: jisho.db.int(st, 1)?, dictionary: jisho.db.text(st, 2)?, character: jisho.db.text(st, 3)?,
+            onyomi: jisho.db.text(st, 4)?, kunyomi: jisho.db.text(st, 5)?, tags: jisho.db.text(st, 6)?, meanings: jisho.db.text(st, 7)?, stats: jisho.db.text(st, 8)?,
+        })
+    }
+}
+
+pub fn kanji(mut db: bsqlite.Database, character: str, limit: u64) -> Vec<Kanji> needs { std.sys.Fs } fails { bsqlite.Error } {
+    let out: Vec<Kanji> = []
+    read_kanji(mut db, "SELECT $KANJI_COLUMNS FROM kanji k JOIN dictionaries d ON d.id = k.dictionary_id WHERE d.enabled = 1 AND k.character = ? ORDER BY d.priority, k.id LIMIT ?", jisho.text.trimmed(character), limit, mut out)?
+    out
+}
+
+/// The kanji whose meanings mention `text`.
+pub fn search_kanji(mut db: bsqlite.Database, text: str, limit: u64) -> Vec<Kanji> needs { std.sys.Fs } fails { bsqlite.Error } {
+    let out: Vec<Kanji> = []
+    let query = jisho.text.build_query(text) ?? ""
+    if query.is_empty() { return out }
+    for id in jisho.db.enabled_with(mut db, "kanji")? {
+        if out.len() >= limit { break }
+        let index = "kanji_fts_$id"
+        read_kanji(mut db, "SELECT $KANJI_COLUMNS FROM $index CROSS JOIN kanji k ON k.id = $index.rowid CROSS JOIN dictionaries d ON d.id = k.dictionary_id WHERE $index MATCH ? ORDER BY LENGTH(k.character), k.id LIMIT ?", query, limit - out.len(), mut out)?
+    }
+    out
+}

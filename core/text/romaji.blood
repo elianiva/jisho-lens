@@ -1,0 +1,120 @@
+/// Reads Latin letters as Japanese, so a search for `aimai` finds 曖昧.
+namespace jisho.text
+
+priv const VOWELS: [str; 5] = ["a", "i", "u", "e", "o"]
+
+/// The kana that a consonant makes with a, i, u, e, and o. `-` marks a gap.
+priv const ROWS: [(str, str); 16] = [
+    ("", "あいうえお"), ("k", "かきくけこ"), ("g", "がぎぐげご"), ("s", "さしすせそ"),
+    ("z", "ざじずぜぞ"), ("t", "たちつてと"), ("d", "だぢづでど"), ("n", "なにぬねの"),
+    ("h", "はひふへほ"), ("b", "ばびぶべぼ"), ("p", "ぱぴぷぺぽ"), ("m", "まみむめも"),
+    ("y", "や-ゆ-よ"), ("r", "らりるれろ"), ("w", "わ---を"), ("x", "ぁぃぅぇぉ"),
+]
+
+/// Consonants that take a small ゃ, ゅ, or ょ.
+priv const GLIDES: [(str, str); 17] = [
+    ("ky", "き"), ("gy", "ぎ"), ("sh", "し"), ("sy", "し"), ("j", "じ"), ("jy", "じ"),
+    ("zy", "じ"), ("ch", "ち"), ("ty", "ち"), ("cy", "ち"), ("dy", "ぢ"), ("ny", "に"),
+    ("hy", "ひ"), ("by", "び"), ("py", "ぴ"), ("my", "み"), ("ry", "り"),
+]
+
+priv const OTHERS: [(str, str); 25] = [
+    ("shi", "し"), ("chi", "ち"), ("tsu", "つ"), ("fu", "ふ"), ("ji", "じ"), ("vu", "ゔ"),
+    ("xtu", "っ"), ("ltu", "っ"), ("xtsu", "っ"), ("ltsu", "っ"),
+    ("she", "しぇ"), ("che", "ちぇ"), ("je", "じぇ"),
+    ("fa", "ふぁ"), ("fi", "ふぃ"), ("fe", "ふぇ"), ("fo", "ふぉ"),
+    ("va", "ゔぁ"), ("vi", "ゔぃ"), ("ve", "ゔぇ"), ("vo", "ゔぉ"),
+    ("wi", "うぃ"), ("we", "うぇ"), ("thi", "てぃ"), ("dhi", "でぃ"),
+]
+
+/// The kana for one whole syllable, or `.None`.
+priv fn syllable(s: str) -> Option<str> {
+    for (spelling, kana) in OTHERS { if spelling == s { return .Some(kana.clone()) } }
+    let vowel = s[s.len - 1..]
+    let consonant = s[..s.len - 1]
+    let small = if vowel == "a" { "ゃ" } else if vowel == "u" { "ゅ" } else if vowel == "o" { "ょ" } else { "" }
+    if !small.is_empty() {
+        for (spelling, kana) in GLIDES { if spelling == consonant { return .Some("$kana$small") } }
+    }
+    for (spelling, kana) in ROWS {
+        if spelling != consonant { continue }
+        let column: u64 = 0
+        for c: u32 in kana.chars() {
+            if VOWELS[column] == vowel && c != '-' { return .Some(std.text.from_scalar(c)) }
+            column += 1
+        }
+    }
+    .None
+}
+
+priv fn is_vowel(b: u8) -> bool { b == 'a' || b == 'i' || b == 'u' || b == 'e' || b == 'o' }
+
+/// `text` in hiragana, or `.None` when any part of it can't be Japanese. Takes Hepburn, the
+/// spellings of a Japanese keyboard such as `si` and `ltu`, and long vowels written `ō`, `ou`,
+/// or `o-`.
+pub fn romaji_to_hiragana(text: str) -> Option<str> {
+    let input = std.text.lower(text)
+    for (long, vowels) in [("ā", "aa"), ("ī", "ii"), ("ū", "uu"), ("ē", "ei"), ("ō", "ou")] {
+        input = input.replace(long, vowels)
+    }
+    if !std.text.is_ascii(input) { return .None }
+    let kana = ""
+    let at: u64 = 0
+    while at < input.len {
+        let found = false
+        let size = std.num.min(4u64, input.len - at)
+        while size > 0 {
+            if syllable(input[at..at + size]) is .Some(s) {
+                kana.push(s)
+                at += size
+                found = true
+                break
+            }
+            size -= 1
+        }
+        if found { continue }
+        let letter = input.byte(at)
+        let next = if at + 1 < input.len { input.byte(at + 1) } else { 0u8 }
+        if letter == '-' && !kana.is_empty() {
+            kana.push("ー")
+            at += 1
+        } else if letter == 'n' {
+            // `nn` and `n'` both spell one ん, and so does an n before a consonant or at the end.
+            let after = if at + 2 < input.len { input.byte(at + 2) } else { 0u8 }
+            kana.push("ん")
+            at += if next == '\'' || (next == 'n' && !is_vowel(after) && after != 'y') { 2 } else { 1 }
+        } else if letter == 'm' && (next == 'b' || next == 'p') {
+            // Older Hepburn writes ん before b and p as m, as in shimbun.
+            kana.push("ん")
+            at += 1
+        } else if letter >= 'b' && letter <= 'z' && !is_vowel(letter) && (letter == next || (letter == 't' && next == 'c')) {
+            // A small っ doubles the next consonant. Hepburn writes it as t before ch.
+            kana.push("っ")
+            at += 1
+        } else {
+            return .None
+        }
+    }
+    if kana.is_empty() { .None } else { .Some(kana) }
+}
+
+/// Every hiragana spelling that `text` can stand for, likeliest first. Hepburn writes とう and
+/// とお both as `tō`, and ず and づ both as `zu`.
+pub fn readings(text: str) -> Vec<str> {
+    let input = std.text.lower(text)
+    let spellings: Vec<str> = if input.contains("ō") { [input.replace("ō", "ou"), input.replace("ō", "oo")] } else { [input] }
+    let out: Vec<str> = []
+    for spelling in spellings {
+        if romaji_to_hiragana(spelling) is .Some(kana) { push_new(mut out, kana.clone()) }
+    }
+    for i in 0..out.len() {
+        let other = out[i].replace("ず", "づ").replace("じ", "ぢ")
+        push_new(mut out, move other)
+    }
+    out
+}
+
+priv fn push_new(mut out: Vec<str>, move s: str) {
+    for seen in out { if seen == s { return } }
+    out.push(move s)
+}

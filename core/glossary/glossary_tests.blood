@@ -1,0 +1,33 @@
+namespace jisho.glossary
+
+test "a glossary reads as text without its markup" {
+    for (json, want) in [
+        (r#"["to eat","to live on"]"#, "to eat; to live on"),
+        (r#"[{"type":"structured-content","content":{"tag":"ul","content":[{"tag":"li","content":["to eat","to consume"]}]}}]"#, "to eat to consume"),
+        (r#"[{"type":"structured-content","content":{"tag":"ul","content":[{"tag":"li","content":["to eat"]},{"tag":"li","content":["to consume"]}]}}]"#, "to eat; to consume"),
+        (r#"[{"type":"structured-content","content":{"tag":"span","style":{"fontStyle":"italic"},"content":["振り仮名"]}}]"#, "振り仮名"),
+        (r#"[{"type":"structured-content","content":["to eat","食","now"]}]"#, "to eat 食 now"),
+        (r#"[{"type":"image","path":"img/picture.png","width":100,"alt":"a picture"}]"#, "a picture"),
+        (r#"["<i>eat</i> food"]"#, "eat food"),
+        (r#"["to eat\n<i>food</i>"]"#, "to eat food"),
+        (r#"["\u003ci\u003eeat\u003c/i\u003e food"]"#, "eat food"),
+        (r#"["a < b"]"#, "a < b"),
+        (r#"["食 𠮟"]"#, "食𠮟"),
+        ("[]", ""),
+        (r#"[""]"#, ""),
+    ] {
+        assert text(std.bytes.of_str(json)) == want
+    }
+}
+
+test "a glossary drops ruby readings, examples, and attribution" {
+    let ruby = r#"[{"type":"structured-content","content":[{"tag":"span","title":"noun (common)","content":"noun"},"time;",{"tag":"ruby","content":["読",{"tag":"rt","content":"どく"}]},{"tag":"ruby","content":["書",{"tag":"rt","content":"しょ"}]},"の時間"]}]"#
+    assert text(std.bytes.of_str(ruby)) == "noun time; 読書の時間"
+    let extra = r#"[{"type":"structured-content","content":[{"tag":"ul","data":{"content":"glossary"},"content":[{"tag":"li","content":"apple (fruit)"}]},{"tag":"div","data":{"content":"extra-info"},"content":[{"tag":"div","content":"I bought an apple."}]},{"tag":"div","data":{"content":"attribution"},"content":"JMdict | Tatoeba"}]}]"#
+    assert text(std.bytes.of_str(extra)) == "apple (fruit)"
+}
+
+test "part of speech codes come only from their own markers" {
+    let json = r#"[{"content":[{"data":{"code":"vs","content":"part-of-speech-info"},"content":"suru"},{"data":{"content":"part-of-speech-info","code":"n"}},{"data":{"code":"uk","content":"misc-info"}},{"data":{"code":"n","content":"part-of-speech-info"}}]}]"#
+    assert part_of_speech_tags(std.bytes.of_str(json)) == ["vs", "n"]
+}
