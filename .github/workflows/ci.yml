@@ -93,7 +93,7 @@ jobs:
         if: always()
         with:
           name: screenshots
-          path: app/build/screenshots
+          path: apps/android/build/screenshots
           if-no-files-found: warn
 
   build:
@@ -110,7 +110,7 @@ jobs:
       # test notices because they run on unminified code.
       - name: Check R8 kept Kuromoji
         run: |
-          apk="$(find app/build/outputs/apk/stable/release -name '*.apk' -print -quit)"
+          apk="$(find apps/android/build/outputs/apk/stable/release -name '*.apk' -print -quit)"
           kept="$(unzip -p "$apk" 'classes*.dex' | strings -n 8 | grep -c 'com/atilika/kuromoji/ipadic/Tokenizer' || true)"
           if [ "$kept" -eq 0 ]; then
             echo "::error::R8 renamed Kuromoji, so the tokenizer cannot load its dictionary."
@@ -120,9 +120,9 @@ jobs:
         with:
           name: apks
           path: |
-            app/build/outputs/apk/preview/debug/*.apk
-            app/build/outputs/apk/stable/release/*.apk
-            app/build/outputs/bundle/stableRelease/*.aab
+            apps/android/build/outputs/apk/preview/debug/*.apk
+            apps/android/build/outputs/apk/stable/release/*.apk
+            apps/android/build/outputs/bundle/stableRelease/*.aab
           if-no-files-found: error
 
   workflows:

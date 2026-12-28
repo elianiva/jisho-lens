@@ -43,14 +43,14 @@ request, except the `:ocr` tests, so run those yourself if you change `ocr/`.
 ### Screenshots
 
 Every screen has a stateless `*Content` composable and a `@Preview` in
-`app/src/debug/`. A test renders each preview, so a new preview adds a
+`apps/android/src/debug/`. A test renders each preview, so a new preview adds a
 screenshot. Record them with:
 
 ```sh
 ./gradlew :app:testPreviewDebugUnitTest -Proborazzi.test.record=true
 ```
 
-The images land in `app/build/screenshots`. Attach the ones you changed to your
+The images land in `apps/android/build/screenshots`. Attach the ones you changed to your
 pull request.
 
 ### Website

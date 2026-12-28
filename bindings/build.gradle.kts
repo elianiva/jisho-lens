@@ -42,5 +42,5 @@ tasks.test {
     systemProperty("jisho.library", layout.buildDirectory.file("host/libjisho.so").get().asFile.path)
     systemProperty("jisho.model", rootProject.file("core/build/ipadic.bin").path)
     systemProperty("jisho.pictures", rootProject.file("ocr/testdata").path)
-    systemProperty("jisho.ocr", rootProject.file("app/src/main/assets/ocr").path)
+    systemProperty("jisho.ocr", rootProject.file("apps/android/src/main/assets/ocr").path)
 }

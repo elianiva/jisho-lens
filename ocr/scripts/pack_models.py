@@ -1,6 +1,6 @@
 """Turn the PP-OCRv5 assets into the models the app runs. Run once, after rec_argmax.py:
 
-    uv run --with onnx --with numpy python ocr/scripts/pack_models.py app/src/main/assets/ocr
+    uv run --with onnx --with numpy python ocr/scripts/pack_models.py apps/android/src/main/assets/ocr
 
 - det.onnx takes the page as RGBA bytes [1, H, W, 4] and a target size [h, w]. The graph
   resizes it, swaps it to BGR, normalizes it, and runs the detector, so no pixel loop

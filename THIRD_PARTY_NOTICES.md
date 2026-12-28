@@ -126,7 +126,7 @@ It is licensed under the SIL Open Font License, Version 1.1, available at https:
 
 ## Allo
 
-The app bundles a Latin and symbols subset of Allo (optical size, weight, and roundness axes) in `app/src/main/res/font/allo.ttf`. The website serves the same subset, with the roundness axis fixed, from `website/public/fonts/allo.woff2`.
+The app bundles a Latin and symbols subset of Allo (optical size, weight, and roundness axes) in `apps/android/src/main/res/font/allo.ttf`. The website serves the same subset, with the roundness axis fixed, from `website/public/fonts/allo.woff2`.
 
 Copyright 2026 Josh Puckett (https://joshpuckett.me). Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter).
 
@@ -134,7 +134,7 @@ It is licensed under the SIL Open Font License, Version 1.1, available at https:
 
 ## PP-OCRv5 mobile
 
-`app/src/main/assets/ocr/det.onnx`, `rec.onnx`, and `dict.txt` are the
+`apps/android/src/main/assets/ocr/det.onnx`, `rec.onnx`, and `dict.txt` are the
 PP-OCRv5 mobile text detection and recognition models and the recognizer's
 character list from PaddleOCR, <https://github.com/PaddlePaddle/PaddleOCR>,
 converted from the PaddlePaddle format to ONNX with `paddlex --paddle2onnx`.

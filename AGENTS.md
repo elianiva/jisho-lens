@@ -18,7 +18,7 @@ An Android dictionary app in Kotlin and Compose, with an Astro site in `website/
   ./gradlew :app:testPreviewDebugUnitTest --tests '*PreviewScreenshotTest*ScanHomeReady*' -Proborazzi.test.record=true --console=plain
   ```
 
-- `ScanHomeReady` is a function in `app/src/debug/kotlin/com/elianiva/jisholens/previews/Previews.kt`. The image is `app/build/screenshots/previews/ScanHomeReady.png`. Without `-Proborazzi.test.record=true`, the test passes and writes no image.
+- `ScanHomeReady` is a function in `apps/android/src/debug/kotlin/com/elianiva/jisholens/previews/Previews.kt`. The image is `apps/android/build/screenshots/previews/ScanHomeReady.png`. Without `-Proborazzi.test.record=true`, the test passes and writes no image.
 - Wait for the command to finish before you open the image.
 - Most previews are 411 dp wide. When you change a layout, also check it at 360 dp, where earlier layouts broke.
 

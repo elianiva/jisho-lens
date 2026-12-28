@@ -1,7 +1,7 @@
 # Releasing
 
 1. In `CHANGELOG.md`, move the notes from `## [Unreleased]` to a section such as `## [1.2.3] - 2026-01-31`. The GitHub release shows this section.
-2. Set the default version in `app/build.gradle.kts` to the same number.
+2. Set the default version in `apps/android/build.gradle.kts` to the same number.
 3. Merge to `master` and wait for CI to pass.
 4. Tag that commit and push the tag:
 

@@ -2,7 +2,7 @@ namespace jisho.ocr
 
 /// Tests run on the ONNX Runtime library that `ONNXRUNTIME_LIB` names.
 priv fn engine() -> Engine needs { Ort, std.sys.Fs, std.sys.Env } fails { std.sys.IoError, std.Malformed, Error } {
-    let models = "app/src/main/assets/ocr"
+    let models = "apps/android/src/main/assets/ocr"
     Engine.open(
         std.sys.Env.var("ONNXRUNTIME_LIB") ?? "libonnxruntime.so", std.sys.Fs.read("$models/det.onnx")?, std.sys.Fs.read("$models/rec.onnx")?,
         std.sys.Fs.read("$models/line.onnx")?, std.sys.Fs.read_text("$models/dict.txt")?, 2,

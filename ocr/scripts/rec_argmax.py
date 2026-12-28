@@ -5,7 +5,7 @@ best class at each step only, so this replaces that Softmax with ArgMax on the s
 axis. Softmax keeps the order of its inputs, so the labels do not change, and the
 output shrinks from steps x 18,385 floats to steps int64 labels.
 
-    uv run --with onnx python ocr/scripts/rec_argmax.py app/src/main/assets/ocr/rec.onnx
+    uv run --with onnx python ocr/scripts/rec_argmax.py apps/android/src/main/assets/ocr/rec.onnx
 """
 
 import sys

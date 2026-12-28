@@ -144,7 +144,7 @@ jobs:
         env:
           VERSION: ${{ needs.gate.outputs.version }}
         run: |
-          apk="app/build/outputs/apk/stable/release/app-stable-release.apk"
+          apk="apps/android/build/outputs/apk/stable/release/app-stable-release.apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk"
           built="$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest version-name "$apk")"
           if [ "$built" != "$VERSION" ]; then
@@ -157,8 +157,8 @@ jobs:
           VERSION: ${{ needs.gate.outputs.version }}
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/stable/release/app-stable-release.apk "dist/jisho-lens-$VERSION.apk"
-          cp app/build/outputs/bundle/stableRelease/app-stable-release.aab "dist/jisho-lens-$VERSION.aab"
+          cp apps/android/build/outputs/apk/stable/release/app-stable-release.apk "dist/jisho-lens-$VERSION.apk"
+          cp apps/android/build/outputs/bundle/stableRelease/app-stable-release.aab "dist/jisho-lens-$VERSION.aab"
           ls -la dist
       - uses: actions/upload-artifact@v7
         with:

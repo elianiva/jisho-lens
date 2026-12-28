@@ -20,5 +20,5 @@ dependencies {
 tasks.test {
     useJUnitPlatform()
     // The models live in the app's assets, where the APK picks them up.
-    systemProperty("ocr.models", rootProject.file("app/src/main/assets/ocr").absolutePath)
+    systemProperty("ocr.models", rootProject.file("apps/android/src/main/assets/ocr").absolutePath)
 }
