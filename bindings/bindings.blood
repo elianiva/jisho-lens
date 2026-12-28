@@ -1,0 +1,413 @@
+/// The core and OCR behind a C interface. A call takes a JSON request and answers through `Host`,
+/// which the platform's layer implements (`jni.c` for Kotlin). Offsets into a text count UTF-16
+/// units here, as Kotlin counts them, and bytes inside the core.
+namespace jisho.bindings
+
+extern service Host {
+    /// Answers the call. `status` holds a `Status` value, and `body` a result or a reason.
+    fn reply(ctx: u64, status: i32, body: [u8]) = "jisho_host_reply"
+    /// Tells the caller about an import's progress. 0 cancels the import.
+    fn step(ctx: u64, message: [u8]) -> i32 = "jisho_host_step"
+    /// Registers the native methods with a Java VM.
+    fn load(vm: u64) -> i32 = "jisho_host_load"
+}
+
+/// Java calls this when it loads the library.
+@export("JNI_OnLoad")
+pub fn on_load(vm: u64, _reserved: u64) -> i32 { provide { Host } { Host.load(vm) } }
+
+priv const OK: i32 = 0
+priv const FAILED: i32 = 1
+priv const CANCELLED: i32 = 2
+/// Another version wrote the database.
+priv const OTHER_LAYOUT: i32 = 3
+
+/// One connection, the caches of its lookups, and the tokenizer model. Kotlin uses each from one
+/// thread at a time.
+linear struct Connection { db: bsqlite.Database, lookup: jisho.lookup.Lookup, model: std.ReadMap }
+
+struct Failure { status: i32, message: str }
+
+@derive(std.Json)
+struct Request {
+    op: str, id: i64 = 0, delta: i64 = 0, enabled: bool = false,
+    text: str = "", texts: Vec<str> = [], path: str = "",
+    limit: u64 = 0, offset: u64 = 0, chars: u64 = 0, from: f64 = 0.0, glossary: bool = true,
+}
+
+layer HostProgress(ctx: u64): jisho.yomitan.Progress needs { Host } {
+    fn step(message: str) -> bool { Host.step(ctx, std.bytes.of_str(message)) != 0 }
+}
+
+fn failure(e: bsqlite.Error) -> Failure { Failure { status: FAILED, message: bsqlite.error_text(e) } }
+
+/// Unmaps the model. A failure would leak the mapping and nothing else.
+fn release(move map: std.ReadMap) { try { std.ReadMap.close(move map)? } catch { std.os.Errno { .. } => {} } }
+
+fn open_connection(path: str, model: str) -> Connection needs { std.sys.Fs } fails { Failure } {
+    let map = if model.is_empty() { std.ReadMap.empty() } else {
+        try { std.sys.Fs.mmap_ro_os(std.path.OsPath.from_str(model))? } catch { _ => fail Failure { status: FAILED, message: "cannot read $model" } }
+    }
+    errdefer release(move map)
+    let db = try { bsqlite.Database.open_rw(path)? } catch { e => fail failure(e) }
+    errdefer bsqlite.Database.close(move db)
+    try {
+        let _ = db.exec("PRAGMA journal_mode = WAL")?
+        let _ = db.exec("PRAGMA synchronous = NORMAL")?
+        let _ = db.exec("PRAGMA cache_size = -32000")?
+        jisho.db.ensure_schema(mut db)?
+    } catch {
+        jisho.db.OtherLayout { .. } => fail Failure { status: OTHER_LAYOUT, message: "another version wrote $path" },
+        e => fail failure(e),
+    }
+    Connection { db, lookup: jisho.lookup.Lookup.new(), model: map }
+}
+
+fn put_ruby(mut w: std.json.Writer, name: str, segments: [jisho.text.RubySegment]) {
+    w.key(name)
+    w.begin_array()
+    for s in segments {
+        w.begin_object()
+        w.field_str("text", s.text)
+        if s.reading is .Some(reading) { w.field_str("reading", reading) }
+        w.end_object()
+    }
+    w.end_array()
+}
+
+fn put_json(mut w: std.json.Writer, name: str, json: str) {
+    try { w.field_raw(name, if json.is_empty() { "[]" } else { json })? } catch { _ => w.field_raw(name, "[]") ?? () }
+}
+
+/// Writes a term with what a card shows about it. `surface` holds the text it answers, if any.
+fn put_term(mut w: std.json.Writer, t: jisho.lookup.Term, surface: str) {
+    w.begin_object()
+    w.field_i64("id", t.id)
+    w.field_i64("dictionaryId", t.dictionary_id)
+    w.field_str("dictionary", t.dictionary)
+    w.field_str("expression", t.expression)
+    w.field_str("reading", t.reading)
+    let ruby = jisho.text.align(t.expression, t.reading)
+    if !surface.is_empty() {
+        let reading = jisho.text.surface_reading(surface, ruby)
+        put_ruby(mut w, "surfaceRuby", jisho.text.align(surface, if reading.is_empty() { t.reading } else { reading }))
+    }
+    put_ruby(mut w, "ruby", ruby)
+    let tags: Vec<str> = []
+    for tag in "${t.definition_tags} ${t.term_tags}".split(" ") { if !tag.is_empty() && !tags.contains(tag) { tags.push(tag.clone()) } }
+    w.field("tags", tags)
+    w.field_f64("score", t.score)
+    let json = std.bytes.of_str(t.glossary)
+    let parts = t.parts.clone()
+    for code in jisho.glossary.part_of_speech_tags(json) { if !parts.contains(code) { parts.push(code.clone()) } }
+    w.field("partsOfSpeech", parts)
+    w.field("senses", jisho.glossary.lines(json))
+    put_json(mut w, "glossary", t.glossary)
+    if t.form is .Some(f) {
+        w.field_str("deinflection", f.original)
+        w.field("reasons", f.reasons)
+        let forms = f.forms.clone()
+        forms.push(f.text.clone())
+        w.field("forms", forms)
+    }
+    w.end_object()
+}
+
+fn put_terms(mut w: std.json.Writer, terms: [jisho.lookup.Term]) {
+    w.begin_array()
+    for t in terms { put_term(mut w, t, "") }
+    w.end_array()
+}
+
+fn put_matches(mut w: std.json.Writer, text: str, matches: [jisho.lookup.Match]) {
+    w.begin_array()
+    for m in matches {
+        let start = jisho.text.utf16_len(text[..m.start])
+        w.begin_object()
+        w.field_str("surface", m.surface)
+        w.field_u64("start", start)
+        w.field_u64("end", start + jisho.text.utf16_len(text[m.start..m.end]))
+        w.key("terms")
+        w.begin_array()
+        for t in m.terms { put_term(mut w, t, m.surface) }
+        w.end_array()
+        w.end_object()
+    }
+    w.end_array()
+}
+
+/// The byte where UTF-16 unit `units` of `text` falls. Inside a surrogate pair, the pair's start.
+fn byte_at(text: str, units: u64) -> u64 {
+    let at: u64 = 0
+    let seen: u64 = 0
+    while at < text.len {
+        let size = std.text.scalar_len(text.byte(at))
+        seen += if size == 4 { 2 } else { 1 }
+        if seen > units { return at }
+        at += size
+    }
+    at
+}
+
+fn put_dictionaries(mut w: std.json.Writer, all: [jisho.db.Dictionary]) {
+    w.begin_array()
+    for d in all {
+        w.begin_object()
+        w.field_i64("id", d.id)
+        w.field_str("title", d.title)
+        w.field_str("revision", d.revision)
+        w.field_bool("enabled", d.enabled)
+        w.field("alias", d.alias)
+        put_counts(mut w, d.counts)
+        w.field("modes", d.modes)
+        w.end_object()
+    }
+    w.end_array()
+}
+
+fn put_counts(mut w: std.json.Writer, c: jisho.db.Counts) {
+    w.key("counts")
+    w.begin_object()
+    w.field_i64("terms", c.terms)
+    w.field_i64("termMeta", c.term_meta)
+    w.field_i64("kanji", c.kanji)
+    w.field_i64("kanjiMeta", c.kanji_meta)
+    w.field_i64("tags", c.tags)
+    w.field_i64("media", c.media)
+    w.end_object()
+}
+
+fn answer(mut c: Connection, r: Request) -> std.bytes.Bytes
+    needs { std.sys.Fs, jisho.yomitan.Progress } fails { bsqlite.Error, Failure, std.sys.IoError, jisho.yomitan.FormatError, jisho.yomitan.Cancelled } {
+    let w = std.json.Writer.new()
+    let model = c.model.view_of()
+    match r.op {
+        "dictionaries" => put_dictionaries(mut w, jisho.db.dictionaries(mut c.db)?),
+        "setEnabled" => { jisho.db.set_enabled(mut c.db, r.id, r.enabled)?; w.null() },
+        "move" => w.bool(jisho.db.move_dictionary(mut c.db, r.id, r.delta)?),
+        "delete" => { jisho.db.delete_dictionary(mut c.db, r.id)?; w.null() },
+        "compact" => { let _ = c.db.exec("VACUUM")?; w.null() },
+        "checkpoint" => { let _ = c.db.exec("PRAGMA wal_checkpoint(TRUNCATE)")?; w.null() },
+        "invalidate" => { c.lookup.invalidate(); w.null() },
+        "import" => {
+            let data = std.bytes.Bytes.new()
+            std.sys.Fs.read_into(r.path, mut data)?
+            let done = jisho.yomitan.import(mut c.db, data.view_of(), r.id)?
+            w.begin_object()
+            w.field_str("title", done.title)
+            put_counts(mut w, done.counts)
+            w.end_object()
+        },
+        "tags" => {
+            w.begin_array()
+            for t in jisho.db.tags(mut c.db)? {
+                w.begin_object()
+                w.field_i64("dictionaryId", t.dictionary_id)
+                w.field_str("name", t.name)
+                w.field_str("notes", t.notes)
+                w.end_object()
+            }
+            w.end_array()
+        },
+        "termMeta" => {
+            w.begin_array()
+            for m in jisho.db.term_meta(mut c.db, r.texts)? {
+                w.begin_object()
+                w.field_str("expression", m.expression)
+                w.field_str("mode", m.mode)
+                if m.mode == "pitch" { w.field_str("data", m.data) }
+                w.field("frequency", m.frequency)
+                w.field("reading", m.reading)
+                w.end_object()
+            }
+            w.end_array()
+        },
+        "mostCommon" => w.value(jisho.db.most_common(mut c.db, r.limit.to_i64(), r.offset.to_i64(), r.from)?),
+        "media" => {
+            let .Some(m) = jisho.db.media(mut c.db, r.id, r.path)? else { return std.bytes.Bytes.new() }
+            return std.bytes.Bytes.from_vec(m.data)
+        },
+        "lookup" => put_terms(mut w, c.lookup.lookup(mut c.db, model, r.text, r.limit)?),
+        "search" => put_terms(mut w, c.lookup.search(mut c.db, r.text, r.limit)?),
+        "containing" => put_terms(mut w, c.lookup.containing(mut c.db, r.text, r.limit)?),
+        "scan" => put_matches(mut w, r.text, c.lookup.scan(mut c.db, model, r.text, r.limit, r.glossary)?),
+        "scanAt" => put_matches(mut w, r.text, c.lookup.scan_at(mut c.db, model, r.text, byte_at(r.text, r.offset), r.chars, r.limit)?),
+        "kanji" => {
+            w.begin_array()
+            for k in jisho.lookup.kanji(mut c.db, r.text, r.limit)? {
+                w.begin_object()
+                w.field_i64("dictionaryId", k.dictionary_id)
+                w.field_str("dictionary", k.dictionary)
+                w.field_str("character", k.character)
+                w.field_str("onyomi", k.onyomi)
+                w.field_str("kunyomi", k.kunyomi)
+                w.field_str("tags", k.tags)
+                w.field_str("meanings", jisho.glossary.text(std.bytes.of_str(k.meanings)))
+                put_json(mut w, "stats", k.stats)
+                w.end_object()
+            }
+            w.end_array()
+        },
+        _ => fail Failure { status: FAILED, message: "no operation ${r.op}" },
+    }
+    w.finish_bytes()
+}
+
+fn send(ctx: u64, status: i32, message: str) needs { Host } { Host.reply(ctx, status, std.bytes.of_str(message)) }
+
+fn drop_connection(move c: Connection) needs { std.sys.Fs } {
+    let Connection { db, model, .. } = move c
+    bsqlite.Database.close(move db)
+    release(move model)
+}
+
+/// Opens the database at `path`, and creates it when it does not exist. Answers the handle. `model`
+/// names the tokenizer model, which only lookups need.
+@export("jisho_open")
+pub fn open(ctx: u64, path: [u8], model: [u8]) {
+    provide { Host, std.sys.SystemFs } {
+        try {
+            let c = open_connection(std.text.from_utf8_lossy(path), std.text.from_utf8_lossy(model))?
+            match std.hot.try_box_new_shared<Connection>(move c) {
+                .Ok(handle) => send(ctx, OK, "$handle"),
+                .Err(back) => { drop_connection(move back); send(ctx, FAILED, "out of memory") },
+            }
+        } catch { Failure { status, message } => send(ctx, status, message) }
+    }
+}
+
+@export("jisho_close")
+pub fn close(handle: u64) {
+    provide { std.sys.SystemFs } {
+        if std.hot.try_box_take<Connection>(handle) is .Some(c) { drop_connection(move c) }
+    }
+}
+
+/// Runs one request on a connection.
+@export("jisho_call")
+pub fn call(ctx: u64, handle: u64, request: [u8]) {
+    provide { Host, std.sys.SystemFs } {
+        let r = try { std.json.decode_bytes<Request>(request)? } catch { _ => { send(ctx, FAILED, "the request does not parse"); return } }
+        let done = std.hot.try_with_box_mut<Connection, Result<std.bytes.Bytes, Failure>>(handle) { mut c =>
+            provide { HostProgress(ctx) } {
+                try { .Ok(answer(mut c, r)?) } catch {
+                    Failure { status, message } => .Err(Failure { status, message }),
+                    std.sys.IoError { path, kind } => .Err(Failure { status: FAILED, message: "$path: $kind" }),
+                    jisho.yomitan.FormatError { message } => .Err(Failure { status: FAILED, message }),
+                    jisho.yomitan.Cancelled { .. } => .Err(Failure { status: CANCELLED, message: "cancelled" }),
+                    e => .Err(failure(e)),
+                }
+            }
+        }
+        match done {
+            .Some(.Ok(body)) => Host.reply(ctx, OK, body.view_of()),
+            .Some(.Err(f)) => send(ctx, f.status, f.message),
+            .None => send(ctx, FAILED, "the connection is closed or in use"),
+        }
+    }
+}
+
+/// A loaded reader, which several threads share.
+linear struct Reader { engine: std.sync.Shared<jisho.ocr.Engine> }
+
+fn drop_reader(move reader: Reader) needs { jisho.ocr.Ort } {
+    let Reader { engine } = move reader
+    std.sync.Shared.with(engine) { e => jisho.ocr.Engine.close(e) }
+    std.sync.Shared.release(move engine)
+}
+
+/// Runs `f` on the engine behind `handle`. The handle is taken only while the engine gets shared,
+/// so lines read at the same time.
+fn with_engine(ctx: u64, handle: u64, f: |jisho.ocr.Engine| -> Result<std.json.Writer, jisho.ocr.Error>) needs { Host } {
+    loop {
+        match std.hot.try_box_ticket<Reader>(handle, READER) {
+            .Claimed(ticket) => {
+                let (lease, reader) = std.hot.box_open<Reader>(move ticket)
+                let engine = std.sync.Shared.share(reader.engine)
+                std.hot.box_restore<Reader>(move lease, move reader)
+                match std.sync.Shared.with(engine, f) {
+                    .Ok(w) => Host.reply(ctx, OK, w.view_of()),
+                    .Err(e) => send(ctx, FAILED, e.message),
+                }
+                std.sync.Shared.release(move engine)
+                return
+            },
+            .Invalid => { send(ctx, FAILED, "the reader is closed"); return },
+            .Busy => {},
+        }
+    }
+}
+
+priv const READER: std.hot.BoxKey<Reader> = std.hot.box_key<Reader>()
+
+fn put_box(mut w: std.json.Writer, b: jisho.ocr.Box) { w.value<Vec<i64>>([b.left, b.top, b.right, b.bottom]) }
+
+/// Loads the OCR models. Answers the handle.
+@export("jisho_reader_open")
+pub fn reader_open(ctx: u64, library: [u8], det: [u8], rec: [u8], line: [u8], characters: [u8], threads: i32) {
+    provide { Host, jisho.ocr.Ort } {
+        try {
+            let e = jisho.ocr.Engine.open(std.text.from_utf8_lossy(library), det, rec, line, std.text.from_utf8_lossy(characters), threads)?
+            match std.hot.try_box_new_shared<Reader>(Reader { engine: std.sync.Shared.new(move e) }) {
+                .Ok(handle) => send(ctx, OK, "$handle"),
+                .Err(back) => { drop_reader(move back); send(ctx, FAILED, "out of memory") },
+            }
+        } catch { jisho.ocr.Error { message } => send(ctx, FAILED, message) }
+    }
+}
+
+/// Answers the boxes of the lines on a page, in reading order.
+@export("jisho_reader_detect")
+pub fn reader_detect(ctx: u64, handle: u64, rgba: [u8], width: u64, height: u64, scale: f32) {
+    provide { Host, jisho.ocr.Ort } {
+        with_engine(ctx, handle) { e =>
+            try {
+                let w = std.json.Writer.new()
+                w.begin_array()
+                for b in e.detect(rgba, jisho.ocr.Page { width, height }, scale)? { put_box(mut w, b) }
+                w.end_array()
+                .Ok(w)
+            } catch { e => .Err(e) }
+        }
+    }
+}
+
+/// Answers the line in a box, or `null` when it holds no text.
+@export("jisho_reader_read")
+pub fn reader_read(ctx: u64, handle: u64, rgba: [u8], width: u64, height: u64, left: i64, top: i64, right: i64, bottom: i64) {
+    provide { Host, jisho.ocr.Ort } {
+        with_engine(ctx, handle) { e =>
+            try {
+                let w = std.json.Writer.new()
+                match e.read(rgba, jisho.ocr.Page { width, height }, jisho.ocr.Box { left, top, right, bottom })? {
+                    .Some(found) => {
+                        w.begin_object()
+                        w.field_str("text", found.text)
+                        w.field_bool("vertical", found.vertical)
+                        w.key("characters")
+                        w.begin_array()
+                        // Kotlin indexes a text by UTF-16 unit, so a character outside the BMP gets its box twice.
+                        let i: u64 = 0
+                        for c: u32 in found.text.chars() {
+                            put_box(mut w, found.characters[i])
+                            if c > 0xFFFF { put_box(mut w, found.characters[i]) }
+                            i += 1
+                        }
+                        w.end_array()
+                        w.end_object()
+                    },
+                    .None => w.null(),
+                }
+                .Ok(w)
+            } catch { e => .Err(e) }
+        }
+    }
+}
+
+/// Frees the models. Call it after the last line has finished.
+@export("jisho_reader_close")
+pub fn reader_close(handle: u64) {
+    provide { jisho.ocr.Ort } {
+        if std.hot.try_box_take<Reader>(handle) is .Some(reader) { drop_reader(move reader) }
+    }
+}

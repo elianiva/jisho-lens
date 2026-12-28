@@ -1,0 +1,14 @@
+/// The C interface over the core and OCR, and the JNI layer that Kotlin calls it through.
+Package {
+    name: "jisho.bindings"
+    src: "."
+    ffi: Ffi {
+        symbols: ["jisho_*", "JNI_OnLoad"]
+        common: Link { c_sources: ["jni.c"], c_flags: ["-O2"] }
+    }
+    deps: [
+        Dep { name: "jisho", caps: [.Clock, .Fs, .Stdio] },
+        Dep { name: "jisho.ocr", allow_ffi: true },
+        Dep { name: "bsqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] },
+    ]
+}
