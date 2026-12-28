@@ -6,12 +6,25 @@ namespace jisho.json
 priv fn is_space(b: u8) -> bool { b == ' ' || b == '\n' || b == '\r' || b == '\t' }
 
 /// The byte after the string that starts at `from`, whose first byte is its opening quote.
+@inline
 pub fn string_end(json: [u8], from: u64) -> u64 {
     let at = from + 1
-    while at < json.len() {
-        if json[at] == '\\' { at += 2; continue }
+    // Most strings are a few bytes long, where a plain loop beats the wide search.
+    let near = std.num.min(at + 16, json.len())
+    while at < near {
         if json[at] == '"' { return at + 1 }
+        if json[at] == '\\' { return long_string_end(json, at) }
         at += 1
+    }
+    long_string_end(json, at)
+}
+
+priv fn long_string_end(json: [u8], from: u64) -> u64 {
+    let at = from
+    while at < json.len() {
+        at = std.bytes.find_byte2(json, at, json.len(), '"', '\\')
+        if at < json.len() && json[at] == '"' { return at + 1 }
+        at += 2
     }
     json.len()
 }

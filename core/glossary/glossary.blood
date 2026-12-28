@@ -4,39 +4,54 @@ namespace jisho.glossary
 @derive(Copy, Eq)
 priv enum Tag { Other, Block, Ruby }
 
+/// The keys that matter. The value of an ignored key contributes no text.
+@derive(Copy, Eq)
+priv enum Key { Other, Ignored, Tag, Data, Content, Code }
+
 @derive(Copy)
 priv struct Container {
-    object: bool,
+    object: bool = false,
     /// Nothing inside contributes text.
-    suppressed: bool,
+    suppressed: bool = false,
     /// The value of the current key contributes no text.
-    key_suppressed: bool,
-    tag_pending: bool,
-    content_pending: bool,
+    key_suppressed: bool = false,
     /// The element's own content is not a sense.
-    drop_content: bool,
-    tag: Tag,
+    drop_content: bool = false,
+    tag: Tag = .Other,
+    /// The key whose value comes next.
+    key: Key = .Other,
+    /// The object is the value of a `data` key.
+    data: bool = false,
+    /// The object says that its `code` names a part of speech.
+    marked: bool = false,
+    code: Option<(u64, u64)> = .None,
 }
 
-priv fn is_any(raw: [u8], names: [str]) -> bool {
-    for name in names {
-        if raw.len() == name.len + 2 && std.bytes.of_str(name) == raw[1..raw.len() - 1] { return true }
+/// What the key `raw`, quotes included, says about its value.
+priv fn key_of(raw: [u8]) -> Key {
+    match raw.len() {
+        5 => if raw == b"\"tag\"" { .Tag } else { .Other },
+        6 => if raw == b"\"data\"" { .Data } else if raw == b"\"code\"" { .Code } else if raw == b"\"type\"" || raw == b"\"path\"" || raw == b"\"lang\"" || raw == b"\"href\"" { .Ignored } else { .Other },
+        7 => if raw == b"\"style\"" || raw == b"\"class\"" || raw == b"\"title\"" { .Ignored } else { .Other },
+        9 => if raw == b"\"content\"" { .Content } else { .Other },
+        _ => .Other,
     }
-    false
 }
 
-priv fn is_ignored_key(raw: [u8]) -> bool {
-    is_any(raw, ["tag", "type", "style", "path", "lang", "data", "class", "href", "title"])
-}
-
-priv fn is_dropped_section(raw: [u8]) -> bool { is_any(raw, ["extra-info", "attribution", "attribution-footnote"]) }
+priv fn is_dropped_section(raw: [u8]) -> bool { raw == b"\"extra-info\"" || raw == b"\"attribution\"" || raw == b"\"attribution-footnote\"" }
 
 priv fn tag_of(raw: [u8]) -> Tag {
-    if is_any(raw, ["li", "div", "p", "tr", "td", "th", "summary", "br"]) { return .Block }
-    if is_any(raw, ["rt", "rp"]) { .Ruby } else { .Other }
+    match raw.len() {
+        3 => if raw == b"\"p\"" { .Block } else { .Other },
+        4 => if raw == b"\"rt\"" || raw == b"\"rp\"" { .Ruby } else if raw == b"\"li\"" || raw == b"\"tr\"" || raw == b"\"td\"" || raw == b"\"th\"" || raw == b"\"br\"" { .Block } else { .Other },
+        5 => if raw == b"\"div\"" { .Block } else { .Other },
+        9 => if raw == b"\"summary\"" { .Block } else { .Other },
+        _ => .Other,
+    }
 }
 
 /// Whether the string that ends at `at` is a key.
+@inline
 priv fn is_key(json: [u8], at: u64) -> bool {
     let i = at
     while i < json.len() && (json[i] == ' ' || json[i] == '\n' || json[i] == '\r' || json[i] == '\t') { i += 1 }
@@ -54,7 +69,7 @@ priv fn push_separator(mut out: std.bytes.Bytes) {
 priv fn push_text(raw: [u8], mut out: std.bytes.Bytes) {
     if raw.len() <= 2 { return }
     let last = raw.len() - 1
-    if std.bytes.find_byte(raw, 1, last, '\\') == last && std.bytes.find_byte(raw, 1, last, '<') == last {
+    if std.bytes.find_byte2(raw, 1, last, '\\', '<') == last {
         out.push_bytes(raw[1..last])
     } else {
         // An escape can spell a tag's bracket, so decode first and then drop the tags.
@@ -79,161 +94,130 @@ priv fn push_text(raw: [u8], mut out: std.bytes.Bytes) {
 /// characters, where ruby markup cut a sentence into pieces.
 priv fn collapse(raw: [u8]) -> str {
     let text = std.text.from_utf8_lossy(raw)
-    let out = std.text.with_capacity(text.len)
+    let t = std.bytes.of_str(text)
+    let out = std.bytes.Bytes.with_capacity(t.len())
     let pending = false
-    let last: u32 = 0
-    for c: u32 in text.chars() {
-        if c == ' ' || c == 0 || (c >= 9 && c <= 13) {
+    // Whether the last character is Japanese.
+    let japanese = false
+    let at: u64 = 0
+    while at < t.len() {
+        let b = t[at]
+        if b == ' ' || b == 0 || (b >= 9 && b <= 13) {
             pending = !out.is_empty()
+            at += 1
             continue
         }
-        if pending && !(jisho.text.is_japanese(last) && jisho.text.is_japanese(c)) { out.push(" ") }
+        let end = at + 1
+        let next = false
+        if b < 0x80 {
+            while end < t.len() && t[end] > ' ' && t[end] < 0x80 { end += 1 }
+        } else {
+            end = at + std.text.scalar_len(b)
+            next = jisho.text.is_japanese(std.text.scalar_at(text, at))
+        }
+        if pending && !(japanese && next) { out.push_byte(' ') }
         pending = false
-        last = c
-        std.text.push_scalar(mut out, c)
+        japanese = next
+        out.push_bytes(t[at..end])
+        at = end
     }
-    if last == ';' {
-        let len = out.len - 1
-        while len > 0 && out.byte(len - 1) == ' ' { len -= 1 }
-        return out[..len].clone()
+    let len = out.len()
+    if len > 0 && out.view_of()[len - 1] == ';' {
+        len -= 1
+        while len > 0 && out.view_of()[len - 1] == ' ' { len -= 1 }
+        out.truncate(len)
     }
-    out
+    std.text.from_utf8_lossy(out.view_of())
 }
 
-/// The readable text of a glossary, without markup, ruby readings, examples, or attribution.
-pub fn text(json: [u8]) -> str {
-    let out = std.bytes.Bytes.with_capacity(std.num.min(json.len(), 256u64))
+/// Adds the text of `json` to `out`, and to `codes` the place of each part-of-speech code.
+priv fn walk(json: [u8], mut out: std.bytes.Bytes, mut codes: Vec<(u64, u64)>) {
     let stack: Vec<Container> = []
+    // The innermost container, which `stack` does not hold.
+    let c = Container {}
+    let depth: u64 = 0
     let at: u64 = 0
     while at < json.len() {
         let b = json[at]
         if b == '"' {
             let start = at
-            at = std.num.min(jisho.json.string_end(json, at), json.len())
+            at = jisho.json.string_end(json, at)
             let raw = json[start..at]
-            if is_key(json, at) {
-                if stack.is_empty() { continue }
-                let top = stack.len() - 1
-                if !stack[top].object { continue }
-                let c = stack[top]
-                let content = is_any(raw, ["content"])
-                c.key_suppressed = is_ignored_key(raw) || (content && (c.tag == Tag.Ruby || c.drop_content))
-                c.content_pending = content
-                c.tag_pending = is_any(raw, ["tag"])
-                stack[top] = c
+            if c.object && is_key(json, at) {
+                c.key = key_of(raw)
+                c.key_suppressed = match c.key {
+                    .Ignored | .Tag | .Data => true,
+                    .Content => c.tag == Tag.Ruby || c.drop_content,
+                    .Code | .Other => false,
+                }
                 continue
             }
-            if stack.is_empty() { push_text(raw, mut out); continue }
-            let top = stack.len() - 1
-            let c = stack[top]
-            if !(c.suppressed || (c.object && c.key_suppressed)) { push_text(raw, mut out) }
+            if !c.suppressed && !c.key_suppressed { push_text(raw, mut out) }
             if c.object {
-                if c.tag_pending { c.tag = tag_of(raw) }
-                // `data: {"content": "extra-info"}` marks its parent, whose content comes later.
-                if c.content_pending && top > 0 && is_dropped_section(raw) {
-                    let parent = stack[top - 1]
-                    parent.drop_content = true
-                    stack[top - 1] = parent
+                match c.key {
+                    .Tag => c.tag = tag_of(raw),
+                    .Content => {
+                        // `data: {"content": "extra-info"}` marks its parent, whose content comes later.
+                        if stack.len() > 0 && is_dropped_section(raw) { stack[stack.len() - 1].drop_content = true }
+                        if raw == b"\"part-of-speech-info\"" { c.marked = true }
+                    },
+                    .Code => c.code = .Some((start, at)),
+                    _ => {},
                 }
+                c.key = .Other
                 c.key_suppressed = false
-                c.tag_pending = false
-                c.content_pending = false
-                stack[top] = c
             }
             continue
         }
         if b == '{' || b == '[' {
-            let suppressed = false
-            if !stack.is_empty() {
-                let top = stack.len() - 1
-                let parent = stack[top]
-                suppressed = parent.suppressed || (parent.object && parent.key_suppressed)
-                parent.key_suppressed = false
-                parent.tag_pending = false
-                stack[top] = parent
-            }
-            stack.push(Container {
-                object: b == '{', suppressed, key_suppressed: false, tag_pending: false,
-                content_pending: false, drop_content: false, tag: .Other,
-            })
-        } else if b == '}' || b == ']' {
-            if !stack.is_empty() {
-                let closed = stack[stack.len() - 1]
-                stack.truncate(stack.len() - 1)
-                if b == '}' && closed.tag == Tag.Block { push_separator(mut out) }
-            }
-        } else if b == ',' && !stack.is_empty() {
-            let top = stack.len() - 1
-            if stack[top].object {
-                let c = stack[top]
+            let inner = Container { object: b == '{', suppressed: c.suppressed || c.key_suppressed, data: c.key == Key.Data }
+            c.key = .Other
+            c.key_suppressed = false
+            stack.push(c)
+            c = inner
+            depth += 1
+        } else if (b == '}' || b == ']') && depth > 0 {
+            depth -= 1
+            if b == '}' && c.tag == Tag.Block { push_separator(mut out) }
+            if c.data && c.marked && c.code is .Some(code) { codes.push(code) }
+            c = stack[depth]
+            stack.truncate(depth)
+        } else if b == ',' {
+            if c.object {
+                c.key = .Other
                 c.key_suppressed = false
-                stack[top] = c
-            } else if top == 0 {
+            } else if depth == 1 {
                 push_separator(mut out)
             }
         }
         at += 1
     }
+}
+
+/// A glossary's readable text and its part-of-speech codes.
+pub struct Summary { pub text: str, pub codes: Vec<str> }
+
+/// The text leaves out markup, ruby readings, examples, and attribution. The codes, such as `vs`,
+/// come from Jitendex's `"data": {"content": "part-of-speech-info"}`. JMdict uses columns instead.
+pub fn summary(json: [u8]) -> Summary {
+    let out = std.bytes.Bytes.with_capacity(256)
+    let places: Vec<(u64, u64)> = []
+    walk(json, mut out, mut places)
+    let codes: Vec<str> = []
+    for (start, stop) in places {
+        if jisho.json.as_string(json[start..stop]) is .Some(code) { if !codes.contains(code) { codes.push(move code) } }
+    }
+    Summary { text: collapse(out.view_of()), codes }
+}
+
+pub fn text(json: [u8]) -> str {
+    let out = std.bytes.Bytes.with_capacity(std.num.min(json.len(), 256u64))
+    let codes: Vec<(u64, u64)> = []
+    walk(json, mut out, mut codes)
     collapse(out.view_of())
 }
 
-@derive(Copy, Eq)
-priv enum Key { Other, Data, Content, Code }
-
-@derive(Copy)
-priv struct Slot { object: bool, data: bool, marked: bool, code: Option<(u64, u64)>, key: Key }
-
-/// The part-of-speech codes that Jitendex keeps in its structured content, such as `vs`: the
-/// `code` of every `"data": {"content": "part-of-speech-info"}`. JMdict uses columns instead.
-pub fn part_of_speech_tags(json: [u8]) -> Vec<str> {
-    let tags: Vec<str> = []
-    let stack: Vec<Slot> = []
-    let at: u64 = 0
-    while at < json.len() {
-        let b = json[at]
-        if b == '"' {
-            let start = at
-            at = std.num.min(jisho.json.string_end(json, at), json.len())
-            if stack.is_empty() { continue }
-            let top = stack.len() - 1
-            if !stack[top].object { continue }
-            let raw = json[start..at]
-            let slot = stack[top]
-            if is_key(json, at) {
-                slot.key = if is_any(raw, ["data"]) { .Data } else if is_any(raw, ["content"]) { .Content } else if is_any(raw, ["code"]) { .Code } else { .Other }
-            } else {
-                if slot.key == Key.Content && is_any(raw, ["part-of-speech-info"]) { slot.marked = true }
-                if slot.key == Key.Code { slot.code = .Some((start, at)) }
-                slot.key = .Other
-            }
-            stack[top] = slot
-            continue
-        }
-        if b == '{' || b == '[' {
-            let data = false
-            if !stack.is_empty() {
-                let top = stack.len() - 1
-                let parent = stack[top]
-                data = parent.key == Key.Data
-                parent.key = .Other
-                stack[top] = parent
-            }
-            stack.push(Slot { object: b == '{', data, marked: false, code: .None, key: .Other })
-        } else if b == '}' || b == ']' {
-            if !stack.is_empty() {
-                let closed = stack[stack.len() - 1]
-                stack.truncate(stack.len() - 1)
-                if closed.data && closed.marked && closed.code is .Some(range) {
-                    if jisho.json.as_string(json[range.0..range.1]) is .Some(code) {
-                        if !tags.contains(code) { tags.push(code.clone()) }
-                    }
-                }
-            }
-        }
-        at += 1
-    }
-    tags
-}
+pub fn part_of_speech_tags(json: [u8]) -> Vec<str> { summary(json).codes }
 
 /// Whether `v` holds what Jitendex marks with `"data": {"content": role}`.
 priv fn role_of(v: std.json.Value) -> str {
