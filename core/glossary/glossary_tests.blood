@@ -31,3 +31,9 @@ test "part of speech codes come only from their own markers" {
     let json = r#"[{"content":[{"data":{"code":"vs","content":"part-of-speech-info"},"content":"suru"},{"data":{"content":"part-of-speech-info","code":"n"}},{"data":{"code":"uk","content":"misc-info"}},{"data":{"code":"n","content":"part-of-speech-info"}}]}]"#
     assert part_of_speech_tags(std.bytes.of_str(json)) == ["vs", "n"]
 }
+
+test "each gloss list reads as one line, and a plain glossary splits at its separators" {
+    let json = r#"[{"type":"structured-content","content":[{"tag":"span","data":{"content":"part-of-speech-info"},"content":"noun"},{"data":{"content":"glossary"},"content":[{"tag":"li","content":"composition"},{"tag":"li","content":"synthesis"}]},{"data":{"content":"glossary"},"content":{"tag":"li","content":"montage"}}]}]"#
+    assert lines(std.bytes.of_str(json)) == ["composition, synthesis", "montage"]
+    assert lines(std.bytes.of_str(r#"["to eat","to live on"]"#)) == ["to eat", "to live on"]
+}

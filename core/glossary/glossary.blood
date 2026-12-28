@@ -246,20 +246,23 @@ priv fn push_sense(v: std.json.Value, mut out: Vec<str>) {
     if !sense.is_empty() { out.push(sense) }
 }
 
-priv fn collect_senses(v: std.json.Value, mut out: Vec<str>) {
-    if v is .List { items } { for i in 0..items.len() { collect_senses(items[i], mut out) }; return }
+/// The items of every `glossary` list in `v`, or one line per list when `joined`.
+priv fn collect_senses(v: std.json.Value, joined: bool, mut out: Vec<str>) {
+    if v is .List { items } { for i in 0..items.len() { collect_senses(items[i], joined, mut out) }; return }
     if !v.is_object() { return }
     let role = role_of(v)
     if role == "extra-info" || role == "attribution" || role == "attribution-footnote" { return }
     if v.get_view("content") is .Some(content) {
-        if role != "glossary" { collect_senses(content, mut out); return }
-        if content is .List { items } { for i in 0..items.len() { push_sense(items[i], mut out) } } else { push_sense(content, mut out) }
+        if role != "glossary" { collect_senses(content, joined, mut out); return }
+        let items: Vec<str> = []
+        if content is .List { items: parts } { for i in 0..parts.len() { push_sense(parts[i], mut items) } } else { push_sense(content, mut items) }
+        if joined && !items.is_empty() { out.push(std.text.join(items, ", ")) } else { out.append_move(move items) }
     }
 }
 
 priv fn sense_items(v: std.json.Value, mut out: Vec<str>) {
     if v.as_str() is .Some(s) { out.push(s); return }
-    if v is .List { items } { for i in 0..items.len() { sense_items(items[i], mut out) } } else { collect_senses(v, mut out) }
+    if v is .List { items } { for i in 0..items.len() { sense_items(items[i], mut out) } } else { collect_senses(v, false, mut out) }
 }
 
 /// The senses of a glossary: its plain strings, or the items of Jitendex's `glossary` lists.
@@ -268,4 +271,14 @@ pub fn senses(json: [u8]) -> Vec<str> {
     let v = try { std.json.Value.parse_bytes(json)? } catch { _ => return out }
     sense_items(v, mut out)
     out
+}
+
+/// One line per sense. Jitendex marks its gloss lists, so its part-of-speech pills stay out. Any
+/// other glossary reads as text, which separates its senses with `;`.
+pub fn lines(json: [u8]) -> Vec<str> {
+    let out: Vec<str> = []
+    let v = try { std.json.Value.parse_bytes(json)? } catch { _ => return out }
+    collect_senses(v, true, mut out)
+    if !out.is_empty() { return out }
+    [line.trim().clone() for line in text(json).split(";") if !line.trim().is_empty()]
 }
