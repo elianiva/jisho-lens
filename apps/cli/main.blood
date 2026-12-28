@@ -48,7 +48,7 @@ priv layer PrintProgress: jisho.yomitan.Progress needs { std.sys.Stdio } {
 }
 
 priv fn open(path: str) -> bsqlite.Database needs { std.sys.Fs } fails { Fault, bsqlite.Error } {
-    let db = bsqlite.Database.open_rw(path)?
+    let db = bsqlite.Database.open_rw_trusted(path)?
     errdefer bsqlite.Database.close(move db)
     try { jisho.db.ensure_schema(mut db)? } catch {
         jisho.db.OtherLayout { .. } => fail Fault { message: "$path comes from another version; import the dictionaries into a new file" },

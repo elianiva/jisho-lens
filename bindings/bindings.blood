@@ -49,7 +49,7 @@ fn open_connection(path: str, model: str) -> Connection needs { std.sys.Fs } fai
         try { std.sys.Fs.mmap_ro_os(std.path.OsPath.from_str(model))? } catch { _ => fail Failure { status: FAILED, message: "cannot read $model" } }
     }
     errdefer release(move map)
-    let db = try { bsqlite.Database.open_rw(path)? } catch { e => fail failure(e) }
+    let db = try { bsqlite.Database.open_rw_trusted(path)? } catch { e => fail failure(e) }
     errdefer bsqlite.Database.close(move db)
     try {
         let _ = db.exec("PRAGMA journal_mode = WAL")?
