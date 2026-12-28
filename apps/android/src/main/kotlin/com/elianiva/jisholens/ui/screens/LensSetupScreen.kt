@@ -78,7 +78,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.elianiva.jisholens.R
-import com.elianiva.jisholens.dictionary.Furigana
+import com.elianiva.jisholens.core.RubySegment
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.PitchAccent
 import com.elianiva.jisholens.lens.LensActivity
@@ -445,7 +445,7 @@ private val Taberu = Entry(
     dictionaryTitle = "",
     expression = "食べる",
     reading = "たべる",
-    ruby = Furigana.align("食べる", "たべる"),
+    ruby = listOf(RubySegment("食", "た"), RubySegment("べる")),
     tags = emptyList(),
     glossary = JsonArray(listOf(JsonPrimitive("to eat"))),
     frequency = null,
@@ -454,4 +454,5 @@ private val Taberu = Entry(
     deinflectionReasons = listOf("past"),
     deinflectionForms = listOf(TARGET, "食べる"),
     pitch = listOf(PitchAccent(reading = "たべる", position = 2)),
+    senses = listOf("to eat"),
 )

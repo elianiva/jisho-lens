@@ -1,7 +1,5 @@
 package com.elianiva.jisholens.domain
 
-import com.elianiva.jisholens.dictionary.FtsText
-
 /** The three file formats the reader accepts. */
 enum class ReaderFormat(val extension: String) {
     TEXT("txt"),
@@ -86,7 +84,7 @@ private fun subtitleLines(text: String, webVtt: Boolean): List<String> {
 
 /** A line break inside a subtitle cue is a word break in Latin text, but not in Japanese. */
 private fun needsSpace(previous: Char, next: Char): Boolean =
-    !FtsText.isJapanese(previous.code) && !FtsText.isJapanese(next.code)
+    !isJapanese(previous.code) && !isJapanese(next.code)
 
 /** A SubRip cue index: digits alone on a line. */
 private fun isCueNumber(line: String): Boolean = line.all(Char::isDigit)

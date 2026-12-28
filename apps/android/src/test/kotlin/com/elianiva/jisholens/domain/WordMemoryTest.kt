@@ -25,6 +25,7 @@ class WordMemoryTest {
         ruby = emptyList(),
         tags = emptyList(),
         glossary = JsonArray(listOf(JsonPrimitive("gloss of $word"))),
+        senses = listOf("gloss of $word"),
         frequency = frequency,
         score = 0.0,
         deinflection = null,

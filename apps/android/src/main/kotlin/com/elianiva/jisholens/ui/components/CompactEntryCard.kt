@@ -57,14 +57,12 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.elianiva.jisholens.dictionary.Glossary
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.PitchAccent
 import com.elianiva.jisholens.domain.PitchShape
 import com.elianiva.jisholens.domain.WordContext
 import com.elianiva.jisholens.domain.LadderStep
 import com.elianiva.jisholens.domain.deinflectionLadder
-import com.elianiva.jisholens.domain.glossLines
 import com.elianiva.jisholens.domain.grammarOf
 import com.elianiva.jisholens.domain.deinflectionPhrase
 import com.elianiva.jisholens.domain.isHigh
@@ -99,7 +97,7 @@ fun CompactEntryCard(
 ) {
     val palette = MaterialTheme.palette
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val senses = remember(entry) { glossLines(entry.glossary) }
+    val senses = entry.senses
     val phrase = remember(entry) { deinflectionPhrase(entry.deinflectionReasons, senses.firstOrNull()) }
     // The card must leave the tapped line in sight, so a short screen gets less of the entry.
     val short = LocalWindowInfo.current.containerSize.height < with(LocalDensity.current) { SHORT_SCREEN.toPx() }
@@ -245,7 +243,7 @@ internal fun EntryChips(entry: Entry, pitch: PitchAccent?, modifier: Modifier = 
 @Composable
 internal fun GrammarChips(entry: Entry, modifier: Modifier = Modifier) {
     val grammar = remember(entry) {
-        grammarOf(Glossary.partOfSpeechTags(entry.glossary.toString()) + entry.tags.map { it.name }, entry.reading)
+        grammarOf(entry.partsOfSpeech + entry.tags.map { it.name }, entry.reading)
     }
     if (grammar.isEmpty) return
     val mint = MaterialTheme.palette.mint

@@ -8,8 +8,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.elianiva.jisholens.data.ImportState
-import com.elianiva.jisholens.dictionary.DictionaryRecord
-import com.elianiva.jisholens.dictionary.ImportSummary
+import com.elianiva.jisholens.core.DictionaryRecord
+import com.elianiva.jisholens.core.ImportSummary
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
@@ -47,12 +47,12 @@ class LensSetupFlowTest {
             compose.waitFor("Read Japanese\non any screen")
             container.importController.update(ImportState.Importing("KANJIDIC (2 of 4)", "Reading"))
             container.dictionaries.value = listOf(
-                DictionaryRecord(1, "Jitendex", "1", 3, true, 0, null, 0L, mapOf("terms" to 1)),
+                DictionaryRecord(1, "Jitendex", "1", counts = mapOf("terms" to 1)),
             )
             compose.waitForIdle()
             compose.onNodeWithText("Read Japanese\non any screen").assertExists()
 
-            container.importController.update(ImportState.Done(ImportSummary(1, "Jitendex", emptyMap(), 0), count = 4))
+            container.importController.update(ImportState.Done(ImportSummary("Jitendex"), count = 4))
             tap("食べた")
             tap("Use it in any app")
             tap("Open settings")
@@ -83,7 +83,7 @@ class LensSetupFlowTest {
             container.dictionaries.first { it != null }
         }
         container.dictionaries.value = listOf(
-            DictionaryRecord(1, "Jitendex", "1", 3, true, 0, null, 0L, mapOf("terms" to 1)),
+            DictionaryRecord(1, "Jitendex", "1", counts = mapOf("terms" to 1)),
         )
         ActivityScenario.launch(MainActivity::class.java).use {
             compose.waitFor("The lens is off")

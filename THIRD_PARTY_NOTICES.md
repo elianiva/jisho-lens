@@ -5,7 +5,7 @@ third-party material that the repository includes.
 
 ## Deconjugation rules
 
-The rules in `dictionary/src/main/resources/deconjugation/deconjugator.json`
+The rules in `core/data/deconjugator.json`
 come from Jiten:
 
 - Jiten, <https://github.com/Sirush/Jiten>, file
@@ -20,25 +20,26 @@ come from Jiten:
 
 The rule data differs from the upstream file in one rule: the "do for someone"
 rule marks あげる as godan (`v5r`), but あげる is ichidan, so this port uses
-`v1`. The Kotlin deinflector in
-`dictionary/src/main/kotlin/com/elianiva/jisholens/dictionary/Deinflector.kt`
+`v1`. `core/tools/gen_deinflect.py` turns the data into
+`core/text/deinflect_rules.blood`. The deinflector in `core/text/deinflect.blood`
 is a port of Jiten's rule semantics, so the rule data and that port are both
 distributed under the Apache License, Version 2.0. The rest of Jisho Lens
 remains under the MIT License.
 
 The Apache License, Version 2.0 text is in
-`dictionary/src/main/resources/deconjugation/LICENSE-APACHE-2.0.txt`.
+`core/data/LICENSE-APACHE-2.0.txt`.
 
 ## Kuromoji and IPADIC
 
-`dictionary/src/main/kotlin/com/elianiva/jisholens/dictionary/JapaneseTokenizer.kt`
-uses Kuromoji, a Japanese morphological analyzer, and its IPADIC model:
+`core/token/tokenizer.blood` ports the tokenizer of Kuromoji, a Japanese
+morphological analyzer. `core/tools/pack_ipadic.py` repacks Kuromoji's IPADIC
+model into the one file that the port reads:
 
 - Kuromoji, <https://github.com/atilika/kuromoji>, `com.atilika.kuromoji:kuromoji-core` and
   `com.atilika.kuromoji:kuromoji-ipadic` version 0.9.0. Copyright 2010-2015
   Atilika Inc. and contributors. Licensed under the Apache License, Version
   2.0; the full text is in
-  `dictionary/src/main/resources/deconjugation/LICENSE-APACHE-2.0.txt`.
+  `core/data/LICENSE-APACHE-2.0.txt`.
 - The IPADIC model is `mecab-ipadic-2.7.0-20070801`, obtained from
   <https://atilika.com/releases/mecab-ipadic/mecab-ipadic-2.7.0-20070801.tar.gz>.
   Nara Institute of Science and Technology (NAIST) holds the copyright. Use,
@@ -108,7 +109,7 @@ NAIST disclaimer and ICOT Free Software conditions, as distributed with IPADIC:
 
 ## Scan test fixture
 
-`dictionary/src/test/resources/fixtures/term_bank_1.json` holds a small set of
+`core/testdata/term_bank_1.json` holds a small set of
 term rows copied from Jitendex, <https://jitendex.org>, for the segmentation
 tests. The rows keep Jitendex's expressions, readings, part-of-speech codes,
 rules, scores, and sequence numbers; the glosses are shortened. Jitendex is
@@ -183,5 +184,15 @@ Version 2.0:
 - Guava's `listenablefuture`, <https://github.com/google/guava>
 - JSpecify, <https://github.com/jspecify/jspecify>
 
-AndroidX SQLite bundles SQLite, <https://sqlite.org>, which is in the public
-domain.
+## Blood
+
+The core contains Blood's standard library and its `bsqlite` and `zip` packages,
+<https://github.com/anomalyco/blood>, licensed under the MIT License. The
+permission text under ONNX Runtime applies to them too, with this notice:
+
+> Copyright (c) 2026 Anomaly
+
+Blood's library includes code and data from other projects, among them the
+Unicode Character Database, Zstandard, libdeflate, and Żmij.
+<https://github.com/anomalyco/blood/blob/v0.0.25/THIRD-PARTY-NOTICES.md> lists
+them with their licenses.

@@ -56,8 +56,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.elianiva.jisholens.ui.theme.oklch
-import com.elianiva.jisholens.dictionary.Furigana
-import com.elianiva.jisholens.domain.hasKanji
 import com.elianiva.jisholens.domain.isKnown
 import com.elianiva.jisholens.ui.components.LocalDecorativeMotion
 import com.elianiva.jisholens.ui.components.fitOrigin
@@ -372,8 +370,6 @@ private fun studyMarks(state: LensUiState, textMeasurer: TextMeasurer, density: 
             val rect = line.wordRect(word.start, word.end)
             if (rect.width() <= 0) return@forEach
             val entry = word.entries.firstOrNull()
-            val reading = entry?.let { Furigana.surfaceReading(word.surface, it.ruby).ifBlank { it.reading } }
-                ?.takeIf { it.isNotBlank() && it != word.surface && word.surface.hasKanji() }
             // Measured without a color: the draw pass sets it.
             val style = TextStyle(
                 fontSize = with(density) { (rect.height() * 0.32f).coerceIn(10f, 48f).toSp() },
@@ -382,7 +378,7 @@ private fun studyMarks(state: LensUiState, textMeasurer: TextMeasurer, density: 
             )
             // Each reading goes over its own kanji run, as ruby does in print: た over 食 in 食べた.
             var offset = word.start
-            val ruby = reading?.let { Furigana.align(word.surface, it) }.orEmpty().mapNotNull { segment ->
+            val ruby = entry?.surfaceRuby.orEmpty().mapNotNull { segment ->
                 val start = offset
                 offset += segment.text.length
                 val text = segment.reading ?: return@mapNotNull null

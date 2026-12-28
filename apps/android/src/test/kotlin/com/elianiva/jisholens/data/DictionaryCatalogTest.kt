@@ -1,6 +1,6 @@
 package com.elianiva.jisholens.data
 
-import com.elianiva.jisholens.dictionary.DictionaryRecord
+import com.elianiva.jisholens.core.DictionaryRecord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -109,12 +109,8 @@ class DictionaryCatalogTest {
         id = 1,
         title = title,
         revision = "1",
-        formatVersion = 3,
         enabled = true,
-        priority = 0,
-        alias = null,
-        importDate = 0,
         counts = counts,
-        termMetaModes = modes,
+        modes = modes,
     )
 }

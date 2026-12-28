@@ -3,12 +3,10 @@ package com.elianiva.jisholens.data
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import com.elianiva.jisholens.dictionary.Glossary
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.PitchAccent
 import com.elianiva.jisholens.domain.WordContext
 import com.elianiva.jisholens.domain.dictionaryName
-import com.elianiva.jisholens.domain.glossLines
 import com.elianiva.jisholens.domain.isHigh
 import com.elianiva.jisholens.domain.label
 import com.elianiva.jisholens.domain.morae
@@ -58,7 +56,7 @@ fun buildAnkiNote(entry: Entry, context: WordContext? = null, note: String = "")
     word = ankiText(entry.expression),
     reading = ankiText(entry.reading),
     furigana = furigana(entry),
-    meaning = glossLines(entry.glossary).let { lines ->
+    meaning = entry.senses.let { lines ->
         when (lines.size) {
             0 -> ""
             1 -> escapeHtml(lines.single())
@@ -137,7 +135,7 @@ fun Context.openAnkiEditor(entry: Entry, context: WordContext?) {
         entry.expression
     }
     val back = listOfNotNull(
-        Glossary.text(entry.glossary).trim().ifEmpty { null },
+        entry.senses.joinToString("; ").ifEmpty { null },
         context?.text?.trim()?.ifEmpty { null },
         entry.pitch.firstOrNull()?.let { it.label(morae(it.reading.ifBlank { entry.reading }).size) },
     ).joinToString("\n\n")

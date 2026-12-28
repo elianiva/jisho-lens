@@ -1,6 +1,6 @@
 package com.elianiva.jisholens.data
 
-import com.elianiva.jisholens.dictionary.ImportCancelledException
+import com.elianiva.jisholens.core.ImportCancelledException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File

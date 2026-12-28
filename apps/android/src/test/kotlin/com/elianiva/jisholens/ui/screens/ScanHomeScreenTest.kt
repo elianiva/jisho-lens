@@ -13,7 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import com.elianiva.jisholens.JishoLensApp
-import com.elianiva.jisholens.dictionary.DictionaryRecord
+import com.elianiva.jisholens.core.DictionaryRecord
 import com.elianiva.jisholens.ui.components.LocalDecorativeMotion
 import com.elianiva.jisholens.ui.theme.JishoLensTheme
 import kotlinx.coroutines.flow.first
@@ -52,7 +52,7 @@ class ScanHomeScreenTest {
         val app = ApplicationProvider.getApplicationContext<JishoLensApp>()
         runBlocking { app.container.dictionaries.first { it != null } }
         app.container.dictionaries.value = listOf(
-            DictionaryRecord(1, "Jitendex", "1", 3, true, 0, null, 0L, mapOf("terms" to 1)),
+            DictionaryRecord(1, "Jitendex", "1", counts = mapOf("terms" to 1)),
         )
         // A cloud photo while the phone is offline.
         val photo = Uri.parse("content://photos/1")

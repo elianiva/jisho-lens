@@ -1,7 +1,6 @@
 package com.elianiva.jisholens.domain
 
-import com.elianiva.jisholens.dictionary.KanjiResult
-import kotlinx.serialization.json.JsonArray
+import com.elianiva.jisholens.core.Kanji
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -50,19 +49,19 @@ data class KanjiDetail(
     val character: String,
     val onyomi: List<String>,
     val kunyomi: List<String>,
-    val meanings: JsonArray,
+    val meanings: String,
     val tags: List<EntryTag>,
     val dictionaryTitle: String,
     val stats: KanjiStats,
 )
 
-fun KanjiResult.toDetail(tagNotes: (String) -> String?): KanjiDetail = KanjiDetail(
+fun Kanji.toDetail(tagNotes: (String) -> String?): KanjiDetail = KanjiDetail(
     character = character,
     onyomi = words(onyomi),
     kunyomi = words(kunyomi),
     meanings = meanings,
     tags = words(tags).map { name -> EntryTag(name = name, notes = tagNotes(name)) },
-    dictionaryTitle = dictionaryTitle,
+    dictionaryTitle = dictionary,
     stats = parseKanjiStats(stats),
 )
 

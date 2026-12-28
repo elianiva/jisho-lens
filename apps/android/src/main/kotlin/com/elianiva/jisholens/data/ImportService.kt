@@ -23,8 +23,8 @@ import androidx.core.content.ContextCompat
 import com.elianiva.jisholens.JishoLensApp
 import com.elianiva.jisholens.MainActivity
 import com.elianiva.jisholens.R
-import com.elianiva.jisholens.dictionary.ImportCancelledException
-import com.elianiva.jisholens.dictionary.ImportSummary
+import com.elianiva.jisholens.core.ImportCancelledException
+import com.elianiva.jisholens.core.ImportSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

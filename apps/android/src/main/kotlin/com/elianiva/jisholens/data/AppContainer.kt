@@ -2,7 +2,7 @@ package com.elianiva.jisholens.data
 
 import android.content.Context
 import android.util.Log
-import com.elianiva.jisholens.dictionary.DictionaryRecord
+import com.elianiva.jisholens.core.DictionaryRecord
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.lookupLevel
 import kotlinx.coroutines.CoroutineScope
@@ -70,13 +70,6 @@ class AppContainer(context: Context) {
         // Every part the app needs but does not ship downloads now, in the background,
         // while the reader is still on the first screen.
         components.start()
-        // A database from before version 2 keeps glossaries in 4 MiB blocks, and a scan
-        // inflated dozens of them at once until the app ran out of memory. One from before
-        // version 3 has no part-of-speech or frequency columns.
-        scope.launch {
-            runCatching { repository.upgradeDatabase() }
-                .onFailure { Log.e("JishoLens", "The database could not be upgraded", it) }
-        }
         scope.launch(Dispatchers.IO) { deleteOldScans() }
     }
 

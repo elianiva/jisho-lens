@@ -23,7 +23,6 @@ import androidx.compose.ui.Modifier
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.WordContext
 import com.elianiva.jisholens.domain.deinflectionPhrase
-import com.elianiva.jisholens.domain.glossLines
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
 import com.elianiva.jisholens.ui.theme.headword
 
@@ -137,7 +136,7 @@ private fun EntryHeader(
     onSaveNote: (String) -> Unit,
     titled: Boolean = true,
 ) {
-    val phrase = remember(entry) { deinflectionPhrase(entry.deinflectionReasons, glossLines(entry.glossary).firstOrNull()) }
+    val phrase = remember(entry) { deinflectionPhrase(entry.deinflectionReasons, entry.senses.firstOrNull()) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         DictionaryTag(entry.dictionaryTitle)

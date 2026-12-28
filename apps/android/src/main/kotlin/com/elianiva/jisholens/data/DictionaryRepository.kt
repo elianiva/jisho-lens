@@ -1,18 +1,11 @@
 package com.elianiva.jisholens.data
 
-import com.elianiva.jisholens.dictionary.DictionaryLookup
-import com.elianiva.jisholens.dictionary.DictionaryRecord
-import com.elianiva.jisholens.dictionary.DictionaryStore
-import com.elianiva.jisholens.dictionary.Furigana
-import com.elianiva.jisholens.dictionary.FtsReindexer
-import com.elianiva.jisholens.dictionary.GlossaryCompactor
-import com.elianiva.jisholens.dictionary.ImportSummary
-import com.elianiva.jisholens.dictionary.MetadataBackfill
-import com.elianiva.jisholens.dictionary.ScanMatch
-import com.elianiva.jisholens.dictionary.TermFrequency
-import com.elianiva.jisholens.dictionary.TermResult
-import com.elianiva.jisholens.dictionary.YomitanArchive
-import com.elianiva.jisholens.dictionary.YomitanImporter
+import com.elianiva.jisholens.core.Dictionaries
+import com.elianiva.jisholens.core.DictionaryRecord
+import com.elianiva.jisholens.core.ImportSummary
+import com.elianiva.jisholens.core.Match
+import com.elianiva.jisholens.core.Term
+import com.elianiva.jisholens.core.TermMeta as CoreTermMeta
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.EntryTag
 import com.elianiva.jisholens.domain.KanjiDetail
@@ -35,58 +28,36 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
     private val readDispatcher: CoroutineContext = Dispatchers.IO.limitedParallelism(1)
     private val writeDispatcher: CoroutineContext = Dispatchers.IO.limitedParallelism(1)
 
-    private val store: DictionaryStore by lazy { DictionaryStore(database.reader) }
-    private val writeStore: DictionaryStore by lazy { DictionaryStore(database.sqlite) }
-    private val lookup: DictionaryLookup by lazy { DictionaryLookup(database.reader) }
-
     /** Tag notes by dictionary and name, read once; every entry list needs them. */
     private var tagNotes: Map<Pair<Long, String>, String>? = null
 
     /**
      * Entries by term id, without their glossary or the conjugation that reached them. A tap
-     * on a word seen before builds its entries from here instead of reading `term_meta` and
-     * aligning furigana again.
+     * on a word seen before builds its entries from here instead of reading its metadata again.
      */
     private val entriesById = object : LinkedHashMap<Long, Entry>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Entry>?) = size > ENTRY_CACHE
     }
 
-    /**
-     * Brings a database imported by an older version up to date, one step per writer turn,
-     * and lookups go on while it runs. Version 2 rewrote the glossary blocks; version 3
-     * fills the part-of-speech and frequency columns.
-     */
-    suspend fun upgradeDatabase() {
-        val compactor = onWriter { GlossaryCompactor(database.sqlite).takeIf { it.needed() } }
-        if (compactor != null) {
-            while (onWriter { compactor.step() }) onReader { changed() }
-        }
-        // A row the backfill has not reached is read the old way, so cached rows stay valid.
-        val backfill = onWriter { MetadataBackfill(database.sqlite).takeIf { it.needed() } } ?: return
-        while (onWriter { backfill.step() }) Unit
-        onWriter { database.checkpoint() }
-        onReader { changed() }
-    }
+    suspend fun dictionaries(): List<DictionaryRecord> = onReader { it.list() }
 
-    suspend fun dictionaries(): List<DictionaryRecord> = onReader { store.list() }
+    suspend fun lookup(text: String): List<Entry> = onReader { entries(it.lookup(text)) }
 
-    suspend fun lookup(text: String): List<Entry> = onReader { entries(lookup.lookup(text.trim())) }
-
-    suspend fun search(text: String): List<Entry> = onReader { entries(lookup.search(text.trim())) }
+    suspend fun search(text: String): List<Entry> = onReader { entries(it.search(text)) }
 
     /** The word a glossary link points at: its exact entries, or the best search hits. */
     suspend fun linked(text: String): List<Entry> = lookup(text).ifEmpty { search(text) }
 
     /** The first dictionary's row for [character]. The others fill the statistics it leaves out. */
-    suspend fun kanji(character: String): KanjiDetail? = onReader {
-        lookup.kanji(character.trim())
+    suspend fun kanji(character: String): KanjiDetail? = onReader { db ->
+        db.kanji(character)
             .map { row -> row.toDetail { name -> tagNote(row.dictionaryId, name) } }
             .reduceOrNull { first, next -> first.copy(stats = first.stats.orElse(next.stats)) }
     }
 
     /** A short list of words whose expression contains [character], most common first. */
-    suspend fun kanjiWords(character: String): List<Entry> = onReader {
-        entries(lookup.termsContaining(character.trim(), limit = 40))
+    suspend fun kanjiWords(character: String): List<Entry> = onReader { db ->
+        entries(db.containing(character, limit = 40))
             .sortedWith(compareBy<Entry, Double?>(nullsLast()) { it.frequency }.thenBy { it.expression.length })
             .take(8)
     }
@@ -100,14 +71,14 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
         var offset = 0
         while (found.size < limit && offset < COMMON_DEPTH) {
             // One page per turn, so a tap elsewhere never waits behind the whole walk.
-            val page = onReader { store.mostCommon(COMMON_PAGE, offset, from) }
+            val page = onReader { it.mostCommon(COMMON_PAGE, offset, from) }
             if (page.isEmpty()) break
             offset += page.size
             for (word in page) {
                 if (found.size >= limit) break
                 if (word in skip || word in found || word.length == 1 && word[0] in '぀'..'ヿ') continue
-                val entry = onReader {
-                    val term = lookup.lookup(word, limit = 4).firstOrNull { it.expression == word }
+                val entry = onReader { db ->
+                    val term = db.lookup(word, limit = 4).firstOrNull { it.expression == word }
                     term?.takeUnless(::isGrammar)?.let { entries(listOf(it)).single() }
                 }
                 // Jitendex scores a rarely used spelling, such as 為る, below zero.
@@ -118,14 +89,8 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
     }
 
     /** Every word in [text]. Without [glossaries] it is about three times as fast, and the entries have none. */
-    suspend fun scan(text: String, glossaries: Boolean = true): List<ScanWord> = onReader {
-        val matches = lookup.scan(text, glossaries = glossaries)
-        val entriesById = entries(matches.flatMap { it.results })
-            .associateBy { it.termId }
-        // The segmenter decides the words; the entries of each word are ranked
-        // by frequency so the chip and its card lead with the common word.
-        matches.map { match -> match.toScanWord(entriesById) }
-            .map { word -> word.copy(entries = rankEntries(word.entries)) }
+    suspend fun scan(text: String, glossaries: Boolean = true): List<ScanWord> = onReader { db ->
+        scanWords(db.scan(text, glossaries))
     }
 
     /**
@@ -133,28 +98,25 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
      * uses this instead of [scan] so the card can offer 日本 alongside the longer
      * 日本語 that [scan] would greedily keep.
      */
-    suspend fun scanAt(text: String, offset: Int): List<ScanWord> = onReader {
-        val matches = lookup.scanAt(text, offset)
-        val entriesById = entries(matches.flatMap { it.results })
-            .associateBy { it.termId }
-        matches.map { match -> match.toScanWord(entriesById) }.map { it.copy(entries = rankEntries(it.entries)) }
+    suspend fun scanAt(text: String, offset: Int): List<ScanWord> = onReader { db ->
+        scanWords(db.scanAt(text, offset))
     }
 
     suspend fun setEnabled(id: Long, enabled: Boolean) {
-        onWriter { writeStore.setEnabled(id, enabled) }
+        onWriter { it.setEnabled(id, enabled) }
         onReader { changed() }
     }
 
     suspend fun move(id: Long, delta: Int): Boolean =
-        onWriter { writeStore.move(id, delta) }.also { onReader { changed() } }
+        onWriter { it.move(id, delta) }.also { onReader { changed() } }
 
     suspend fun delete(id: Long) {
-        onWriter { writeStore.delete(id) }
+        onWriter { it.delete(id) }
         onReader { changed() }
         // Lookups read through the reader connection meanwhile, so the rewrite does not block them.
         onWriter {
-            database.sqlite.execute("VACUUM")
-            database.checkpoint()
+            it.compact()
+            it.checkpoint()
         }
     }
 
@@ -162,112 +124,96 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
         archiveFile: File,
         onProgress: (String) -> Unit = {},
         shouldContinue: () -> Boolean = { true },
-    ): ImportSummary = onWriter {
-        YomitanArchive.open(archiveFile).use { archive ->
-            YomitanImporter(
-                database = database.sqlite,
-                onProgress = onProgress,
-                shouldContinue = shouldContinue,
-            ).import(archive)
-        }.also { database.checkpoint() }
+    ): ImportSummary = onWriter { db ->
+        db.import(archiveFile, onProgress, shouldContinue).also { db.checkpoint() }
     }.also { onReader { changed() } }
 
-    /** Rebuilds the search index from the stored glossaries; nothing is downloaded. Returns the terms indexed. */
-    suspend fun reindex(id: Long): Int = onWriter { FtsReindexer(database.sqlite).reindex(id) }
-
     suspend fun media(dictionaryId: Long, path: String): ByteArray? = onReader {
-        store.media(dictionaryId, path)?.data
+        it.media(dictionaryId, path)
     }
 
     /** Lookups, listings, and every cache. */
-    private suspend fun <T> onReader(block: () -> T): T = withContext(readDispatcher) { block() }
+    private suspend fun <T> onReader(block: (Dictionaries) -> T): T = withContext(readDispatcher) { block(database.reader) }
 
-    private suspend fun <T> onWriter(block: () -> T): T = withContext(writeDispatcher) { block() }
+    private suspend fun <T> onWriter(block: (Dictionaries) -> T): T = withContext(writeDispatcher) { block(database.writer) }
 
     /** The dictionaries changed, so cached rows, lines, entries, and tags are stale. Reader thread only. */
     private fun changed() {
-        lookup.invalidate()
+        database.reader.invalidate()
         tagNotes = null
         entriesById.clear()
     }
 
     /** What [dictionaryId] says its tag [name] means. Two dictionaries can give one name two meanings. */
     private fun tagNote(dictionaryId: Long, name: String): String? {
-        val notes = tagNotes ?: store.tags().associate { (it.dictionaryId to it.name) to it.notes }.also { tagNotes = it }
+        val notes = tagNotes ?: database.reader.tags().associate { (it.dictionaryId to it.name) to it.notes }.also { tagNotes = it }
         return notes[dictionaryId to name]?.takeIf { it.isNotBlank() }
     }
 
-    private fun entries(terms: List<TermResult>): List<Entry> {
+    private fun entries(terms: List<Term>): List<Entry> {
         if (terms.isEmpty()) return emptyList()
         // Collected here first: a scan of a long text can hold more entries than the cache.
         val found = HashMap<Long, Entry>(terms.size * 2)
-        val missing = ArrayList<TermResult>()
+        val missing = ArrayList<Term>()
         for (term in terms) {
-            if (term.termId in found) continue
-            val cached = entriesById[term.termId]
-            if (cached != null) found[term.termId] = cached else missing.add(term)
+            if (term.id in found) continue
+            val cached = entriesById[term.id]
+            if (cached != null) found[term.id] = cached else missing.add(term)
         }
         if (missing.isNotEmpty()) {
             val meta = termMeta(missing)
             for (term in missing) {
-                if (term.termId in found) continue
+                if (term.id in found) continue
                 val entry = Entry(
-                    termId = term.termId,
+                    termId = term.id,
                     dictionaryId = term.dictionaryId,
-                    dictionaryTitle = term.dictionaryTitle,
+                    dictionaryTitle = term.dictionary,
                     expression = term.expression,
                     reading = term.reading,
-                    ruby = Furigana.align(term.expression, term.reading),
-                    tags = splitTags(term).map { name ->
-                        EntryTag(name = name, notes = tagNote(term.dictionaryId, name))
-                    },
+                    ruby = term.ruby,
+                    tags = term.tags.map { name -> EntryTag(name = name, notes = tagNote(term.dictionaryId, name)) },
                     glossary = JsonArray(emptyList()),
                     frequency = meta.frequency(term.expression, term.reading),
                     score = term.score,
                     deinflection = null,
                     pitch = meta.pitches[term.expression].orEmpty(),
                 )
-                found[term.termId] = entry
-                entriesById[term.termId] = entry
+                found[term.id] = entry
+                entriesById[term.id] = entry
             }
         }
         return terms.map { term ->
-            val entry = found.getValue(term.termId)
-            val deinflection = term.deinflection ?: return@map entry.copy(glossary = term.glossary)
-            entry.copy(
+            found.getValue(term.id).copy(
                 glossary = term.glossary,
-                deinflection = deinflection.originalText,
-                deinflectionReasons = deinflection.reasons,
-                deinflectionForms = deinflection.forms + deinflection.text,
+                senses = term.senses,
+                partsOfSpeech = term.partsOfSpeech,
+                surfaceRuby = term.surfaceRuby,
+                deinflection = term.deinflection,
+                deinflectionReasons = term.reasons,
+                deinflectionForms = term.forms,
             )
         }
     }
 
-    private fun splitTags(term: TermResult): List<String> =
-        (term.definitionTags.split(' ') + term.termTags.split(' '))
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .distinct()
-
     private class TermMeta(
         /** Each expression's ranks in dictionary priority order. */
-        val frequencies: Map<String, List<TermFrequency>>,
+        val frequencies: Map<String, List<CoreTermMeta>>,
         val pitches: Map<String, List<PitchAccent>>,
     ) {
         /** The first rank that counts for [reading]: one for any reading, or one for this reading. */
         fun frequency(expression: String, reading: String): Double? =
-            frequencies[expression]?.firstOrNull { it.reading == null || it.reading == reading }?.value
+            frequencies[expression]?.firstOrNull { it.reading == null || it.reading == reading }?.frequency
     }
 
-    /** One pass over `term_meta` for every expression in [terms]. */
-    private fun termMeta(terms: List<TermResult>): TermMeta {
+    /** The metadata of every expression in [terms], in one call. */
+    private fun termMeta(terms: List<Term>): TermMeta {
         val expressions = terms.mapTo(HashSet()) { it.expression }
-        val frequencies = HashMap<String, MutableList<TermFrequency>>()
+        val frequencies = HashMap<String, MutableList<CoreTermMeta>>()
         val pitches = HashMap<String, MutableList<PitchAccent>>()
-        for (record in store.termMeta(expressions)) {
+        for (record in database.reader.termMeta(expressions)) {
             when (record.mode) {
-                "freq" -> record.frequency?.let {
-                    frequencies.getOrPut(record.expression) { ArrayList(2) }.add(it)
+                "freq" -> if (record.frequency != null) {
+                    frequencies.getOrPut(record.expression) { ArrayList(2) }.add(record)
                 }
                 "pitch" -> {
                     val accents = pitches.getOrPut(record.expression) { ArrayList(1) }
@@ -282,17 +228,20 @@ class DictionaryRepository(private val database: DictionaryDatabase) {
         return TermMeta(frequencies, pitches)
     }
 
-    private fun ScanMatch.toScanWord(entriesById: Map<Long, Entry>): ScanWord = ScanWord(
-        surface = surface,
-        start = start,
-        end = end,
-        entries = results.mapNotNull { entriesById[it.termId] },
-        priority = priority,
-    )
+    /**
+     * The segmenter decides the words and their order. The entries of each word are ranked by
+     * frequency, so the chip and its card lead with the common word.
+     */
+    private fun scanWords(matches: List<Match>): List<ScanWord> {
+        val entries = entries(matches.flatMap { it.terms }).iterator()
+        return matches.map { match ->
+            ScanWord(match.surface, match.start, match.end, rankEntries(match.terms.map { entries.next() }))
+        }
+    }
 }
 
 /** True for a particle or set phrase in kana, such as にも, which a reader learns as grammar. */
-private fun isGrammar(term: TermResult): Boolean =
+private fun isGrammar(term: Term): Boolean =
     term.expression.all { it in 'ぁ'..'ゖ' } && term.partsOfSpeech.any { it in GRAMMAR }
 
 private val GRAMMAR = setOf("prt", "conj", "exp", "pn", "adj-pn", "cop", "aux", "aux-v", "aux-adj")

@@ -16,7 +16,7 @@ import sergio.sastre.composable.preview.scanner.core.preview.ComposablePreview
 
 /**
  * Renders every `@Preview` in the debug source set on the JVM and writes it to
- * `apps/android/build/screenshots/previews`. Adding a preview adds a screenshot.
+ * `build/screenshots/previews`. Adding a preview adds a screenshot.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

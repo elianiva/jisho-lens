@@ -63,9 +63,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.elianiva.jisholens.dictionary.FtsText
-import com.elianiva.jisholens.dictionary.childrenOf
-import com.elianiva.jisholens.dictionary.roleOf
+import com.elianiva.jisholens.domain.isJapanese
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -669,7 +667,7 @@ private fun AnnotatedString.Builder.appendInline(element: JsonElement, onQuery: 
                 val left = visibleText(element[index - 1])
                 val right = visibleText(child)
                 if (left.isNotEmpty() && right.isNotEmpty() && !left.last().isWhitespace() && !right.first().isWhitespace() &&
-                    !(isJapanese(left.codePointBefore(left.length)) && isJapanese(right.codePointAt(0))) &&
+                    !(isJapaneseText(left.codePointBefore(left.length)) && isJapaneseText(right.codePointAt(0))) &&
                     left.last() !in "([{（「『" && right.first() !in ")]}）」』,.;:!?、。"
                 ) {
                     append(' ')
@@ -776,12 +774,23 @@ private fun internalQuery(href: String): String? {
 }
 
 /** Kana, kanji, and Japanese punctuation, which run together without spaces. */
-private fun isJapanese(codePoint: Int): Boolean =
-    FtsText.isJapanese(codePoint) || codePoint in 0x3000..0x303F || codePoint in 0xFF00..0xFFEF
+private fun isJapaneseText(codePoint: Int): Boolean =
+    isJapanese(codePoint) || codePoint in 0x3000..0x303F || codePoint in 0xFF00..0xFFEF
 
 /** The text an inline element shows: furigana and its parentheses are left out. */
 private fun visibleText(element: JsonElement): String = when (element) {
     is JsonPrimitive -> element.contentOrNull.orEmpty()
     is JsonArray -> element.joinToString("") { visibleText(it) }
     is JsonObject -> if (tagOf(element) in setOf("rt", "rp")) "" else visibleText(element["content"] ?: JsonNull)
+}
+
+/** What Jitendex and the yomidevs JMdict say an element is, such as `example-sentence`. */
+private fun roleOf(element: JsonObject): String? =
+    ((element["data"] as? JsonObject)?.get("content") as? JsonPrimitive)?.contentOrNull
+
+/** Structured content lets `content` be one element instead of an array, so list and table code reads both. */
+private fun childrenOf(content: JsonElement?): List<JsonElement> = when (content) {
+    null, JsonNull -> emptyList()
+    is JsonArray -> content
+    else -> listOf(content)
 }

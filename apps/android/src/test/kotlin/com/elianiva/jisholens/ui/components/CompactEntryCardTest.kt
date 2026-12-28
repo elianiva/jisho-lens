@@ -35,6 +35,7 @@ class CompactEntryCardTest {
             ruby = emptyList(),
             tags = emptyList(),
             glossary = JsonArray(listOf(JsonPrimitive("United Nations Security Council"))),
+            senses = listOf("United Nations Security Council"),
             frequency = null,
             score = 0.0,
             deinflection = null,

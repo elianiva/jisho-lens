@@ -26,7 +26,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
-import com.elianiva.jisholens.dictionary.RubySegment
+import com.elianiva.jisholens.core.RubySegment
 import com.elianiva.jisholens.domain.isKanji
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
 import com.elianiva.jisholens.ui.theme.tight

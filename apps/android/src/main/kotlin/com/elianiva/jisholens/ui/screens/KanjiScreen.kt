@@ -40,7 +40,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.elianiva.jisholens.data.AppContainer
-import com.elianiva.jisholens.dictionary.Glossary
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.KanjiDetail
 import com.elianiva.jisholens.domain.KanjiStats
@@ -256,7 +255,7 @@ private fun MeaningCard(detail: KanjiDetail) {
     Card(spacing = Space.sm) {
         Text("Meaning", style = MaterialTheme.typography.titleMediumEmphasized)
         Text(
-            text = Glossary.text(detail.meanings),
+            text = detail.meanings,
             style = MaterialTheme.typography.titleMedium.copy(localeList = JapaneseLocale),
         )
         if (detail.tags.isNotEmpty()) {

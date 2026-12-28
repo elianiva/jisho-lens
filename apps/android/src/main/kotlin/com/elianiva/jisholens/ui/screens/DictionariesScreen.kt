@@ -26,7 +26,6 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -60,7 +59,7 @@ import com.elianiva.jisholens.data.DictionaryCatalog
 import com.elianiva.jisholens.data.DictionaryKind
 import com.elianiva.jisholens.data.DictionarySource
 import com.elianiva.jisholens.data.ImportState
-import com.elianiva.jisholens.dictionary.DictionaryRecord
+import com.elianiva.jisholens.core.DictionaryRecord
 import com.elianiva.jisholens.ui.components.CandySwitch
 import com.elianiva.jisholens.ui.components.DictionarySourceList
 import com.elianiva.jisholens.ui.components.EmptyState
@@ -142,13 +141,6 @@ fun DictionariesScreen(
                 container.refreshDictionaries()
             }
         },
-        onReindex = { dictionary ->
-            scope.launch {
-                snackbar.showSnackbar("Rebuilding the search index for ${dictionary.title}…")
-                val count = runCatching { container.repository.reindex(dictionary.id) }.getOrNull()
-                snackbar.showSnackbar(if (count != null) "Search index rebuilt: $count entries" else "Rebuild failed")
-            }
-        },
         onDelete = { pendingDelete = it },
     )
 
@@ -190,7 +182,6 @@ fun DictionariesContent(
     onEnabled: (DictionaryRecord, Boolean) -> Unit,
     onMove: (DictionaryRecord, Int) -> Unit,
     onDelete: (DictionaryRecord) -> Unit,
-    onReindex: (DictionaryRecord) -> Unit = {},
 ) {
     var addMenu by remember { mutableStateOf(false) }
     var catalogue by remember { mutableStateOf(false) }
@@ -309,7 +300,6 @@ fun DictionariesContent(
                         onEnabled = { onEnabled(dictionary, it) },
                         onMove = { onMove(dictionary, it) },
                         onDelete = { onDelete(dictionary) },
-                        onReindex = { onReindex(dictionary) },
                     )
                 }
             }
@@ -325,7 +315,6 @@ private fun DictionaryRow(
     onEnabled: (Boolean) -> Unit,
     onMove: (Int) -> Unit,
     onDelete: () -> Unit,
-    onReindex: () -> Unit,
 ) {
     val palette = MaterialTheme.palette
     val source = remember { MutableInteractionSource() }
@@ -371,11 +360,6 @@ private fun DictionaryRow(
                     enabled = index < count - 1,
                     leadingIcon = { Icon(Icons.Rounded.ArrowDownward, contentDescription = null) },
                     onClick = { menu = false; onMove(1) },
-                )
-                DropdownMenuItem(
-                    text = { Text("Rebuild search index") },
-                    leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
-                    onClick = { menu = false; onReindex() },
                 )
                 DropdownMenuItem(
                     text = { Text("Remove") },

@@ -6,8 +6,8 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import com.elianiva.jisholens.data.TextLineBox
-import com.elianiva.jisholens.dictionary.DictionaryRecord
-import com.elianiva.jisholens.dictionary.Furigana
+import com.elianiva.jisholens.core.DictionaryRecord
+import com.elianiva.jisholens.core.RubySegment
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.WordContext
 import com.elianiva.jisholens.domain.WordMemory
@@ -35,7 +35,7 @@ internal object Samples {
         dictionaryTitle = "Jitendex",
         expression = "食べる",
         reading = "たべる",
-        ruby = Furigana.align("食べる", "たべる"),
+        ruby = listOf(RubySegment("食", "た"), RubySegment("べ"), RubySegment("る")),
         tags = listOf(
             EntryTag("v1", "Ichidan verb"),
             EntryTag("vt", "Transitive verb"),
@@ -52,6 +52,8 @@ internal object Samples {
             ]}]
             """.trimIndent(),
         ),
+        senses = listOf("to eat", "to live on (e.g. a salary), to live off, to subsist on", "to make a living (see 暮らす)"),
+        partsOfSpeech = emptyList(),
         frequency = 412.0,
         score = 10.0,
         deinflection = null,
@@ -74,7 +76,7 @@ internal object Samples {
         dictionaryTitle = "Jitendex",
         expression = "合成",
         reading = "ごうせい",
-        ruby = Furigana.align("合成", "ごうせい"),
+        ruby = listOf(RubySegment("合成", "ごうせい")),
         tags = emptyList(),
         glossary = glossary(
             """
@@ -101,6 +103,8 @@ internal object Samples {
             ]}]}]
             """.trimIndent(),
         ),
+        senses = listOf("composition, synthesis, compounding, combining", "composite photo", "(function) composition"),
+        partsOfSpeech = listOf("n", "vs", "vt", "adj-no"),
         frequency = 6120.0,
         score = 8.0,
         deinflection = null,
@@ -117,13 +121,15 @@ internal object Samples {
         dictionaryTitle = "Jitendex",
         expression = "配る",
         reading = "くばる",
-        ruby = Furigana.align("配る", "くばる"),
+        ruby = listOf(RubySegment("配", "くば"), RubySegment("る")),
         tags = listOf(EntryTag("★", "High priority form"), EntryTag("priority form", "High priority form")),
         glossary = glossary(
             """
             [{"type": "structured-content", "content": [{"tag": "ul", "lang": "ja", "data": {"content": "sense-groups"}, "content": [{"tag": "li", "data": {"content": "sense-group"}, "content": [{"tag": "span", "title": "Godan verb with 'ru' ending", "data": {"class": "tag", "code": "v5r", "content": "part-of-speech-info"}, "content": "5-dan"}, {"tag": "span", "title": "transitive verb", "data": {"class": "tag", "code": "vt", "content": "part-of-speech-info"}, "content": "transitive"}, {"tag": "ol", "content": [{"tag": "li", "style": {"listStyleType": "\"①\""}, "data": {"content": "sense"}, "content": [{"tag": "ul", "data": {"content": "glossary"}, "content": [{"tag": "li", "content": "to distribute"}, {"tag": "li", "content": "to hand out"}, {"tag": "li", "content": "to deliver"}, {"tag": "li", "content": "to deal out"}, {"tag": "li", "content": "to serve out"}]}, {"tag": "div", "data": {"content": "extra-info"}, "content": {"tag": "div", "content": [{"tag": "div", "data": {"class": "extra-box", "content": "example-sentence", "sentence-key": "配られる", "source": "213306", "source-type": "tat"}, "content": [{"tag": "div", "data": {"content": "example-sentence-a"}, "content": {"tag": "span", "lang": "ja", "content": ["そのお金は困っている人に", {"tag": "span", "data": {"content": "example-keyword"}, "content": "配られる"}, "べきだ。"]}}, {"tag": "div", "data": {"content": "example-sentence-b"}, "content": [{"tag": "span", "lang": "en", "content": "The money should be distributed to those in need."}, {"tag": "span", "data": {"content": "attribution-footnote"}, "content": "[1]"}]}]}, {"tag": "div", "data": {"class": "extra-box", "content": "example-sentence", "sentence-key": "配った", "source": "141678", "source-type": "tat"}, "content": [{"tag": "div", "data": {"content": "example-sentence-a"}, "content": {"tag": "span", "lang": "ja", "content": ["先生はテスト用紙を", {"tag": "span", "data": {"content": "example-keyword"}, "content": "配った"}, "。"]}}, {"tag": "div", "data": {"content": "example-sentence-b"}, "content": [{"tag": "span", "lang": "en", "content": "The teacher handed out the tests."}, {"tag": "span", "data": {"content": "attribution-footnote"}, "content": "[2]"}]}]}, {"tag": "div", "data": {"class": "extra-box", "content": "example-sentence", "sentence-key": "配っている", "source": "216912", "source-type": "tat"}, "content": [{"tag": "div", "data": {"content": "example-sentence-a"}, "content": {"tag": "span", "lang": "ja", "content": ["サーカスで、", {"tag": "ruby", "content": ["商", {"tag": "rt", "content": "しょう"}]}, {"tag": "ruby", "content": ["品", {"tag": "rt", "content": "ひん"}]}, "としておもちゃを", {"tag": "span", "data": {"content": "example-keyword"}, "content": [{"tag": "ruby", "content": ["配", {"tag": "rt", "content": "くば"}]}, "っている"]}, "。"]}}, {"tag": "div", "data": {"content": "example-sentence-b"}, "content": [{"tag": "span", "lang": "en", "content": "Circuses offer toys for prizes."}, {"tag": "span", "data": {"content": "attribution-footnote"}, "content": "[3]"}]}]}]}}]}, {"tag": "li", "style": {"listStyleType": "\"②\""}, "data": {"content": "sense"}, "content": {"tag": "ul", "data": {"content": "glossary"}, "content": [{"tag": "li", "content": "to allot"}, {"tag": "li", "content": "to allocate"}, {"tag": "li", "content": "to place (staff, soldiers, etc.)"}, {"tag": "li", "content": "to station"}]}}]}]}, {"tag": "li", "data": {"content": "sense-group"}, "content": [{"tag": "span", "title": "Godan verb with 'ru' ending", "data": {"class": "tag", "code": "v5r", "content": "part-of-speech-info"}, "content": "5-dan"}, {"tag": "span", "title": "transitive verb", "data": {"class": "tag", "code": "vt", "content": "part-of-speech-info"}, "content": "transitive"}, {"tag": "span", "title": "valid only for these forms and/or readings", "content": [{"tag": "span", "data": {"class": "form-special"}, "content": "〔"}, {"tag": "span", "lang": "ja", "content": "配る only"}, {"tag": "span", "data": {"class": "form-special"}, "content": "〕"}]}, {"tag": "ol", "content": {"tag": "li", "style": {"listStyleType": "\"③\""}, "data": {"content": "sense"}, "content": [{"tag": "ul", "data": {"content": "glossary"}, "content": [{"tag": "li", "content": "to direct (attention, care, etc.)"}, {"tag": "li", "content": "to pay (attention)"}, {"tag": "li", "content": "to disseminate (warnings)"}]}, {"tag": "div", "data": {"content": "extra-info"}, "content": {"tag": "div", "data": {"class": "extra-box", "content": "sense-note"}, "content": [{"tag": "div", "data": {"class": "extra-label", "content": "sense-note-label"}, "content": "Note"}, {"tag": "div", "data": {"class": "extra-content", "content": "sense-note-content"}, "content": "as 気を〜, 目を〜, etc."}]}}]}}]}, {"tag": "li", "data": {"content": "forms"}, "content": [{"tag": "span", "title": "spelling and reading variants", "data": {"class": "tag", "content": "forms-label"}, "content": "forms"}, {"tag": "table", "content": [{"tag": "tr", "data": {"content": "forms-col-senses-row"}, "content": [{"tag": "th", "rowSpan": 2}, {"tag": "th", "content": {"tag": "span", "title": "form applies to every sense number above", "content": "＊"}}, {"tag": "th", "content": {"tag": "span", "title": "form applies only to these sense numbers", "content": "①②"}}]}, {"tag": "tr", "data": {"content": "forms-header-row"}, "content": [{"tag": "th", "content": "配る"}, {"tag": "th", "content": "賦る"}]}, {"tag": "tr", "content": [{"tag": "th", "content": "くばる"}, {"tag": "td", "data": {"class": "form-pri"}, "content": {"tag": "span", "title": "high priority form"}}, {"tag": "td", "data": {"class": "form-rare"}, "content": {"tag": "span", "title": "rarely used form"}}]}]}]}]}, {"tag": "div", "data": {"content": "attribution"}, "content": [{"tag": "a", "href": "https://www.edrdg.org/jmwsgi/entr.py?svc=jmdict&q=1472990", "content": "JMdict"}, " | Tatoeba ", {"tag": "a", "href": "https://tatoeba.org/en/sentences/show/213306", "content": "[1]"}, {"tag": "a", "href": "https://tatoeba.org/en/sentences/show/141678", "content": "[2]"}, {"tag": "a", "href": "https://tatoeba.org/en/sentences/show/216912", "content": "[3]"}]}]}]
             """.trimIndent(),
         ),
+        senses = listOf("to distribute, to hand out, to deliver, to deal out, to serve out", "to allot, to allocate, to place (staff, soldiers, etc.), to station", "to direct (attention, care, etc.), to pay (attention), to disseminate (warnings)"),
+        partsOfSpeech = listOf("v5r", "vt"),
         frequency = 3120.0,
         score = 9.0,
         deinflection = "配ってる",
@@ -134,6 +140,7 @@ internal object Samples {
     val tabeta = taberu.copy(
         termId = 5,
         deinflection = "食べた",
+        surfaceRuby = listOf(RubySegment("食", "た"), RubySegment("べた")),
         deinflectionReasons = listOf("past"),
         deinflectionForms = listOf("食べた", "食べる"),
     )
@@ -144,7 +151,7 @@ internal object Samples {
         dictionaryTitle = "JMdict",
         expression = "見る",
         reading = "みる",
-        ruby = Furigana.align("見る", "みる"),
+        ruby = listOf(RubySegment("見", "み"), RubySegment("る")),
         tags = listOf(EntryTag("v1", "Ichidan verb"), EntryTag("vt", "Transitive verb")),
         glossary = glossary(
             """
@@ -155,6 +162,8 @@ internal object Samples {
             ]}]}]
             """.trimIndent(),
         ),
+        senses = listOf("to see, to look, to watch, to view", "to examine, to look over, to check", "to judge, to consider, to assess"),
+        partsOfSpeech = emptyList(),
         frequency = 28.0,
         score = 9.0,
         deinflection = null,
@@ -167,9 +176,11 @@ internal object Samples {
         dictionaryTitle = "Jitendex",
         expression = "日本語",
         reading = "にほんご",
-        ruby = Furigana.align("日本語", "にほんご"),
+        ruby = listOf(RubySegment("日本語", "にほんご")),
         tags = listOf(EntryTag("n", "Noun"), EntryTag("common", "Common word")),
         glossary = glossary("""["Japanese (language)"]"""),
+        senses = listOf("Japanese (language)"),
+        partsOfSpeech = emptyList(),
         frequency = 1204.0,
         score = 9.0,
         deinflection = null,
@@ -177,33 +188,24 @@ internal object Samples {
     )
 
     val dictionaries = listOf(
-        DictionaryRecord(1, "Jitendex", "2026-10-01", 3, true, 0, null, 0L, mapOf("terms" to 295_132, "kanji" to 0)),
-        DictionaryRecord(2, "JMdict (English)", "2026.10.29", 3, true, 1, null, 0L, mapOf("terms" to 214_880)),
-        DictionaryRecord(3, "KANJIDIC", "2026-06", 3, false, 2, null, 0L, mapOf("kanji" to 13_108)),
+        DictionaryRecord(1, "Jitendex", "2026-10-01", true, counts = mapOf("terms" to 295_132, "kanji" to 0)),
+        DictionaryRecord(2, "JMdict (English)", "2026.10.29", true, counts = mapOf("terms" to 214_880)),
+        DictionaryRecord(3, "KANJIDIC", "2026-06", false, counts = mapOf("kanji" to 13_108)),
         DictionaryRecord(
             id = 4,
             title = "Jiten",
             revision = "26-11-01",
-            formatVersion = 3,
             enabled = true,
-            priority = 3,
-            alias = null,
-            importDate = 0L,
             counts = mapOf("termMeta" to 591_886),
-            frequencyMode = "rank-based",
-            termMetaModes = setOf("freq"),
+            modes = setOf("freq"),
         ),
         DictionaryRecord(
             id = 5,
             title = "Wadoku Pitch Accent",
             revision = "20260705.01",
-            formatVersion = 3,
             enabled = true,
-            priority = 4,
-            alias = null,
-            importDate = 0L,
             counts = mapOf("termMeta" to 409_568),
-            termMetaModes = setOf("pitch"),
+            modes = setOf("pitch"),
         ),
     )
 
@@ -237,9 +239,11 @@ internal object Samples {
         termId = 7,
         expression = "ラーメン",
         reading = "らーめん",
-        ruby = Furigana.align("ラーメン", "らーめん"),
+        ruby = listOf(RubySegment("ラーメン")),
         tags = listOf(EntryTag("n", "Noun")),
         glossary = glossary("""["ramen (Chinese-style noodles)"]"""),
+        senses = listOf("ramen (Chinese-style noodles)"),
+        partsOfSpeech = emptyList(),
         frequency = 3410.0,
     )
 
@@ -247,15 +251,18 @@ internal object Samples {
         termId = 8,
         expression = "美味しい",
         reading = "おいしい",
-        ruby = Furigana.align("美味しい", "おいしい"),
+        ruby = listOf(RubySegment("美味", "おい"), RubySegment("し"), RubySegment("い")),
         tags = listOf(EntryTag("adj-i", "I-adjective")),
         glossary = glossary("""["delicious", "tasty", "sweet"]"""),
+        senses = listOf("delicious", "tasty", "sweet"),
+        partsOfSpeech = emptyList(),
         frequency = 980.0,
     )
 
     val oishikatta = oishii.copy(
         termId = 9,
         deinflection = "美味しかった",
+        surfaceRuby = listOf(RubySegment("美味", "おい"), RubySegment("しかった")),
         deinflectionReasons = listOf("past"),
         deinflectionForms = listOf("美味しかった", "美味しい"),
     )
@@ -270,9 +277,12 @@ internal object Samples {
         termId = 11,
         expression = "昨日",
         reading = "きのう",
-        ruby = Furigana.align("昨日", "きのう"),
+        ruby = listOf(RubySegment("昨日", "きのう")),
+        surfaceRuby = listOf(RubySegment("昨日", "きのう")),
         tags = listOf(EntryTag("n", "Noun")),
         glossary = glossary("""["yesterday"]"""),
+        senses = listOf("yesterday"),
+        partsOfSpeech = emptyList(),
         frequency = 620.0,
     )
 
@@ -280,9 +290,12 @@ internal object Samples {
         termId = 12,
         expression = "友達",
         reading = "ともだち",
-        ruby = Furigana.align("友達", "ともだち"),
+        ruby = listOf(RubySegment("友達", "ともだち")),
+        surfaceRuby = listOf(RubySegment("友達", "ともだち")),
         tags = listOf(EntryTag("n", "Noun")),
         glossary = glossary("""["friend", "companion"]"""),
+        senses = listOf("friend", "companion"),
+        partsOfSpeech = emptyList(),
         frequency = 910.0,
     )
 
@@ -290,9 +303,11 @@ internal object Samples {
         termId = 13,
         expression = "食べ物",
         reading = "たべもの",
-        ruby = Furigana.align("食べ物", "たべもの"),
+        ruby = listOf(RubySegment("食", "た"), RubySegment("べ"), RubySegment("物", "もの")),
         tags = listOf(EntryTag("n", "Noun")),
         glossary = glossary("""["food", "things to eat"]"""),
+        senses = listOf("food", "things to eat"),
+        partsOfSpeech = emptyList(),
         frequency = 1720.0,
         pitch = listOf(PitchAccent(reading = "たべもの", position = 0)),
     )
@@ -301,7 +316,7 @@ internal object Samples {
         character = "食",
         onyomi = listOf("ショク", "ジキ"),
         kunyomi = listOf("く.う", "た.べる"),
-        meanings = glossary("""["eat", "food"]"""),
+        meanings = "eat; food",
         tags = listOf(EntryTag("jouyou", "Included in the regular-use list"), EntryTag("freq", "Frequency")),
         dictionaryTitle = "KANJIDIC",
         stats = KanjiStats(grade = 2, jlpt = 4, frequency = 1509, strokes = 9, radical = "食"),
@@ -347,7 +362,7 @@ internal object Samples {
         Triple("確認", "かくにん", "confirmation, verification"),
         Triple("諦める", "あきらめる", "to give up, to abandon (hope, plans)"),
     ).mapIndexed { index, (word, reading, gloss) ->
-        nihongo.copy(termId = 900L + index, expression = word, reading = reading, glossary = glossary("""["$gloss"]"""))
+        nihongo.copy(termId = 900L + index, expression = word, reading = reading, glossary = glossary("""["$gloss"]"""), senses = listOf(gloss))
     }
 
     val readerLines = listOf(

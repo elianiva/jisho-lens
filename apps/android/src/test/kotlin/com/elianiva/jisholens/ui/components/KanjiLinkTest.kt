@@ -4,7 +4,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.LinkAnnotation
-import com.elianiva.jisholens.dictionary.RubySegment
+import com.elianiva.jisholens.core.RubySegment
 import com.elianiva.jisholens.ui.theme.JishoLensTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule

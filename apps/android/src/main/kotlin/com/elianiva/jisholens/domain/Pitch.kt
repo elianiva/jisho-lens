@@ -1,7 +1,5 @@
 package com.elianiva.jisholens.domain
 
-import com.elianiva.jisholens.dictionary.Kana
-
 /** One pitch accent of a word, as Yomitan's `pitch` term metadata stores it. */
 data class PitchAccent(
     /** The reading the accent applies to, which can differ from the headword. */
@@ -30,8 +28,8 @@ enum class PitchShape {
  * mora before it; ん, っ, and ー each count as one mora of their own.
  */
 fun morae(reading: String): List<String> {
-    val hiragana = Kana.toHiragana(reading)
-    val result = ArrayList<String>(hiragana.length)
+    val hiragana = reading.map { if (it in 'ァ'..'ヶ') it - 0x60 else it }
+    val result = ArrayList<String>(hiragana.size)
     for (character in hiragana) {
         val previous = result.lastOrNull()
         if (previous != null && character in SMALL_KANA) {

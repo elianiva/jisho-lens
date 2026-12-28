@@ -25,8 +25,8 @@ import com.elianiva.jisholens.data.ComponentState
 import com.elianiva.jisholens.data.ComponentStatus
 import com.elianiva.jisholens.data.ImportState
 import com.elianiva.jisholens.data.Settings
-import com.elianiva.jisholens.dictionary.DictionaryRecord
-import com.elianiva.jisholens.dictionary.ImportSummary
+import com.elianiva.jisholens.core.DictionaryRecord
+import com.elianiva.jisholens.core.ImportSummary
 import com.elianiva.jisholens.ui.components.ComponentDownloadPill
 import com.elianiva.jisholens.ui.components.CompactEntryCard
 import com.elianiva.jisholens.ui.components.EntryCard
@@ -417,7 +417,7 @@ fun DictionariesCopying() = Dictionaries(
 @Composable
 fun DictionariesDone() = Dictionaries(
     false,
-    ImportState.Done(ImportSummary(1, "Jitendex", mapOf("terms" to 295_132), 48_000)),
+    ImportState.Done(ImportSummary("Jitendex", mapOf("terms" to 295_132), 48_000)),
     Samples.dictionaries.take(1),
 )
 

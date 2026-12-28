@@ -72,7 +72,7 @@ fun List<WordMemory>.lookedUp(entry: Entry, context: WordContext?, now: Long): L
     val memory = WordMemory(
         expression = expression,
         reading = entry.reading,
-        gloss = glossLines(entry.glossary).firstOrNull().orEmpty().take(MAX_GLOSS),
+        gloss = entry.senses.firstOrNull().orEmpty().take(MAX_GLOSS),
         frequency = entry.frequency,
         contexts = (listOfNotNull(place) + old?.contexts.orEmpty()).distinctBy { it.text }.take(MAX_CONTEXTS),
         times = (listOf(now) + old?.times.orEmpty().drop(if (repeat) 1 else 0)).take(MAX_TIMES),

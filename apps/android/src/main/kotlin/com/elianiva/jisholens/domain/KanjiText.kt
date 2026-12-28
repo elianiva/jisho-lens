@@ -6,4 +6,6 @@ fun isKanji(codePoint: Int): Boolean = codePoint in 0x3400..0x4DBF ||
     codePoint in 0xF900..0xFAFF ||
     codePoint in 0x20000..0x3FFFF
 
-fun String.hasKanji(): Boolean = codePoints().anyMatch(::isKanji)
+/** True for kana, kanji, and the marks that stand in for them, such as 々. */
+fun isJapanese(codePoint: Int): Boolean =
+    isKanji(codePoint) || codePoint in 0x3040..0x30FF || codePoint in 0xFF66..0xFF9F

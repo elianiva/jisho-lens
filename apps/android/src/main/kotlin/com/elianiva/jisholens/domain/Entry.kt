@@ -1,7 +1,6 @@
 package com.elianiva.jisholens.domain
 
-import com.elianiva.jisholens.dictionary.RubySegment
-import com.elianiva.jisholens.dictionary.Glossary
+import com.elianiva.jisholens.core.RubySegment
 import kotlinx.serialization.json.JsonArray
 
 data class EntryTag(val name: String, val notes: String?)
@@ -28,6 +27,12 @@ data class Entry(
     val deinflectionForms: List<String> = emptyList(),
     /** Pitch accents from the dictionary's `pitch` metadata, usually one. */
     val pitch: List<PitchAccent> = emptyList(),
+    /** One line of plain text per sense. */
+    val senses: List<String> = emptyList(),
+    /** The codes of its word classes, such as `v1` or `adj-na`. */
+    val partsOfSpeech: List<String> = emptyList(),
+    /** The ruby of the scanned text that led here, which can hold a conjugated form. */
+    val surfaceRuby: List<RubySegment> = emptyList(),
 )
 
 data class ScanWord(
@@ -35,23 +40,12 @@ data class ScanWord(
     val start: Int,
     val end: Int,
     val entries: List<Entry>,
-    /** Order of the tap candidate list; lower is a better answer for the tap. */
-    val priority: Int = 0,
 ) {
     /** The best frequency rank among the entries; lower is more common. */
     val bestFrequency: Double? get() = entries.mapNotNull { it.frequency }.minOrNull()
 
     val length: Int get() = end - start
 }
-
-/**
- * One line per sense. Jitendex marks its gloss lists, which leaves out the part-of-speech
- * pills; any other glossary is flattened, which joins its senses with `;`.
- */
-fun glossLines(glossary: JsonArray): List<String> =
-    Glossary.senseLines(glossary).ifEmpty {
-        Glossary.text(glossary).split(';').map(String::trim).filter(String::isNotEmpty)
-    }
 
 /** `Jitendex.org [2026-11-23]` reads as `Jitendex`: the date stamp and the domain are noise. */
 fun dictionaryName(title: String): String =

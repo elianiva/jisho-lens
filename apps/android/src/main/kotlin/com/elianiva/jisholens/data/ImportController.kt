@@ -1,6 +1,6 @@
 package com.elianiva.jisholens.data
 
-import com.elianiva.jisholens.dictionary.ImportSummary
+import com.elianiva.jisholens.core.ImportSummary
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

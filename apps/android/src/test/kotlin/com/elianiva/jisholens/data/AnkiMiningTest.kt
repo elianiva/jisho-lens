@@ -2,7 +2,7 @@ package com.elianiva.jisholens.data
 
 import android.app.Activity
 import android.content.Intent
-import com.elianiva.jisholens.dictionary.Furigana
+import com.elianiva.jisholens.core.RubySegment
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.PitchAccent
 import com.elianiva.jisholens.domain.WordContext
@@ -27,13 +27,14 @@ class AnkiMiningTest {
         dictionaryTitle = "Jitendex",
         expression = "食べる",
         reading = "たべる",
-        ruby = Furigana.align("食べる", "たべる"),
+        ruby = listOf(RubySegment("食", "た"), RubySegment("べ"), RubySegment("る")),
         tags = emptyList(),
         glossary = Json.parseToJsonElement("""["to eat; to consume"]""") as JsonArray,
         frequency = 412.0,
         score = 10.0,
         deinflection = "食べた",
         pitch = listOf(PitchAccent("たべる", 2)),
+        senses = listOf("to eat", "to consume"),
     )
 
     @Test

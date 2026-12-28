@@ -1,8 +1,4 @@
-# Kuromoji reads its dictionary with Class.getResourceAsStream, relative to its
-# own package. R8 renaming that package makes the lookup fail, and the
-# tokenizer then falls back to one token per character.
--keep class com.atilika.kuromoji.** { *; }
--dontwarn com.atilika.kuromoji.**
-
-# ONNX Runtime's native code finds its Java classes and fields by name over JNI.
--keep class ai.onnxruntime.** { *; }
+# The core registers its methods on Native and calls Progress.step by name over JNI.
+-keep class com.elianiva.jisholens.core.Native { native <methods>; }
+-keep class com.elianiva.jisholens.core.Progress { *; }
+-keepclassmembers class * implements com.elianiva.jisholens.core.Progress { boolean step(byte[]); }

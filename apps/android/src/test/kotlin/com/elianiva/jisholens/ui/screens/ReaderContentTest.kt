@@ -49,6 +49,7 @@ class ReaderContentTest {
             ruby = emptyList(),
             tags = emptyList(),
             glossary = JsonArray(listOf(JsonPrimitive("to eat"))),
+            senses = listOf("to eat"),
             frequency = null,
             score = 0.0,
             deinflection = null,

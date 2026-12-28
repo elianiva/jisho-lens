@@ -1,6 +1,6 @@
 package com.elianiva.jisholens.data
 
-import com.elianiva.jisholens.dictionary.ImportCancelledException
+import com.elianiva.jisholens.core.ImportCancelledException
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals

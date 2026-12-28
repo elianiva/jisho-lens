@@ -1,51 +1,41 @@
 package com.elianiva.jisholens.data
 
 import android.content.Context
-import androidx.sqlite.driver.bundled.BundledSQLiteDriver
-import com.elianiva.jisholens.dictionary.DictionarySchema
-import com.elianiva.jisholens.dictionary.SqliteDatabase
+import com.elianiva.jisholens.core.Dictionaries
 import java.io.File
 
 /**
- * Owns the two connections to the imported dictionary database. WAL lets the reader run
- * lookups while the writer holds a minutes-long import or a VACUUM, so the lens and
- * search keep answering during both.
+ * Owns the two connections to the imported dictionaries. The reader answers lookups while the
+ * writer holds a minutes-long import, so the lens and search keep working during one.
  */
-class DictionaryDatabase(context: Context) {
-    private val file: File = context.getDatabasePath("jisho.db")
-    private val driver = BundledSQLiteDriver()
+class DictionaryDatabase(private val context: Context) {
+    private val file: File = context.getDatabasePath("dictionaries.db")
 
-    /** Imports, removals, and settings changes. Opening it creates or upgrades the schema. */
-    val sqlite: SqliteDatabase by lazy { open() }
-
-    /** Lookups and listings. It opens after [sqlite], so the schema is in place. */
-    val reader: SqliteDatabase by lazy {
-        sqlite
-        connect().also { it.execute("PRAGMA query_only = 1") }
-    }
-
-    private fun open(): SqliteDatabase {
+    /** Imports, removals, and settings changes. */
+    val writer: Dictionaries by lazy {
+        // Versions before 3 kept their dictionaries here, in a layout that the core does not read.
+        context.deleteDatabase("jisho.db")
         file.parentFile?.mkdirs()
-        return connect().also { database ->
-            database.execute("PRAGMA journal_mode = WAL")
-            database.execute("PRAGMA synchronous = NORMAL")
-            // An import is one transaction, so the WAL grows to the size of everything it
-            // wrote. A checkpoint after it truncates the file back to this limit.
-            database.execute("PRAGMA journal_size_limit = ${64L * 1024 * 1024}")
-            DictionarySchema.ensure(database)
-        }
+        Dictionaries(file)
     }
 
-    private fun connect(): SqliteDatabase = BundledSqliteDatabase(driver.open(file.absolutePath)).also { database ->
-        database.execute("PRAGMA busy_timeout = 5000")
-        database.execute("PRAGMA cache_size = -32000")
-        database.execute("PRAGMA temp_store = MEMORY")
-    }
-
-    /** Copies the WAL into the database and shrinks it, after an import or a removal. */
-    fun checkpoint() {
-        sqlite.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    /** Lookups and listings. */
+    val reader: Dictionaries by lazy {
+        writer
+        Dictionaries(file, model())
     }
 
     fun fileSize(): Long = file.length()
+
+    /** The tokenizer model as a file, because the core maps it into memory instead of loading it. */
+    private fun model(): File {
+        val model = File(context.noBackupFilesDir, "ipadic.bin")
+        val updated = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+        if (model.lastModified() < updated) {
+            val part = File(model.path + ".part")
+            context.assets.open("ipadic.bin").use { source -> part.outputStream().use(source::copyTo) }
+            check(part.renameTo(model)) { "The tokenizer model could not be saved" }
+        }
+        return model
+    }
 }

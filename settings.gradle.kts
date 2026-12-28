@@ -21,8 +21,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "jisho-lens"
 
-include(":dictionary")
-include(":ocr")
 include(":bindings")
 include(":app")
 project(":app").projectDir = file("apps/android")

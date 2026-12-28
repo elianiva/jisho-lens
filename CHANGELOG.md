@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- import your dictionaries again after you update. The app has a new dictionary engine, which cannot read the old files and deletes them. Your notes, known words, and history stay
+- need Android 9 or later. Earlier versions of the app keep working on Android 8
+- search Japanese text for whole phrases. A search no longer matches the end of one word joined to the start of the next
+
+### Removed
+
+- remove "Rebuild search index" from a dictionary's menu. Every import now builds the index that the app needs
+
 ## [2.1.2] - 2026-12-25
 
 ### Fixed

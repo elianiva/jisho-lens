@@ -45,7 +45,7 @@ android {
 
     defaultConfig {
         applicationId = "com.elianiva"
-        minSdk = 26
+        minSdk = 28
         targetSdk = 37
         versionCode = (versionMajor * 10_000 + versionMinor * 100 + versionPatch) * 100 +
             (releaseCandidate ?: 99)
@@ -53,12 +53,8 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        // The OCR model and SQLite ship native code per ABI. Phones are 64-bit
-        // ARM, so the APK carries only that and stays small. An x86_64 emulator
-        // build passes -Pabis=arm64-v8a,x86_64.
-        ndk {
-            abiFilters += providers.gradleProperty("abis").getOrElse("arm64-v8a").split(',').map(String::trim)
-        }
+        // Blood compiles the core for 64-bit ARM alone, which every supported phone runs.
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     flavorDimensions += "channel"
@@ -110,14 +106,18 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    sourceSets.getByName("main") {
+        jniLibs.directories += rootProject.file("bindings/build/android").path
+        assets.directories += rootProject.file("core/build").path
+    }
+
     packaging {
+        // The core calls ONNX Runtime itself, so the APK leaves out its Java layer's library.
+        jniLibs.excludes += "**/libonnxruntime4j_jni.so"
         resources.excludes += setOf(
             "/META-INF/{AL2.0,LGPL2.1}",
             "/META-INF/LICENSE*",
             "/META-INF/NOTICE*",
-            // Kuromoji and its IPADIC model both ship these; the attribution
-            // lives in THIRD_PARTY_NOTICES.md.
-            "/META-INF/CONTRIBUTORS.md",
         )
     }
 
@@ -139,7 +139,7 @@ kotlin {
 }
 
 dependencies {
-    implementation(project(":dictionary"))
+    implementation(project(":bindings"))
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -158,12 +158,10 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.savedstate)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.datastore.preferences)
-    implementation(libs.androidx.sqlite.bundled)
     implementation(libs.androidx.splashscreen)
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.profileinstaller)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(project(":ocr"))
     implementation(libs.onnxruntime.android)
 
     testImplementation(libs.junit4)
@@ -177,6 +175,14 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.espresso.core)
     debugImplementation(libs.compose.ui.test.manifest)
+}
+
+tasks.configureEach {
+    if (name.startsWith("merge") && name.endsWith("JniLibFolders")) dependsOn(":bindings:androidLibrary")
+    // Lint reads the asset directories too.
+    if (name.startsWith("merge") && name.endsWith("Assets") || name.contains("lint", ignoreCase = true)) {
+        dependsOn(":bindings:tokenizerModel")
+    }
 }
 
 tasks.withType<Test>().configureEach {

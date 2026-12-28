@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import com.elianiva.jisholens.domain.Entry
-import com.elianiva.jisholens.domain.glossLines
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
 import com.elianiva.jisholens.ui.theme.Space
 import com.elianiva.jisholens.ui.theme.headword
@@ -24,7 +23,7 @@ import com.elianiva.jisholens.ui.theme.headword
 /** A word the reader has not met: a tap looks it up, and its seal files it as known already. */
 @Composable
 fun NewWordRow(entry: Entry, onOpen: (String) -> Unit, onKnown: (String) -> Unit, modifier: Modifier = Modifier) {
-    val gloss = remember(entry.termId) { glossLines(entry.glossary).firstOrNull().orEmpty() }
+    val gloss = entry.senses.firstOrNull().orEmpty()
     WordRow(entry.expression, entry.reading, gloss, onClick = { onOpen(entry.expression) }, modifier) {
         KnownMark(known = false, onToggle = { onKnown(entry.expression) }, contentDescription = "Known word ${entry.expression}")
     }

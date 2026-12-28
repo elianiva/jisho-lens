@@ -1,6 +1,6 @@
 package com.elianiva.jisholens.data
 
-import com.elianiva.jisholens.dictionary.DictionaryRecord
+import com.elianiva.jisholens.core.DictionaryRecord
 
 /** What a dictionary contributes to a lookup, which is also how the catalogue groups it. */
 enum class DictionaryKind(val label: String) {
@@ -222,8 +222,8 @@ object DictionaryCatalog {
         return when {
             (counts["kanji"] ?: 0) > 0 -> DictionaryKind.KANJI
             (counts["terms"] ?: 0) > 0 -> DictionaryKind.TERM
-            "pitch" in dictionary.termMetaModes -> DictionaryKind.PITCH
-            "freq" in dictionary.termMetaModes -> DictionaryKind.FREQUENCY
+            "pitch" in dictionary.modes -> DictionaryKind.PITCH
+            "freq" in dictionary.modes -> DictionaryKind.FREQUENCY
             (counts["kanjiMeta"] ?: 0) > 0 -> DictionaryKind.FREQUENCY
             else -> null
         }

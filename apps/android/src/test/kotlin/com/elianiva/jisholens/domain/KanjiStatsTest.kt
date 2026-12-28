@@ -1,8 +1,7 @@
 package com.elianiva.jisholens.domain
 
-import com.elianiva.jisholens.dictionary.KanjiResult
+import com.elianiva.jisholens.core.Kanji
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -42,15 +41,14 @@ class KanjiStatsTest {
 
     @Test
     fun `a kanji row splits readings and tags`() {
-        val detail = KanjiResult(
-            kanjiId = 1,
+        val detail = Kanji(
             dictionaryId = 2,
-            dictionaryTitle = "KANJIDIC",
+            dictionary = "KANJIDIC",
             character = "食",
             onyomi = "ショク ジキ",
             kunyomi = "く.う,た.べる",
             tags = "jouyou freq",
-            meanings = JsonArray(emptyList()),
+            meanings = "",
             stats = stats("""{"strokes":9}"""),
         ).toDetail(mapOf("freq" to "Frequency")::get)
         assertEquals(listOf("ショク", "ジキ"), detail.onyomi)

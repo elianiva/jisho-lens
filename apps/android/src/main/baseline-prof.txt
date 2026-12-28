@@ -14,5 +14,4 @@ HSPLcom/elianiva/jisholens/ui/screens/Search*;->**(**)**
 HSPLcom/elianiva/jisholens/ui/components/**;->**(**)**
 HSPLcom/elianiva/jisholens/ui/theme/**;->**(**)**
 HSPLcom/elianiva/jisholens/ui/navigation/**;->**(**)**
-HSPLcom/elianiva/jisholens/dictionary/**;->**(**)**
-HSPLcom/elianiva/jisholens/ocr/**;->**(**)**
+HSPLcom/elianiva/jisholens/core/**;->**(**)**

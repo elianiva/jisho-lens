@@ -3,12 +3,10 @@ package com.elianiva.jisholens.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Rect
-import com.elianiva.jisholens.dictionary.FtsText
-import com.elianiva.jisholens.ocr.OcrBox
-import com.elianiva.jisholens.ocr.OcrImage
-import com.elianiva.jisholens.ocr.OcrLine
-import com.elianiva.jisholens.ocr.OcrPage
-import com.elianiva.jisholens.ocr.PaddleOcr
+import com.elianiva.jisholens.core.Box
+import com.elianiva.jisholens.core.Line
+import com.elianiva.jisholens.core.Reader
+import com.elianiva.jisholens.domain.isJapanese
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
@@ -26,7 +24,7 @@ data class TextLineBox(
 )
 
 /** The line boxes of a page whose text is still being read. */
-class OcrBoxes internal constructor(val rects: List<Rect>, private val page: OcrPage) {
+class OcrBoxes internal constructor(val rects: List<Rect>, private val page: Reader.Page) {
     /** Reads the line at [index] of [rects] next. */
     fun prioritize(index: Int) = page.prioritize(index)
 }
@@ -37,7 +35,7 @@ class OcrBoxes internal constructor(val rects: List<Rect>, private val page: Ocr
  */
 class OcrEngine(private val context: Context, private val settings: SettingsRepository) {
     private val lock = Mutex()
-    private var engine: PaddleOcr? = null
+    private var engine: Reader? = null
     private var pixelCache: ByteBuffer? = null
 
     /** Reads every Japanese line of [bitmap], in reading order. */
@@ -58,14 +56,13 @@ class OcrEngine(private val context: Context, private val settings: SettingsRepo
             lock.withLock {
                 val ocr = engine ?: load().also { engine = it }
                 val job = coroutineContext.job
-                ocr.detect(image(bitmap), scale).use { page ->
-                    onBoxes(OcrBoxes(page.boxes.map { it.toRect() }, page))
-                    // The page stops handing out lines once the reader goes away, and the
-                    // lines already being read finish before the next page can start.
-                    page.recognize { index, line ->
-                        if (!job.isActive) page.cancel()
-                        onLine(index, line?.takeIf { it.text.any { c -> FtsText.isJapanese(c.code) } }?.toTextLineBox())
-                    }
+                val page = ocr.detect(pixels(bitmap), bitmap.width, bitmap.height, scale)
+                onBoxes(OcrBoxes(page.boxes.map { it.toRect() }, page))
+                // The page stops handing out lines once the reader goes away, and the
+                // lines already being read finish before the next page can start.
+                page.recognize { index, line ->
+                    if (!job.isActive) page.cancel()
+                    onLine(index, line?.takeIf { it.text.codePoints().anyMatch(::isJapanese) }?.toTextLineBox())
                 }
                 coroutineContext.ensureActive()
             }
@@ -73,7 +70,7 @@ class OcrEngine(private val context: Context, private val settings: SettingsRepo
     }
 
     /** The page as RGBA bytes. The lens reads the same screen size each time, so one buffer serves every read. */
-    private fun image(bitmap: Bitmap): OcrImage {
+    private fun pixels(bitmap: Bitmap): ByteBuffer {
         // Hardware bitmaps keep their pixels on the GPU, and only ARGB_8888 copies out as RGBA.
         val readable = if (bitmap.config != Bitmap.Config.ARGB_8888) bitmap.copy(Bitmap.Config.ARGB_8888, false) else bitmap
         val size = readable.width * readable.height * 4
@@ -82,7 +79,7 @@ class OcrEngine(private val context: Context, private val settings: SettingsRepo
         readable.copyPixelsToBuffer(buffer)
         buffer.rewind()
         if (readable !== bitmap) readable.recycle()
-        return OcrImage(bitmap.width, bitmap.height, buffer)
+        return buffer
     }
 
     /** Loads the models with a blank image, so the first real page does not pay for it. */
@@ -92,15 +89,14 @@ class OcrEngine(private val context: Context, private val settings: SettingsRepo
         blank.recycle()
     }
 
-    private fun load(): PaddleOcr {
+    private fun load(): Reader {
         val assets = context.assets
         fun bytes(name: String) = assets.open("ocr/$name").use { it.readBytes() }
-        val dictionary = assets.open("ocr/dict.txt").bufferedReader().useLines { it.toList() }
         val threads = Runtime.getRuntime().availableProcessors().coerceAtMost(4)
-        return PaddleOcr(bytes("det.onnx"), bytes("rec.onnx"), bytes("line.onnx"), dictionary, threads)
+        return Reader("libonnxruntime.so", bytes("det.onnx"), bytes("rec.onnx"), bytes("line.onnx"), bytes("dict.txt"), threads)
     }
 
-    private fun OcrLine.toTextLineBox() = TextLineBox(text, box.toRect(), characters.map { it.toRect() })
+    private fun Line.toTextLineBox() = TextLineBox(text, box.toRect(), characters.map { it.toRect() })
 
-    private fun OcrBox.toRect() = Rect(left, top, right, bottom)
+    private fun Box.toRect() = Rect(left, top, right, bottom)
 }
