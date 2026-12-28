@@ -1,0 +1,250 @@
+/// `jisho-dict`: import and query Yomitan dictionaries from a terminal.
+namespace jisho.cli
+
+@derive(cli.Command)
+priv struct Cli {
+    @cli.Command(default: "jisho_lens.db", value_name: "PATH", help: "Database file to read or write") priv db: str,
+    priv command: Command,
+}
+
+@derive(cli.Command)
+priv enum Command {
+    @cli.Command(help: "Import Yomitan archives")
+    Import {
+        @cli.Command(value_name: "NAME", help: "Display name for the imported dictionary") alias: Option<str>,
+        @cli.Command(help: "Compact the database file after importing") vacuum: bool,
+        @cli.Command(positional: true, value_name: "ZIP", help: "Yomitan archives") archives: Vec<str>,
+    },
+    @cli.Command(help: "List the imported dictionaries")
+    List { @cli.Command(help: "Print JSON") json: bool },
+    @cli.Command(help: "Remove a dictionary")
+    Remove { @cli.Command(positional: true, value_name: "DICTIONARY", help: "Id, title, or alias") dictionary: str },
+    @cli.Command(help: "Look up a word, conjugated or not")
+    Lookup {
+        @cli.Command(default: "50", value_name: "N", help: "Maximum number of results") limit: u64,
+        @cli.Command(help: "Print JSON") json: bool,
+        @cli.Command(default: "ipadic.bin", value_name: "PATH", help: "Tokenizer model") model: str,
+        @cli.Command(positional: true, value_name: "WORD", help: "Word to look up") words: Vec<str>,
+    },
+    @cli.Command(help: "Search expressions, readings, and glossaries")
+    Search {
+        @cli.Command(default: "50", value_name: "N", help: "Maximum number of results") limit: u64,
+        @cli.Command(help: "Print JSON") json: bool,
+        @cli.Command(positional: true, value_name: "TEXT", help: "Text to find") words: Vec<str>,
+    },
+    @cli.Command(help: "Look up a kanji, or find kanji by meaning")
+    Kanji {
+        @cli.Command(default: "50", value_name: "N", help: "Maximum number of results") limit: u64,
+        @cli.Command(help: "Print JSON") json: bool,
+        @cli.Command(positional: true, value_name: "TEXT", help: "Character or meaning") words: Vec<str>,
+    },
+}
+
+/// A failure with a message for the terminal.
+priv struct Fault { message: str }
+
+priv layer PrintProgress: jisho.yomitan.Progress needs { std.sys.Stdio } {
+    fn step(message: str) -> bool { std.sys.Stdio.eprintln(message); true }
+}
+
+priv fn open(path: str) -> bsqlite.Database needs { std.sys.Fs } fails { Fault, bsqlite.Error } {
+    let db = bsqlite.Database.open_rw(path)?
+    errdefer bsqlite.Database.close(move db)
+    try { jisho.db.ensure_schema(mut db)? } catch {
+        jisho.db.OtherLayout { .. } => fail Fault { message: "$path comes from another version; import the dictionaries into a new file" },
+        e => fail e,
+    }
+    db
+}
+
+/// Opens a file that must already exist.
+priv fn open_existing(path: str) -> bsqlite.Database needs { std.sys.Fs } fails { Fault, bsqlite.Error, std.sys.IoError } {
+    if !std.sys.Fs.exists(path)? { fail Fault { message: "$path does not exist; import a dictionary first" } }
+    open(path)?
+}
+
+priv fn print(line: str) needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys.Stdio.write_out("$line\n")? }
+
+priv fn import_all(path: str, archives: [str], alias: Option<str>, vacuum: bool) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { Fault, bsqlite.Error, std.sys.IoError } {
+    if archives.is_empty() { fail Fault { message: "give at least one Yomitan archive" } }
+    let db = open(path)?
+    defer bsqlite.Database.close(move db)
+    for archive in archives {
+        let data = std.bytes.Bytes.new()
+        std.sys.Fs.read_into(archive, mut data)?
+        let done = provide { PrintProgress } {
+            try { jisho.yomitan.import(mut db, data.view_of(), std.sys.Clock.wall().ns / 1000000)? } catch {
+                jisho.yomitan.FormatError { message } => fail Fault { message: "$archive: $message" },
+                jisho.yomitan.Cancelled { .. } => fail Fault { message: "$archive: cancelled" },
+                e => fail e,
+            }
+        }
+        if alias is .Some(name) { let _ = db.exec_params("UPDATE dictionaries SET alias = ? WHERE id = ?", [bsqlite.OwnedVal.text(name), .Int(done.id)])? }
+        let c = done.counts
+        print("Imported ${done.title}: ${c.terms} terms, ${c.kanji} kanji, ${c.term_meta} term metadata, ${c.tags} tags, ${c.media} media files")?
+    }
+    if vacuum { let _ = db.exec("VACUUM")? }
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct DictionaryOut { id: i64, title: str, alias: Option<str>, revision: str, format_version: i64, enabled: bool, priority: i64, import_date: i64, counts: CountsOut }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct CountsOut { terms: i64, term_meta: i64, kanji: i64, kanji_meta: i64, tags: i64, media: i64 }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct TermOut {
+    id: i64, dictionary: str, expression: str, reading: str, definition_tags: str, term_tags: str, rules: str,
+    score: f64, sequence: Option<i64>, glossary: str, deinflection: Option<FormOut>,
+}
+
+@derive(std.Json)
+priv struct FormOut { from: str, form: str, tags: Vec<str>, reasons: Vec<str> }
+
+@derive(std.Json)
+priv struct KanjiOut { id: i64, dictionary: str, character: str, onyomi: str, kunyomi: str, tags: str, meanings: str, stats: str }
+
+priv fn pad(text: str, width: u64) -> str {
+    let out = ""
+    std.text.push_pad_end(mut out, text, width, std.text.Char(32))
+    out
+}
+
+priv fn list(path: str, json: bool) needs { std.sys.Fs, std.sys.Stdio } fails { Fault, bsqlite.Error, std.sys.IoError } {
+    let db = open_existing(path)?
+    defer bsqlite.Database.close(move db)
+    let all = jisho.db.dictionaries(mut db)?
+    if json {
+        let out = [DictionaryOut {
+            id: d.id, title: d.title.clone(), alias: d.alias.clone(), revision: d.revision.clone(), format_version: d.format,
+            enabled: d.enabled, priority: d.priority, import_date: d.imported_at,
+            counts: CountsOut { terms: d.counts.terms, term_meta: d.counts.term_meta, kanji: d.counts.kanji, kanji_meta: d.counts.kanji_meta, tags: d.counts.tags, media: d.counts.media },
+        } for d in all]
+        print(std.json.encode(out))?
+        return
+    }
+    if all.is_empty() { print("No dictionaries imported")?; return }
+    print("${pad("ID", 5)}${pad("PRIORITY", 9)}${pad("ENABLED", 8)}${pad("TERMS", 10)}${pad("KANJI", 8)}TITLE")?
+    for d in all {
+        let revision = if d.revision.is_empty() { "" } else { " (${d.revision})" }
+        print("${pad("${d.id}", 5)}${pad("${d.priority}", 9)}${pad(if d.enabled { "yes" } else { "no" }, 8)}${pad("${d.counts.terms}", 10)}${pad("${d.counts.kanji}", 8)}${d.alias.clone() ?? d.title}$revision")?
+    }
+}
+
+priv fn remove(path: str, target: str) needs { std.sys.Fs, std.sys.Stdio } fails { Fault, bsqlite.Error, std.sys.IoError } {
+    let db = open_existing(path)?
+    defer bsqlite.Database.close(move db)
+    let all = jisho.db.dictionaries(mut db)?
+    // An id wins over a title, and a title over an alias.
+    for rank in 0..3 {
+        for d in all {
+            let name = if rank == 0 { "${d.id}" } else if rank == 1 { d.title.clone() } else { d.alias.clone() ?? "" }
+            if name != target { continue }
+            jisho.db.delete_dictionary(mut db, d.id)?
+            print("Removed ${d.title}")?
+            return
+        }
+    }
+    fail Fault { message: "no dictionary matches '$target'" }
+}
+
+priv fn print_terms(terms: [jisho.lookup.Term], json: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if json {
+        let out: Vec<TermOut> = []
+        for t in terms {
+            let deinflection: Option<FormOut> = .None
+            if t.form is .Some(f) { deinflection = .Some(FormOut { from: f.original.clone(), form: f.text.clone(), tags: f.tags.clone(), reasons: f.reasons.clone() }) }
+            out.push(TermOut {
+                id: t.id, dictionary: t.dictionary.clone(), expression: t.expression.clone(), reading: t.reading.clone(),
+                definition_tags: t.definition_tags.clone(), term_tags: t.term_tags.clone(), rules: t.rules.clone(),
+                score: t.score, sequence: t.sequence, glossary: t.glossary.clone(), deinflection,
+            })
+        }
+        print(std.json.encode(out))?
+        return
+    }
+    if terms.is_empty() { print("No results")? }
+    for t in terms {
+        let head = if t.reading == t.expression { t.expression.clone() } else { "${t.expression}【${t.reading}】" }
+        let details = [part.clone() for part in [t.dictionary.clone(), t.definition_tags.clone(), t.rules.clone()] if !part.is_empty()]
+        print("$head  (${std.text.join(details, ", ")})")?
+        print("  ${jisho.glossary.text(std.bytes.of_str(t.glossary))}")?
+        if t.form is .Some(f) { print("  deinflected from ${f.original}: ${std.text.join(f.reasons.clone(), " → ")}")? }
+    }
+}
+
+priv fn print_kanji(found: [jisho.lookup.Kanji], json: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if json {
+        let out = [KanjiOut {
+            id: k.id, dictionary: k.dictionary.clone(), character: k.character.clone(), onyomi: k.onyomi.clone(),
+            kunyomi: k.kunyomi.clone(), tags: k.tags.clone(), meanings: k.meanings.clone(), stats: k.stats.clone(),
+        } for k in found]
+        print(std.json.encode(out))?
+        return
+    }
+    if found.is_empty() { print("No results")? }
+    for k in found {
+        print("${k.character}  (${k.dictionary})")?
+        if !k.onyomi.is_empty() { print("  on: ${k.onyomi}")? }
+        if !k.kunyomi.is_empty() { print("  kun: ${k.kunyomi}")? }
+        if !k.tags.is_empty() { print("  ${k.tags}")? }
+        print("  ${jisho.glossary.text(std.bytes.of_str(k.meanings))}")?
+    }
+}
+
+priv fn query(words: Vec<str>) -> str fails { Fault } {
+    let text = std.text.join(words, " ")
+    if jisho.text.trimmed(text).is_empty() { fail Fault { message: "give a text to look up" } }
+    text
+}
+
+priv fn run(c: Cli) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { Fault, bsqlite.Error, std.sys.IoError } {
+    match c.command {
+        .Import { alias, vacuum, archives } => import_all(c.db, archives, alias, vacuum)?,
+        .List { json } => list(c.db, json)?,
+        .Remove { dictionary } => remove(c.db, dictionary)?,
+        .Lookup { limit, json, model, words } => {
+            let data = std.bytes.Bytes.new()
+            try { std.sys.Fs.read_into(model, mut data)? } catch {
+                _ => fail Fault { message: "cannot read the tokenizer model $model; pass its path with --model" },
+            }
+            if !jisho.token.is_model(data.view_of()) { fail Fault { message: "$model does not hold a tokenizer model" } }
+            let db = open_existing(c.db)?
+            defer bsqlite.Database.close(move db)
+            let l = jisho.lookup.Lookup.new()
+            print_terms(l.lookup(mut db, data.view_of(), query(words)?, limit)?, json)?
+        },
+        .Search { limit, json, words } => {
+            let db = open_existing(c.db)?
+            defer bsqlite.Database.close(move db)
+            let l = jisho.lookup.Lookup.new()
+            print_terms(l.search(mut db, query(words)?, limit)?, json)?
+        },
+        .Kanji { limit, json, words } => {
+            let db = open_existing(c.db)?
+            defer bsqlite.Database.close(move db)
+            let text = query(words)?
+            let single = jisho.text.trimmed(text).char_count() == 1
+            print_kanji(if single { jisho.lookup.kanji(mut db, text, limit)? } else { jisho.lookup.search_kanji(mut db, text, limit)? }, json)?
+        },
+    }
+}
+
+priv fn report(message: str) -> u8 needs { std.sys.Stdio } { std.sys.Stdio.eprintln("error: $message"); 1 }
+
+pub fn main() -> u8 {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.SystemProcess, std.sys.Clock.Live } {
+        std.sys.Process.ignore_sigpipe()
+        let raw = std.os.args_bytes()
+        let words = try { cli.decode_words(raw.view_of())? } catch { e => return cli.report(cli.refuse("error: ${e.message()}")) }
+        let c = try { cli.parse_versioned<Cli>("jisho-dict", "jisho-dict 0.1.0", words)? } catch { u => return cli.report(move u) }
+        try { run(c)?; 0u8 } catch {
+            Fault { message } => report(message),
+            std.sys.IoError { path, kind } => if kind is .BrokenPipe { 0u8 } else { report("$path: $kind") },
+            e => report(bsqlite.error_text(e)),
+        }
+    }
+}

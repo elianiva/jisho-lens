@@ -1,0 +1,7 @@
+/// `jisho-dict`: import and query Yomitan dictionaries from a terminal.
+Package {
+    name: "jisho.cli"
+    src: "."
+    entry: "jisho.cli.main"
+    deps: [Dep { name: "jisho", caps: [.Clock, .Fs, .Stdio] }, Dep { name: "bsqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] }]
+}
