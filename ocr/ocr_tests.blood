@@ -15,7 +15,7 @@ priv fn line(name: str, scale: f32, start: str) -> Line needs { Ort, std.sys.Fs,
     defer Engine.close(e)
     let picture = image.decode(std.sys.Fs.read("ocr/testdata/$name")?, image.Caps.default())?
     let page = Page { width: picture.w.to_u64(), height: picture.h.to_u64() }
-    for box in e.detect(picture.pixels, page, scale)? {
+    for box in e.detect(picture.pixels, page, scale)?.boxes {
         if e.read(picture.pixels, page, box)? is .Some(found) { if found.text.starts_with(start) { return found } }
     }
     fail Error { message: "no line starts with $start" }
@@ -44,6 +44,39 @@ test "a vertical column reads top to bottom, with boxes down the column" {
             // 猫, the fourth character, spans y 172 to 222 in the picture.
             let y = middle(found.characters[3].top, found.characters[3].bottom)
             assert y >= 172 && y <= 222
+        }
+    }
+}
+
+/// The picture turned `angle` radians clockwise in the middle of a white page, `side` pixels square.
+priv fn turned(pixels: [u8], page: Page, angle: f64, side: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.filled(side * side * 4, 255u8)
+    let (c, s) = (angle.cos(), angle.sin())
+    let middle = side.to_f64() / 2.0
+    for y in 0..side {
+        for x in 0..side {
+            let (dx, dy) = (x.to_f64() - middle, y.to_f64() - middle)
+            let (fx, fy) = (page.width.to_f64() / 2.0 + c * dx + s * dy, page.height.to_f64() / 2.0 - s * dx + c * dy)
+            if fx < 0.0 || fy < 0.0 || fx >= page.width.to_f64() || fy >= page.height.to_f64() { continue }
+            let from = (fy.to_u64() * page.width + fx.to_u64()) * 4
+            for i in 0..4u64 { out[(y * side + x) * 4 + i] = pixels[from + i] }
+        }
+    }
+    out
+}
+
+test "a page that leans tells which way and how far, for rows and for columns" {
+    provide { Ort, std.sys.SystemFs, std.sys.SystemEnv } {
+        let e = engine()?
+        defer Engine.close(e)
+        for name in ["horizontal.png", "vertical.png"] {
+            let picture = image.decode(std.sys.Fs.read("ocr/testdata/$name")?, image.Caps.default())?
+            let page = Page { width: picture.w.to_u64(), height: picture.h.to_u64() }
+            let side: u64 = 960
+            for angle in [0.0f64, 0.12, -0.2] {
+                let tilt = e.detect(turned(picture.pixels, page, angle, side), Page { width: side, height: side }, 1.0)?.tilt.to_f64()
+                assert (tilt - angle).abs() < 0.02
+            }
         }
     }
 }

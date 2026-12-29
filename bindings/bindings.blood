@@ -356,16 +356,21 @@ pub fn reader_open(ctx: u64, library: [u8], det: [u8], rec: [u8], line: [u8], ch
     }
 }
 
-/// Answers the boxes of the lines on a page, in reading order.
+/// Answers the boxes of the lines on a page, in reading order, and how far the page leans.
 @export("jisho_reader_detect")
 pub fn reader_detect(ctx: u64, handle: u64, rgba: [u8], width: u64, height: u64, scale: f32) {
     provide { Host, jisho.ocr.Ort } {
         with_engine(ctx, handle) { e =>
             try {
                 let w = std.json.Writer.new()
+                let found = e.detect(rgba, jisho.ocr.Page { width, height }, scale)?
+                w.begin_object()
+                w.field_f64("tilt", found.tilt.to_f64())
+                w.key("boxes")
                 w.begin_array()
-                for b in e.detect(rgba, jisho.ocr.Page { width, height }, scale)? { put_box(mut w, b) }
+                for b in found.boxes { put_box(mut w, b) }
                 w.end_array()
+                w.end_object()
                 .Ok(w)
             } catch { e => .Err(e) }
         }

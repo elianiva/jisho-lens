@@ -30,6 +30,9 @@ pub struct Page { pub width: u64, pub height: u64 }
 /// One line of text, with one box per character.
 pub struct Line { pub text: str, pub box: Box, pub characters: Vec<Box>, pub vertical: bool }
 
+/// The lines of a page in reading order, and how far they lean: `tilt` radians clockwise.
+pub struct Found { pub boxes: Vec<Box>, pub tilt: f32 }
+
 /// The three loaded models and the characters that the recognizer's classes stand for. Several
 /// threads can read lines with one engine. Call `close` after the last of them.
 pub struct Engine { priv raw: u64, priv characters: Vec<str> }
@@ -68,9 +71,9 @@ pub fn Engine.close(e: Engine) needs { Ort } { Ort.close(e.raw) }
 priv fn round(v: f32) -> i64 { (v + 0.5).floor().to_i64() }
 priv fn clamp(v: i64, high: u64) -> i64 { std.num.max(0i64, std.num.min(v, high.to_i64())) }
 
-/// Finds the lines of a page in reading order. The detector sees the page at `scale` of its size.
+/// Finds the lines of a page in reading order, and how far the page leans. The detector sees the page at `scale` of its size.
 /// Screen text is sharp, so half scale still finds it and takes about a third of the time.
-pub fn Engine.detect(e: Engine, rgba: [u8], page: Page, scale: f32) -> Vec<Box> needs { Ort } fails { Error } {
+pub fn Engine.detect(e: Engine, rgba: [u8], page: Page, scale: f32) -> Found needs { Ort } fails { Error } {
     let (pw, ph) = (page.width.to_f32(), page.height.to_f32())
     let ratio = std.num.min(scale, MAX_SIDE / std.num.max(pw, ph))
     let w = std.num.max(32i64, round(pw * ratio / 32.0) * 32).to_u64()
@@ -78,17 +81,20 @@ pub fn Engine.detect(e: Engine, rgba: [u8], page: Page, scale: f32) -> Vec<Box> 
     let map: Vec<f32> = Vec.filled(w * h, 0.0)
     let why: [u8; 512] = [0u8; 512]
     if Ort.detect(e.raw, rgba, page.width.to_i64(), page.height.to_i64(), w.to_i64(), h.to_i64(), mut map, mut why) == 0 { fail reason(why) }
-    reading_order(regions(map, w, h, page))
+    let found = regions(map, w, h, page)
+    Found { boxes: reading_order(found.boxes), tilt: found.tilt }
 }
 
 /// Each connected region above `THRESH` becomes one line box, as in PaddleOCR's DBPostProcess.
-priv fn regions(map: [f32], w: u64, h: u64, page: Page) -> Vec<Box> {
+priv fn regions(map: [f32], w: u64, h: u64, page: Page) -> Found {
     let seen: Vec<bool> = Vec.filled(w * h, false)
     let stack: Vec<u64> = []
     let boxes: Vec<Box> = []
+    let leans: Vec<Lean> = []
     for start in 0..w * h {
         if seen[start] || map[start] <= THRESH { continue }
         let (x0, y0, x1, y1) = (w, h, 0u64, 0u64)
+        let (n, sx, sy, sxx, syy, sxy) = (0f64, 0f64, 0f64, 0f64, 0f64, 0f64)
         stack.push(start)
         seen[start] = true
         while !stack.is_empty() {
@@ -99,6 +105,13 @@ priv fn regions(map: [f32], w: u64, h: u64, page: Page) -> Vec<Box> {
             x1 = std.num.max(x1, x)
             y0 = std.num.min(y0, y)
             y1 = std.num.max(y1, y)
+            let (px, py) = (x.to_f64(), y.to_f64())
+            n += 1.0
+            sx += px
+            sy += py
+            sxx += px * px
+            syy += py * py
+            sxy += px * py
             for ny in (if y == 0 { 0 } else { y - 1 })..std.num.min(y + 2, h) {
                 for nx in (if x == 0 { 0 } else { x - 1 })..std.num.min(x + 2, w) {
                     let n = ny * w + nx
@@ -107,6 +120,8 @@ priv fn regions(map: [f32], w: u64, h: u64, page: Page) -> Vec<Box> {
             }
         }
         if std.num.min(x1 - x0, y1 - y0) < MIN_SIZE { continue }
+        // Before the score, because the upright box of a leaning line is mostly empty and fails it.
+        if lean(sxx / n - sx / n * (sx / n), syy / n - sy / n * (sy / n), sxy / n - sx / n * (sy / n)) is .Some(l) { leans.push(l) }
         let sum: f32 = 0.0
         for y in y0..y1 + 1 { for x in x0..x1 + 1 { sum += map[y * w + x] } }
         if sum / ((x1 - x0 + 1) * (y1 - y0 + 1)).to_f32() < BOX_THRESH { continue }
@@ -120,7 +135,37 @@ priv fn regions(map: [f32], w: u64, h: u64, page: Page) -> Vec<Box> {
         })
         if boxes.len() >= MAX_BOXES { break }
     }
-    boxes
+    Found { boxes, tilt: middle_lean(leans) }
+}
+
+/// How far one line leans, and how long it is.
+@derive(Copy)
+priv struct Lean { angle: f64, length: f64 }
+
+/// The lean of a region with this spread. A region that is not at least three times as long as it
+/// is thick has no clear direction. A steep one is a vertical line, which leans from upright.
+priv fn lean(xx: f64, yy: f64, xy: f64) -> Option<Lean> {
+    let middle = (xx + yy) / 2.0
+    let apart = ((xx - yy) * (xx - yy) / 4.0 + xy * xy).sqrt()
+    if middle + apart < 9.0 * (middle - apart) { return .None }
+    let quarter = std.f64.atan2(1.0, 0.0)
+    let angle = std.f64.atan2(2.0 * xy, xx - yy) / 2.0
+    if angle > quarter / 2.0 { angle -= quarter } else if angle < -quarter / 2.0 { angle += quarter }
+    .Some(Lean { angle, length: (middle + apart).sqrt() })
+}
+
+/// The lean that half of the text, by length, stays under, so one stray line does not tilt the page.
+priv fn middle_lean(leans: [Lean]) -> f32 {
+    let sorted = [l for l in leans]
+    sorted.sort_by { a, b => (a.angle * 1000000.0).to_i64().cmp((b.angle * 1000000.0).to_i64()) }
+    let total: f64 = 0.0
+    for l in sorted { total += l.length }
+    let under: f64 = 0.0
+    for l in sorted {
+        under += l.length
+        if under * 2.0 >= total { return l.angle.to_f32() }
+    }
+    0.0
 }
 
 /// Top to bottom, then left to right among boxes on about the same row: a box within

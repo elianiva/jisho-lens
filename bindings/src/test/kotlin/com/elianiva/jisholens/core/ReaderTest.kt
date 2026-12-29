@@ -53,6 +53,16 @@ class ReaderTest {
         assertEquals(listOf(last) + (0 until last), order)
     }
 
+    @Test
+    fun `only the selected lines are read, in the order given`() = open(threads = 1).use { reader ->
+        val page = reader.page("vertical.png", 0.5f)
+        val wanted = listOf(page.boxes.lastIndex, 0)
+        page.select(wanted)
+        val order = ArrayList<Int>()
+        page.recognize { index, _ -> order += index }
+        assertEquals(wanted, order)
+    }
+
     private companion object {
         /** The library out of ONNX Runtime's JVM artifact. */
         val runtime: String by lazy {

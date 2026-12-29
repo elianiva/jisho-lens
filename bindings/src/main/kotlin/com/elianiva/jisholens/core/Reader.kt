@@ -33,8 +33,8 @@ class Reader(library: String, det: ByteArray, rec: ByteArray, line: ByteArray, c
      */
     fun detect(rgba: ByteBuffer, width: Int, height: Int, scale: Float = 1f): Page {
         require(rgba.isDirect && rgba.capacity() == width * height * 4) { "the pixels do not fill a direct buffer" }
-        val boxes = Json.decodeFromString<List<List<Int>>>(body(Native.readerDetect(handle, rgba, width, height, scale)).decodeToString())
-        return Page(boxes.map(::box), rgba, width, height)
+        val found = Json.decodeFromString<PageAnswer>(body(Native.readerDetect(handle, rgba, width, height, scale)).decodeToString())
+        return Page(found.boxes.map(::box), found.tilt, rgba, width, height)
     }
 
     override fun close() {
@@ -46,6 +46,8 @@ class Reader(library: String, det: ByteArray, rec: ByteArray, line: ByteArray, c
     inner class Page internal constructor(
         /** The line boxes in reading order. Callbacks name a line by its index here. */
         val boxes: List<Box>,
+        /** How far the text leans, in radians clockwise. */
+        val tilt: Float,
         private val rgba: ByteBuffer,
         private val width: Int,
         private val height: Int,
@@ -59,13 +61,19 @@ class Reader(library: String, det: ByteArray, rec: ByteArray, line: ByteArray, c
         /** Reads line [index] next, ahead of the reading order, if it is still waiting. */
         fun prioritize(index: Int) = synchronized(pending) { focus = index }
 
+        /** Reads only the lines [indices], in that order. Call it before [recognize]. */
+        fun select(indices: List<Int>) = synchronized(pending) {
+            pending.clear()
+            pending += indices
+        }
+
         /** Stops handing out lines. The lines already being read finish. */
         fun cancel() {
             cancelled = true
         }
 
         /**
-         * Reads every line and blocks until all are done or the page is cancelled. [onLine] gets
+         * Reads every selected line and blocks until all are done or the page is cancelled. [onLine] gets
          * each line as it finishes, from any of the reading threads, with null for a line that
          * holds no text.
          */

@@ -133,7 +133,7 @@ priv fn recognize(e: jisho.ocr.Engine, picture: image.Image) -> Vec<jisho.ocr.Li
     let page = jisho.ocr.Page { width: picture.w.to_u64(), height: picture.h.to_u64() }
     let scale: f32 = if page.width * page.height > 1500000u64 { 0.5 } else { 1.0 }
     let lines: Vec<jisho.ocr.Line> = []
-    for box in e.detect(picture.pixels, page, scale)? {
+    for box in e.detect(picture.pixels, page, scale)?.boxes {
         if e.read(picture.pixels, page, box)? is .Some(line) { if !line.text.trim().is_empty() { lines.push(move line) } }
     }
     lines

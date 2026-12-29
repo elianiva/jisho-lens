@@ -98,3 +98,6 @@ internal data class Request(
 
 @Serializable
 internal data class LineAnswer(val text: String, val vertical: Boolean, val characters: List<List<Int>>)
+
+@Serializable
+internal data class PageAnswer(val tilt: Float, val boxes: List<List<Int>>)
