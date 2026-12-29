@@ -50,10 +50,10 @@ ONNXRUNTIME_LIB=ocr/build/libonnxruntime.so ~/blood/blood test
 ./gradlew :app:lintStableRelease
 ```
 
-`blood test` covers `core/` and `ocr/`. `runtime.sh` downloads ONNX Runtime for
-the tests of `ocr/` on Linux. On a Mac, download version 1.32 and name its library
-in `ONNXRUNTIME_LIB`. No test needs a device, and CI runs them all on every pull
-request.
+`blood test` covers `core/`, `ocr/`, and `apps/desktop/`. `runtime.sh` downloads
+ONNX Runtime for Linux on x86_64 and macOS on Apple silicon; on a Mac, name
+`ocr/build/libonnxruntime.dylib` in `ONNXRUNTIME_LIB`. No test needs a device, and
+CI runs them all on every pull request, each package in a job of its own.
 
 ### Screenshots
 

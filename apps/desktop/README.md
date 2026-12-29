@@ -52,7 +52,9 @@ apps/desktop/fonts.sh          # Zen Maru Gothic, build/fonts
 ./build/desktop/jisho-lens
 ```
 
-The lens needs ONNX Runtime 1.32 in `ocr/build`. On Linux, `ocr/scripts/runtime.sh` downloads it. On a Mac, download the `onnxruntime-osx-arm64-1.32.0` release from GitHub and copy its `libonnxruntime.dylib` to `ocr/build/`.
+The lens needs ONNX Runtime 1.32 in `ocr/build`, which `ocr/scripts/runtime.sh` downloads on Linux and on a Mac.
+
+`apps/desktop/bundle.sh VERSION DIR` builds `Jisho Lens.app` with everything it needs inside and zips it into `DIR`. Each release publishes that zip. It has an ad hoc signature, not a Developer ID, so the first time you open it, Control-click it and choose Open.
 
 The app keeps its database and settings in `~/Library/Application Support/Jisho Lens` on macOS and `~/.local/share/jisho-lens` on Linux. Pass `--db PATH` to open another database. Import Yomitan `.zip` dictionaries from the dictionaries screen.
 
@@ -74,7 +76,7 @@ ONNXRUNTIME_LIB=ocr/build/libonnxruntime.dylib ~/blood/blood test apps/desktop
 
 | | macOS | Linux | Windows |
 | --- | --- | --- | --- |
-| Build and run | Tested on macOS 27, Xcode 27.3 | Tested on Wayland with software Vulkan | Not tested |
+| Build and run | Tested on macOS 27, Xcode 27.3; CI builds on macOS 26 | Tested on Wayland with software Vulkan | Not tested |
 | Hover lookup | Works | No global pointer on Wayland | Not built |
 | ⌃⌥J and ⌃⌥L | Work | `ui` has no global keys | Not tested |
 | Lens | Works, with `screencapture` | Works, with `grim` on wlroots compositors | No capture yet |

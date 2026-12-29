@@ -1,5 +1,6 @@
-# Push a tag such as v1.2.3 to build the signed stable APK and app bundle and
-# publish them as a GitHub release for that tag. A tag such as v1.2.3-rc.1
+# Push a tag such as v1.2.3 to build the signed stable APK and app bundle, and
+# the macOS desktop app, and publish them as a GitHub release for that tag. The
+# Android and macOS builds run at the same time. A tag such as v1.2.3-rc.1
 # publishes a pre-release. The tag names the version, so the artifact and its
 # release always agree.
 #
@@ -166,6 +167,23 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  desktop:
+    needs: gate
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-blood
+      - name: Build the app
+        env:
+          VERSION: ${{ needs.gate.outputs.version }}
+        run: apps/desktop/bundle.sh "$VERSION" dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-desktop-${{ needs.gate.outputs.version }}
+          path: dist/*.zip
+          if-no-files-found: error
+
   release:
     # A re-run of this job alone keeps the gate's old result, so the owner check
     # runs again here, for the user who started the re-run.
@@ -173,7 +191,7 @@ jobs:
       github.repository_owner == 'elianiva' &&
       github.actor == 'elianiva' &&
       github.triggering_actor == 'elianiva'
-    needs: [gate, build]
+    needs: [gate, build, desktop]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -184,8 +202,9 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: release-${{ needs.gate.outputs.version }}
+          pattern: release-*${{ needs.gate.outputs.version }}
           path: dist
+          merge-multiple: true
       - name: Checksums
         run: |
           cd dist

@@ -1,0 +1,14 @@
+name: Set up Blood
+description: The Blood compiler that workspace.blood pins, in ~/blood, and the packages that package.lock pins. Check out the repository first.
+
+runs:
+  using: composite
+  steps:
+    # The install script names the version and its checksums, so a new pin is a new key.
+    - uses: actions/cache@v6
+      with:
+        path: ~/blood
+        key: blood-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/install-blood.sh') }}
+    - name: Install Blood
+      shell: bash
+      run: tools/install-blood.sh

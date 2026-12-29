@@ -1,5 +1,6 @@
-# Checks every change before it can release. Each check is a job of its own, so
-# they all run at the same time and a slow one does not hold up the rest. A tag
+# Checks every change before it can release. Each check is a job of its own, and
+# each Blood package tests in its own job, so they all run at the same time and a
+# slow one does not hold up the rest. A tag
 # push skips this workflow: the release workflow publishes a tag only after the
 # CI run on the tag's commit has passed.
 #
@@ -48,25 +49,75 @@ jobs:
       - name: Test
         run: ./gradlew :app:testPreviewDebugUnitTest --console=plain
 
-  core:
-    name: Core tests
+  # Each Blood package tests in a job of its own. The tokenizer model and ONNX
+  # Runtime are small downloads, so every job fetches them instead of waiting on
+  # one that shares them.
+  blood:
+    name: Blood tests (${{ matrix.member }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        member: [core, ocr, apps/desktop]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-blood
+      - name: Download the tokenizer model and ONNX Runtime
+        run: |
+          core/tools/model.sh
+          ocr/scripts/runtime.sh
+      - name: Test
+        env:
+          ONNXRUNTIME_LIB: ocr/build/libonnxruntime.so
+          MEMBER: ${{ matrix.member }}
+        run: ~/blood/blood test "$MEMBER"
+
+  bindings:
+    name: Kotlin bindings
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-android
-      - name: Download the tokenizer model and ONNX Runtime
+      - name: Test the Kotlin bindings
+        run: ./gradlew :bindings:test --console=plain
+
+  cli:
+    name: Command-line tool
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-blood
+      - name: Build
+        run: ~/blood/blood build jisho.cli.main -o "$RUNNER_TEMP/jisho-dict"
+
+  # The desktop app's hover lookup, hotkeys, and lens are macOS code, so it tests
+  # and builds on an Apple silicon runner too, and keeps the app it built.
+  desktop:
+    name: Desktop app (macOS)
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-blood
+      - name: Download the tokenizer model, ONNX Runtime, and the headword font
         run: |
           core/tools/model.sh
           ocr/scripts/runtime.sh
-      - name: Test the core and OCR
+          apps/desktop/fonts.sh
+      - name: Test
         env:
-          ONNXRUNTIME_LIB: ocr/build/libonnxruntime.so
-        run: ~/blood/blood test
-      - name: Test the Kotlin bindings
-        run: ./gradlew :bindings:test --console=plain
-      - name: Build the command-line tool
-        run: ~/blood/blood build jisho.cli.main -o "$RUNNER_TEMP/jisho-dict"
+          ONNXRUNTIME_LIB: ocr/build/libonnxruntime.dylib
+        run: ~/blood/blood test apps/desktop
+      - name: Build the app
+        run: apps/desktop/bundle.sh "0.0.0-ci" dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-macos
+          path: dist/*.zip
+          if-no-files-found: error
 
   screenshots:
     name: Screenshot tests
@@ -138,20 +189,19 @@ jobs:
   checks:
     name: All checks
     if: always()
-    needs: [lint, test, core, screenshots, build, workflows]
+    needs: [lint, test, blood, bindings, cli, desktop, screenshots, build, workflows]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: All checks must pass
+        env:
+          # Each result is success, failure, cancelled, or skipped.
+          RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          # needs.<job>.result is success, failure, cancelled, or skipped.
-          if [ "${{ needs.lint.result }}" != "success" ] || \
-             [ "${{ needs.test.result }}" != "success" ] || \
-             [ "${{ needs.core.result }}" != "success" ] || \
-             [ "${{ needs.screenshots.result }}" != "success" ] || \
-             [ "${{ needs.build.result }}" != "success" ] || \
-             [ "${{ needs.workflows.result }}" != "success" ]; then
-            echo "One or more checks failed."
-            exit 1
-          fi
+          for result in $RESULTS; do
+            if [ "$result" != "success" ]; then
+              echo "One or more checks did not pass: $RESULTS"
+              exit 1
+            fi
+          done
           echo "All checks passed."
