@@ -6,9 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-29
+
 ### Added
 
-- read Japanese on macOS with the new desktop app in `apps/desktop`. Hold ⇧, or ⌥ if you choose it in Settings, over a word in any app to see its entry, press ⌃⌥L to read a whole screen such as a manga page, or press ⌃⌥J to look up what you copied
+- read Japanese on macOS with the new desktop app. Download `jisho-lens-3.1.0-macos-arm64.zip`, open Jisho Lens, and import your Yomitan dictionaries. Hold ⇧, or ⌥ if you choose it in Settings, over a word in any app to see its entry, press ⌃⌥L to read a whole screen such as a manga page, or press ⌃⌥J to look up what you copied
+- see how an inflected word was built on the desktop, one nested box per step from 食べる to 食べさせられた, with what each step means
+- let the desktop app follow the macOS appearance, or pin it to Day or Night in Settings
 
 ## [3.0.0] - 2026-12-28
 
