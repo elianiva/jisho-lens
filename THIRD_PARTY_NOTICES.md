@@ -145,8 +145,10 @@ removes the recognizer's output classes for characters Japanese text does not
 use, with their rows of the last layer's weights and the matching lines of
 `dict.txt`. It also adds resizing and normalizing steps in front of the
 detector, and writes `line.onnx`, which cuts one line out of the page for the
-recognizer. The other weights are unchanged. PaddleOCR is licensed under the
-Apache License, Version 2.0.
+recognizer. `ocr/scripts/fuse.py` multiplies the scales, offsets, and batch
+norms around each convolution into its weights, which changes the outputs only
+by float rounding. The other weights are unchanged. PaddleOCR is licensed under
+the Apache License, Version 2.0.
 
 ## ONNX Runtime
 

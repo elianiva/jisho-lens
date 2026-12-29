@@ -68,7 +68,7 @@ def pack_det():
 def make_line():
     reverse = helper.make_graph(
         [
-            helper.make_node("Transpose", ["normal"], ["turned"], perm=[0, 3, 2, 1]),
+            helper.make_node("Transpose", ["float"], ["turned"], perm=[0, 3, 2, 1]),
             const("rs", np.array([-1], np.int64)),
             const("re", np.array([np.iinfo(np.int64).min], np.int64)),
             const("ra", np.array([2], np.int64)),
@@ -79,7 +79,7 @@ def make_line():
         [helper.make_tensor_value_info("upright", TensorProto.FLOAT, None)],
     )
     straight = helper.make_graph(
-        [helper.make_node("Transpose", ["normal"], ["upright"], perm=[0, 3, 1, 2])],
+        [helper.make_node("Transpose", ["float"], ["upright"], perm=[0, 3, 1, 2])],
         "horizontal",
         [],
         [helper.make_tensor_value_info("upright", TensorProto.FLOAT, None)],
@@ -92,14 +92,15 @@ def make_line():
         helper.make_node("Concat", ["one", "size", "four"], ["sizes"], axis=0),
         resize("crop", "sizes", "resized"),
         helper.make_node("Cast", ["resized"], ["float"], to=TensorProto.FLOAT),
+        helper.make_node("If", ["vertical"], ["upright"], then_branch=reverse, else_branch=straight),
+        # After the transpose, where a channel is one block to copy instead of every fourth number.
         const("bgr_index", np.array([2, 1, 0], np.int64)),
-        helper.make_node("Gather", ["float", "bgr_index"], ["bgr"], axis=3),
+        helper.make_node("Gather", ["upright", "bgr_index"], ["bgr"], axis=1),
         const("scale", np.array(1 / 127.5, np.float32)),
         const("minus_one", np.array(-1, np.float32)),
         helper.make_node("Mul", ["bgr", "scale"], ["scaled"]),
         helper.make_node("Add", ["scaled", "minus_one"], ["normal"]),
-        helper.make_node("If", ["vertical"], ["upright"], then_branch=reverse, else_branch=straight),
-        helper.make_node("Pad", ["upright", "pads"], ["line"], mode="constant"),
+        helper.make_node("Pad", ["normal", "pads"], ["line"], mode="constant"),
     ]
     graph = helper.make_graph(
         nodes,
@@ -143,7 +144,9 @@ def prune_rec():
         labels.pop()
     model = onnx.load(path)
     graph = model.graph
-    weight = next(n for n in graph.node if n.op_type == "Constant" and n.output[0] == "linear_8.w_0")
+    weight = next((n for n in graph.node if n.op_type == "Constant" and n.output[0] == "linear_8.w_0"), None)
+    if weight is None:
+        return print("rec.onnx is already fused")
     bias = next(n for n in graph.node if n.op_type == "Constant" and n.output[0] == "linear_8.b_0")
     w = numpy_helper.to_array(weight.attribute[0].t)
     b = numpy_helper.to_array(bias.attribute[0].t)

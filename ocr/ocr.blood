@@ -45,7 +45,8 @@ priv const MIN_SIZE: u64 = 3
 priv const MAX_BOXES: u64 = 1000
 priv const ROW_TOLERANCE: i64 = 10
 priv const STRIP_HEIGHT: i64 = 48
-priv const STRIP_MIN: i64 = 320
+/// PaddleOCR pads to 320. At 240 short lines read just as well, and below that more of them are misread.
+priv const STRIP_MIN: i64 = 240
 priv const STRIP_MAX: i64 = 3200
 
 priv fn reason(buffer: [u8]) -> Error {
