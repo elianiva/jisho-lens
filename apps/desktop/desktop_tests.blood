@@ -310,3 +310,30 @@ test "part-of-speech codes become the kana a verb moves through and its particle
     assert study.endings.is_empty() && study.noun && study.forms == ["する"]
     assert lead_end("to live on (e.g. a salary, a pension), to live off") == 37
 }
+
+test "an imported dictionary matches the catalog entry with the longest title prefix" {
+    let list = sources()
+    let kanji = source_for(list, "Jiten (Kanji) [2026-11-01]") ?? 99
+    let words = source_for(list, "Jiten [2026-11-01]") ?? 99
+    assert list[kanji].id == "jiten-kanji"
+    assert list[words].id == "jiten"
+    assert source_for(list, "My own glossary") is .None
+    let books = [Book { id: 1, title: "Jiten (Kanji) [2026-11-01]", enabled: true, terms: 0, kanji: 0, meta: 9 }]
+    assert installed(list, books, "jiten-kanji")
+    assert !installed(list, books, "jiten")
+}
+
+test "a size reads in whole megabytes, or kilobytes under one" {
+    assert size_text(38831822) == "37 MB"
+    assert size_text(721032) == "704 KB"
+    assert size_text(300) == "1 KB"
+}
+
+test "a download fills nine tenths of its bar, and adding it the rest" {
+    let f = Fetching { id: "jmdict", path: "", bytes: 1000, state: Fetch.Downloading { got: 500 } }
+    assert f.progress() > 0.44 && f.progress() < 0.46
+    let over = Fetching { id: "jmdict", path: "", bytes: 1000, state: Fetch.Downloading { got: 5000 } }
+    assert over.progress() <= 0.9
+    let adding = Fetching { id: "jmdict", path: "", bytes: 1000, state: Fetch.Adding { message: "Writing terms" } }
+    assert adding.progress() > 0.9
+}

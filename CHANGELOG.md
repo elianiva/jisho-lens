@@ -9,6 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - find the desktop app by its cat-paw icon in the Dock, Finder, and Launchpad
+- add dictionaries on the desktop from the Library catalog, as on Android: download the starter set in one click, or pick Jitendex, JMnedict, Wadoku Pitch Accent, and the rest one at a time
+- watch the desktop app move as the Android app does: the tab loaf slides, the switches' cats wake up, the theme circles grow ears, and new cards fade in
+
+### Fixed
+
+- quit the desktop app with ⌘Q or Quit in its menu
 
 ## [3.1.0] - 2026-12-29
 

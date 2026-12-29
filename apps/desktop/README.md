@@ -5,7 +5,8 @@ A desktop app for reading Japanese on the computer. It calls `core` and `ocr` di
 The app has four parts:
 
 - Hover lookup works like Yomitan: hold ⇧ (or ⌥, chosen in Settings) and point at a word in any app, and a small card shows its entry. The card follows the pointer from word to word and never takes focus. It closes when you move away, click elsewhere, or press Esc.
-- The reader window keeps the lines you read in a column on the left and shows the entries for the word you pick on the right. It also holds the dictionary list and the settings.
+- The reader window keeps the lines you read in a column on the left and shows the entries for the word you pick on the right. Its Library tab lists your dictionaries and the catalog, and its Settings tab holds the look and the keys.
+- The Library catalog offers the same dictionaries as the Android app. The app downloads a dictionary with the system's `curl` when its publisher allows that, and adds it. For BCCWJ and JPDB, whose terms don't allow it, the app opens the publisher's page so you can get the file and import it.
 - The quick panel floats in the top-right corner of the screen. Press ⌃⌥J, or copy Japanese text while the clipboard watcher runs, and the panel shows the first word. It does not take focus from the app you read in.
 - The lens freezes the whole screen under the pointer and finds every line with OCR, like the screen scan in the Android app. Use it for a manga page or a video frame. Press ⌃⌥L or click Scan in the rail.
 
@@ -56,7 +57,7 @@ The lens needs ONNX Runtime 1.32 in `ocr/build`, which `ocr/scripts/runtime.sh` 
 
 `apps/desktop/bundle.sh VERSION DIR` builds `Jisho Lens.app` with everything it needs inside and zips it into `DIR`. Each release publishes that zip. It has an ad hoc signature, not a Developer ID, so the first time you open it, Control-click it and choose Open.
 
-The app keeps its database and settings in `~/Library/Application Support/Jisho Lens` on macOS and `~/.local/share/jisho-lens` on Linux. Pass `--db PATH` to open another database. Import Yomitan `.zip` dictionaries from the dictionaries screen.
+The app keeps its database and settings in `~/Library/Application Support/Jisho Lens` on macOS and `~/.local/share/jisho-lens` on Linux. Pass `--db PATH` to open another database. Add dictionaries from the Library tab's catalog, or import a Yomitan `.zip` file there.
 
 The app looks for the word model, the OCR models, ONNX Runtime, and the fonts in `JISHO_LENS_RESOURCES`, then in `../Resources` and `resources` beside the program, then in the repository.
 
@@ -83,6 +84,7 @@ ONNXRUNTIME_LIB=ocr/build/libonnxruntime.dylib ~/blood/blood test apps/desktop
 | Clipboard watcher | Works | Works | Not tested |
 | Japanese input in the search field | Works | `ui` has no input method on Wayland | Not tested |
 | Import button with a file dialog | Works | Type the path instead | Not tested |
+| Catalog downloads | Work, with `curl` | Work, with `curl` | Not tested |
 
 macOS needs Xcode Command Line Tools 16.3 or later. The first lens asks for the Screen Recording permission. An unsigned build changes its signature on every build, so macOS may ask for both permissions again after a rebuild.
 

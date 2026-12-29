@@ -1,0 +1,161 @@
+/// The dictionaries a reader can add, as the Android app's `DictionaryCatalog` lists them.
+namespace jisho.desktop
+
+/// What a dictionary adds to a lookup, which is also how the catalog groups it.
+@derive(Copy, Eq)
+pub enum Kind { Term, Kanji, Frequency, Pitch, Names, Special }
+
+pub fn Kind.label(k: Kind) -> str {
+    match k { Kind.Term => "Terms", Kind.Kanji => "Kanji", Kind.Frequency => "Frequency", Kind.Pitch => "Pitch", Kind.Names => "Names", Kind.Special => "Specialised" }
+}
+
+/// The catalog's sections, in the order a reader browses them.
+pub const GROUPS: u64 = 5
+
+pub fn group_name(g: u64) -> str {
+    match g { 0 => "Term dictionaries", 1 => "Kanji dictionaries", 2 => "Frequency dictionaries", 3 => "Pitch accent dictionaries", _ => "Names and specialised" }
+}
+
+pub fn Kind.group(k: Kind) -> u64 {
+    match k { Kind.Term => 0, Kind.Kanji => 1, Kind.Frequency => 2, Kind.Pitch => 3, Kind.Names => 4, Kind.Special => 4 }
+}
+
+/// A dictionary in the catalog. `url` is empty when the publisher's terms do not let the app
+/// fetch the archive: the reader then gets the file from `page` and imports it. The app never
+/// mirrors or bundles dictionary data.
+pub struct Offer {
+    pub id: str,
+    pub title: str,
+    pub kind: Kind,
+    /// The start of the archive's title, which recognizes the dictionary once imported.
+    pub prefix: str,
+    pub url: str,
+    pub page: str,
+    pub bytes: u64,
+    pub license: str,
+    /// Why the app only links to the file, for a dictionary without `url`.
+    pub terms: str,
+    pub about: str,
+    pub starter: bool,
+}
+
+/// Yomitan's recommended Japanese dictionaries, plus the pitch and frequency lists its readers
+/// install, the same list and order as the Android app.
+pub fn sources() -> Vec<Offer> {
+    [
+        Offer {
+            id: "jitendex", title: "Jitendex", kind: Kind.Term, prefix: "Jitendex",
+            url: "https://github.com/stephenmk/stephenmk.github.io/releases/latest/download/jitendex-yomitan.zip",
+            page: "https://jitendex.org/pages/downloads.html", bytes: 38831822, license: "CC BY-SA 4.0", terms: "",
+            about: "JMdict with example sentences, cross references, and part-of-speech tags. The best first dictionary for English readers.",
+            starter: true,
+        },
+        Offer {
+            id: "jmdict", title: "JMdict", kind: Kind.Term, prefix: "JMdict",
+            url: "https://github.com/yomidevs/jmdict-yomitan/releases/latest/download/JMdict_english.zip",
+            page: "https://github.com/yomidevs/jmdict-yomitan", bytes: 15626183, license: "CC BY-SA 4.0", terms: "",
+            about: "The original JMdict, rebuilt daily. Smaller than Jitendex, with plainer glosses.", starter: false,
+        },
+        Offer {
+            id: "jmnedict", title: "JMnedict", kind: Kind.Names, prefix: "JMnedict",
+            url: "https://github.com/yomidevs/jmdict-yomitan/releases/latest/download/JMnedict.zip",
+            page: "https://github.com/yomidevs/jmdict-yomitan", bytes: 11433834, license: "CC BY-SA 4.0", terms: "",
+            about: "Person, place, and organisation names with their readings.", starter: false,
+        },
+        Offer {
+            id: "kanjidic", title: "KANJIDIC", kind: Kind.Kanji, prefix: "KANJIDIC",
+            url: "https://github.com/yomidevs/jmdict-yomitan/releases/latest/download/KANJIDIC_english.zip",
+            page: "https://github.com/yomidevs/jmdict-yomitan", bytes: 721032, license: "CC BY-SA 4.0", terms: "",
+            about: "Readings, meanings, stroke counts, grade, and JLPT level for about 10,000 kanji.", starter: true,
+        },
+        Offer {
+            id: "wiktionary-kanji", title: "Wiktionary Kanji", kind: Kind.Kanji, prefix: "Wiktionary漢字",
+            url: "https://github.com/MarvNC/yomitan-dictionaries/raw/master/dl/%5BKanji%5D%20Wiktionary.zip",
+            page: "https://github.com/MarvNC/yomitan-dictionaries#kanji-info", bytes: 721592, license: "CC BY-SA 4.0", terms: "",
+            about: "Readings, etymology, and variant forms for 18,000 kanji, from Japanese Wiktionary.", starter: false,
+        },
+        Offer {
+            id: "jiten", title: "Jiten", kind: Kind.Frequency, prefix: "Jiten",
+            url: "https://api.jiten.moe/api/frequency-list/download?downloadType=yomitan",
+            page: "https://jiten.moe/frequency-dictionaries", bytes: 7982407, license: "CC BY-SA 4.0", terms: "",
+            about: "Word ranks from 18,000 films, novels, anime, manga, and games. It sorts the lookup results.", starter: true,
+        },
+        Offer {
+            id: "jiten-kanji", title: "Jiten (Kanji)", kind: Kind.Frequency, prefix: "Jiten (Kanji)",
+            url: "https://api.jiten.moe/api/frequency-list/download-kanji?downloadType=yomitan",
+            page: "https://jiten.moe/frequency-dictionaries", bytes: 73862, license: "CC BY-SA 4.0", terms: "",
+            about: "Kanji ranks from the same corpus, by how often each character appears.", starter: false,
+        },
+        Offer {
+            id: "bccwj", title: "BCCWJ", kind: Kind.Frequency, prefix: "BCCWJ", url: "",
+            page: "https://github.com/Kuuuube/yomitan-dictionaries", bytes: 18659666, license: "BCCWJ terms",
+            terms: "Free for research and education only, so the app links to the file.",
+            about: "Balanced Corpus of Contemporary Written Japanese: books, news, and law.", starter: false,
+        },
+        Offer {
+            id: "jpdb", title: "JPDB v2.2", kind: Kind.Frequency, prefix: "JPDBv2", url: "",
+            page: "https://github.com/Kuuuube/yomitan-dictionaries", bytes: 5996363, license: "No open licence",
+            terms: "JPDB's data has no open licence, so the app links to the file.",
+            about: "Word ranks from anime, dramas, novels, and visual novels, with kana readings counted apart.", starter: false,
+        },
+        Offer {
+            id: "wadoku-pitch", title: "Wadoku Pitch Accent", kind: Kind.Pitch, prefix: "Wadoku Pitch Accent",
+            url: "https://github.com/classicsc/wadoku-pitch-dictionary-for-yomitan/releases/latest/download/wadoku-pitch.zip",
+            page: "https://github.com/classicsc/wadoku-pitch-dictionary-for-yomitan", bytes: 4397292, license: "WaDoku licence", terms: "",
+            about: "Pitch accents from the Wadoku dictionary. Draws the contour over each entry.", starter: true,
+        },
+        Offer {
+            id: "wikipedia", title: "Wikipedia (Japanese)", kind: Kind.Special, prefix: "JA Wikipedia",
+            url: "https://github.com/MarvNC/wikipedia-yomitan/releases/download/v1.6.1/ja.Wikipedia.2022-12-01.v1.6.1.zip",
+            page: "https://github.com/MarvNC/wikipedia-yomitan", bytes: 211915015, license: "CC BY-SA 4.0", terms: "",
+            about: "Articles from the 2022 Japanese Wikipedia. Very large: about 1 GB once added.", starter: false,
+        },
+    ]
+}
+
+/// The catalog entry for an imported dictionary's title: the one with the longest matching
+/// prefix, so "Jiten (Kanji)" is not taken for "Jiten".
+pub fn source_for(list: [Offer], title: str) -> Option<u64> {
+    let best: Option<u64> = .None
+    let len: u64 = 0
+    for i in 0..list.len() {
+        if title.starts_with(list[i].prefix) && list[i].prefix.len() > len { best = .Some(i); len = list[i].prefix.len() }
+    }
+    best
+}
+
+/// Whether one of `books` came from catalog entry `id`.
+pub fn installed(list: [Offer], books: [Book], id: str) -> bool {
+    for b in books {
+        if source_for(list, b.title) is .Some(i) { if list[i].id == id { return true } }
+    }
+    false
+}
+
+/// A size as a reader reads it: 37 MB, 704 KB.
+pub fn size_text(bytes: u64) -> str {
+    let mib = 1048576u64
+    if bytes >= mib { "${(bytes + mib / 2) / mib} MB" } else { "${std.num.max(1u64, (bytes + 512) / 1024)} KB" }
+}
+
+/// Where a catalog download stands.
+pub enum Fetch {
+    Waiting
+    /// `got` bytes of the archive are on disk.
+    Downloading { got: u64 }
+    Adding { message: str }
+    Failed { message: str }
+}
+
+/// A catalog download the worker owes an answer for.
+pub struct Fetching { pub id: str, pub path: str, pub bytes: u64, pub state: Fetch }
+
+/// How far `f` has come, from 0 to 1. Adding the archive counts as the last tenth.
+pub fn Fetching.progress(f: Fetching) -> f32 {
+    match f.state {
+        Fetch.Waiting => 0.0,
+        Fetch.Downloading { got } => if f.bytes == 0 { 0.0 } else { std.num.min(0.9, 0.9 * got.to_f32() / f.bytes.to_f32()) },
+        Fetch.Adding { .. } => 0.95,
+        Fetch.Failed { .. } => 0.0,
+    }
+}

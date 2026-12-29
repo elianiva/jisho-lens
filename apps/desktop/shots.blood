@@ -5,17 +5,19 @@ namespace jisho.desktop
 priv fn snap(mut r: ui.app.Runner<Win, Msg>, mut s: State, mut c: Conn, jobs: std.sync.Channel<Job>, done: std.sync.Channel<Done>, dir: str, name: str, win: Win)
     needs { ui.WindowHost, ui.desktop.Host, MacAx, std.sys.Fs }
 {
-    // Several turns let text measure and layout settle.
+    // Several turns let text measure and layout settle. The windows skip their motion, so each
+    // shot shows where a change lands.
     for _ in 0..4u64 {
         r.invalidate_all()
         r.wake_now()
         let _ = r.next(
             mut s,
             { st, mut sh => {
-                sh.window_with(Win.Main, "Jisho Lens", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: 1040.0, h: 680.0 } } })
-                sh.window_with(Win.Panel, "Panel", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: PANEL_W, h: PANEL_H } } })
-                sh.window_with(Win.Lens, "Lens", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: 1040.0, h: 680.0 } } })
-                sh.window_with(Win.Peek, "Peek", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: PEEK_W, h: PEEK_H } } })
+                sh.window_with(Win.Main, "Jisho Lens", ui.app.WindowSpec { motion: .Instant, kind: .Standard { initial_size: ui.Size { w: 1040.0, h: 680.0 } } })
+                sh.window_with(Win.Tall, "Tall", ui.app.WindowSpec { motion: .Instant, kind: .Standard { initial_size: ui.Size { w: 1040.0, h: 2200.0 } } })
+                sh.window_with(Win.Panel, "Panel", ui.app.WindowSpec { motion: .Instant, kind: .Standard { initial_size: ui.Size { w: PANEL_W, h: PANEL_H } } })
+                sh.window_with(Win.Lens, "Lens", ui.app.WindowSpec { motion: .Instant, kind: .Standard { initial_size: ui.Size { w: 1040.0, h: 680.0 } } })
+                sh.window_with(Win.Peek, "Peek", ui.app.WindowSpec { motion: .Instant, kind: .Standard { initial_size: ui.Size { w: PEEK_W, h: PEEK_H } } })
             } },
             { w, st, mut v => draw(w, st, mut v) },
             { mut st, move m, mut cmds => on(mut st, mut c, Ctx { host: 0, dialogs: false }, jobs, done, move m, mut cmds) },
@@ -61,14 +63,24 @@ pub fn shots(mut s: State, mut c: Conn, dir: str, places: Places, files: FontFil
     s.panel.look = Look {}
     s.panel.lens = Status.Busy { message: "Drag over the text to read" }
     snap(mut r, mut s, mut c, jobs, done, dir, "panel-reading", Win.Panel)
-    send(mut s, mut c, jobs, done, Msg.Show { screen: Screen.Settings })
-    s.import = Status.Busy { message: "Writing terms 3 of 9" }
+    send(mut s, mut c, jobs, done, Msg.Show { screen: Screen.Dictionaries })
+    s.fetches = [
+        Fetching { id: "jmnedict", path: "", bytes: 11433834, state: Fetch.Downloading { got: 4200000 } },
+        Fetching { id: "wiktionary-kanji", path: "", bytes: 721592, state: Fetch.Waiting },
+        Fetching { id: "jpdb", path: "", bytes: 5996363, state: Fetch.Failed { message: "No connection" } },
+    ]
     snap(mut r, mut s, mut c, jobs, done, dir, "books", Win.Main)
+    snap(mut r, mut s, mut c, jobs, done, dir, "books-all", Win.Tall)
+    s.fetches = []
+    send(mut s, mut c, jobs, done, Msg.Show { screen: Screen.Settings })
+    snap(mut r, mut s, mut c, jobs, done, dir, "settings", Win.Main)
     send(mut s, mut c, jobs, done, Msg.Show { screen: Screen.Reader })
     send(mut s, mut c, jobs, done, Msg.Appearance { mode: LOOK_NIGHT })
     snap(mut r, mut s, mut c, jobs, done, dir, "reader-night", Win.Main)
-    send(mut s, mut c, jobs, done, Msg.Show { screen: Screen.Settings })
+    send(mut s, mut c, jobs, done, Msg.Show { screen: Screen.Dictionaries })
     snap(mut r, mut s, mut c, jobs, done, dir, "books-night", Win.Main)
+    send(mut s, mut c, jobs, done, Msg.Show { screen: Screen.Settings })
+    snap(mut r, mut s, mut c, jobs, done, dir, "settings-night", Win.Main)
     send(mut s, mut c, jobs, done, Msg.Show { screen: Screen.Reader })
     s.panel.lines = [Line { text: "彼女は小さな声で聞いた", words: c.words("彼女は小さな声で聞いた"), origin: Origin.Lens }]
     send(mut s, mut c, jobs, done, Msg.Pick { pane: Pane.Panel, line: 0, word: word_index(s.panel.lines[0], "聞いた") })
@@ -99,6 +111,8 @@ pub fn shots(mut s: State, mut c: Conn, dir: str, places: Places, files: FontFil
     if move engine is .Some(e) { jisho.ocr.Engine.close(e) }
     s.books = []
     snap(mut r, mut s, mut c, jobs, done, dir, "reader-start", Win.Main)
+    send(mut s, mut c, jobs, done, Msg.Show { screen: Screen.Dictionaries })
+    snap(mut r, mut s, mut c, jobs, done, dir, "books-empty", Win.Main)
     r.close()
     std.sync.Channel.release(move jobs)
     std.sync.Channel.release(move done)
@@ -116,9 +130,12 @@ priv fn word_index(l: Line, text: str) -> u64 {
 pub fn fonts(files: FontFiles) -> ui.app.FontSet {
     let f = ui.app.FontSet.new()
     let os = std.os.target_os()
-    f.add(FACE_BODY, files.body ?? body_family(os), 0u8)
-    f.add(FACE_STRONG, files.strong ?? body_family(os), 2u8)
-    f.add(FACE_TITLE, files.title ?? body_family(os), 3u8)
+    // Linux draws no glyph that a face lacks, as macOS does with Hiragino, so kana in an Allo face
+    // would vanish there. Noto Sans CJK holds both scripts.
+    let allo = os != 0u8
+    f.add(FACE_BODY, if allo { files.body ?? body_family(os) } else { body_family(os) }, 0u8)
+    f.add(FACE_STRONG, if allo { files.strong ?? body_family(os) } else { body_family(os) }, 2u8)
+    f.add(FACE_TITLE, if allo { files.title ?? body_family(os) } else { body_family(os) }, 3u8)
     f.add(FACE_HEAD, files.head ?? head_family(os), 3u8)
     f
 }

@@ -27,7 +27,7 @@ pub struct Look {
 pub enum Status { Idle, Busy { message: str }, Failed { message: str }, Finished { message: str } }
 
 @derive(Copy, Eq)
-pub enum Screen { Reader, Settings }
+pub enum Screen { Reader, Dictionaries, Settings }
 
 /// The floating panel that the hotkeys bring up.
 pub struct Panel {
@@ -137,6 +137,10 @@ pub struct State {
     pub books: Vec<Book> = [],
     pub import: Status = Status.Idle,
     pub import_path: str = "",
+    /// Catalog downloads, in the order the worker takes them.
+    pub fetches: Vec<Fetching> = [],
+    /// The folder downloads go to before they are added.
+    pub tmp: str = "/tmp",
     pub removing: Option<i64> = .None,
     /// The system hotkeys took, so the window can name them.
     pub hotkeys: bool = false,
@@ -147,6 +151,9 @@ pub struct State {
     pub rev: u64 = 0,
     /// Jobs the worker still owes an answer.
     pub pending: u64 = 0,
+    /// Counts the 1.8 s beats that float the empty-screen cats, and shuts the cats' eyes for a blink.
+    pub beat: u64 = 0,
+    pub blink: bool = false,
 }
 
 pub enum Msg {
@@ -191,6 +198,11 @@ pub enum Msg {
     Browse
     ImportPath { text: str }
     Import
+    /// Downloads catalog entry `id`, or opens its page when the app may not fetch it.
+    Fetch { id: str }
+    /// Downloads every starter dictionary not yet added.
+    FetchStarter
+    OpenPage { url: str }
     Enable { id: i64, on: bool }
     Shift { id: i64, delta: i64 }
     AskRemove { id: i64 }
@@ -198,6 +210,9 @@ pub enum Msg {
     KeepBook
     /// The pointer on the cat: it only smiles.
     Pet
+    /// The idle beat, every 1.8 s.
+    Beat
+    Unblink
     Quit
 }
 
@@ -326,16 +341,32 @@ priv fn take_done(mut s: State, mut c: Conn, done: std.sync.Channel<Done>) needs
     loop {
         let item = match done.try_recv() { .Ok(d) => d, .Err(_) => break }
         match move item {
-            Done.Step { message } => s.import = Status.Busy { message },
-            Done.Imported { title } => {
+            Done.Step { message } => {
+                match adding(s) {
+                    .Some(i) => s.fetches[i].state = Fetch.Adding { message },
+                    .None => s.import = Status.Busy { message },
+                }
+            },
+            Done.Fetched { id } => {
+                for i in 0..s.fetches.len() { if s.fetches[i].id == id { s.fetches[i].state = Fetch.Adding { message: "Adding" } } }
+            },
+            Done.Imported { title, source } => {
                 s.pending -= 1
-                s.import = Status.Finished { message: "Added $title" }
-                s.import_path = ""
+                if source.is_empty() {
+                    s.import = Status.Finished { message: "Added $title" }
+                    s.import_path = ""
+                } else {
+                    s.fetches = [f.clone() for f in s.fetches if f.id != source]
+                }
                 c.refresh()
                 s.books = c.books()
                 relook(mut s, mut c)
             },
-            Done.ImportFailed { message } => { s.pending -= 1; s.import = Status.Failed { message } },
+            Done.ImportFailed { message, source } => {
+                s.pending -= 1
+                if source.is_empty() { s.import = Status.Failed { message } }
+                else { for i in 0..s.fetches.len() { if s.fetches[i].id == source { s.fetches[i].state = Fetch.Failed { message: message.clone() } } } }
+            },
             Done.Text { text } => {
                 s.pending -= 1
                 open_panel(mut s, mut c, text, Origin.Lens)
@@ -458,6 +489,31 @@ priv fn peek_bare(mut s: State, mut c: Conn, x: f32, y: f32) needs { std.sys.Fs 
     let .Some(f) = lens_word_at(s.peek.scan, x - st.x, y - st.y, st.w) else { return }
     let r = lens_word_rect(s.peek.scan, f, st.w) ?? ui.Rect.zero()
     peek_show(mut s, mut c, s.peek.scan.lines[f.line].clone(), f.word, ui.Rect.new(r.x + st.x, r.y + st.y, r.w, r.h))
+}
+
+/// The catalog download the worker is adding now.
+priv fn adding(s: State) -> Option<u64> {
+    for i in 0..s.fetches.len() { if s.fetches[i].state is Fetch.Adding { .. } { return .Some(i) } }
+    .None
+}
+
+/// How much of each download is on disk.
+priv fn watch_fetches(mut s: State) needs { std.sys.Fs } {
+    for i in 0..s.fetches.len() {
+        if s.fetches[i].state is Fetch.Adding { .. } || s.fetches[i].state is Fetch.Failed { .. } { continue }
+        let got: Option<u64> = try { std.sys.Fs.stat(s.fetches[i].path)?.len }
+        if got is .Some(n) { if n > 0 { s.fetches[i].state = Fetch.Downloading { got: n } } }
+    }
+}
+
+/// Queues catalog entry `src` unless it is queued already. A failed one starts over.
+priv fn queue_fetch(mut s: State, jobs: std.sync.Channel<Job>, src: Offer) {
+    for f in s.fetches { if f.id == src.id && !(f.state is Fetch.Failed { .. }) { return } }
+    s.fetches = [f.clone() for f in s.fetches if f.id != src.id]
+    let path = "${s.tmp}/jisho-lens-${src.id}.zip"
+    s.fetches.push(Fetching { id: src.id.clone(), path: path.clone(), bytes: src.bytes, state: Fetch.Waiting })
+    s.pending += 1
+    let _ = jobs.try_send(Job.Fetch { id: src.id.clone(), url: src.url.clone(), path })
 }
 
 priv fn close_lens(mut s: State) {
@@ -604,11 +660,13 @@ pub fn on(mut s: State, mut c: Conn, ctx: Ctx, jobs: std.sync.Channel<Job>, done
         Msg.Tick => {
             if s.mode == LOOK_SYSTEM { s.night = system_dark() }
             take_done(mut s, mut c, done)
+            watch_fetches(mut s)
             watch_clipboard(mut s, mut c, ctx)
         },
         Msg.Show { screen } => {
             s.screen = screen
-            if screen == Screen.Settings { s.books = c.books(); s.removing = .None; s.trusted = ax_trusted() }
+            if screen == Screen.Dictionaries { s.books = c.books(); s.removing = .None }
+            if screen == Screen.Settings { s.trusted = ax_trusted() }
         },
         Msg.Browse => {
             let picked: Option<Vec<str>> = try {
@@ -624,12 +682,30 @@ pub fn on(mut s: State, mut c: Conn, ctx: Ctx, jobs: std.sync.Channel<Job>, done
             s.pending += 1
             let _ = jobs.try_send(Job.Import { archive: path.clone() })
         },
+        Msg.Fetch { id } => {
+            for src in sources() {
+                if src.id != id { continue }
+                if src.url.is_empty() { try { ui.desktop.open_url(src.page)? } catch { _ => {} } }
+                else { queue_fetch(mut s, jobs, src) }
+            }
+        },
+        Msg.FetchStarter => {
+            let list = sources()
+            for src in list { if src.starter && !installed(list, s.books, src.id) { queue_fetch(mut s, jobs, src) } }
+        },
+        Msg.OpenPage { url } => { try { ui.desktop.open_url(url)? } catch { _ => {} } },
         Msg.Enable { id, on } => { c.set_enabled(id, on); s.books = c.books(); relook(mut s, mut c) },
         Msg.Shift { id, delta } => { c.move_book(id, delta); s.books = c.books(); relook(mut s, mut c) },
         Msg.AskRemove { id } => s.removing = .Some(id),
         Msg.KeepBook => s.removing = .None,
         Msg.Remove { id } => { c.remove(id); s.removing = .None; s.books = c.books(); relook(mut s, mut c) },
         Msg.Pet => {},
+        Msg.Beat => {
+            s.beat += 1
+            // Every third beat, about every 5 s, as the Android cat blinks every 4.2 s.
+            if s.beat % 3 == 0 { s.blink = true; cmds.after(std.time.millis(130), Msg.Unblink) }
+        },
+        Msg.Unblink => s.blink = false,
         Msg.Quit => cmds.quit(),
     }
 }

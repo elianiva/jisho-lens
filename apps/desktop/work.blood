@@ -15,6 +15,8 @@ pub struct Places {
 
 pub enum Job {
     Import { archive: str }
+    /// Downloads catalog entry `id` from `url` to `path`, then adds it as `Import` does.
+    Fetch { id: str, url: str, path: str }
     /// Reads an image, such as one on the clipboard.
     Read { png: Vec<u8> }
     /// Freezes the whole display, then finds every line on it. `x`, `y`, `w`, and `h` give the
@@ -29,8 +31,11 @@ pub enum Job {
 
 pub enum Done {
     Step { message: str }
-    Imported { title: str }
-    ImportFailed { message: str }
+    /// `source` names the catalog entry the archive came from, or is empty for a file.
+    Imported { title: str, source: str }
+    ImportFailed { message: str, source: str }
+    /// Catalog entry `id` finished downloading, and the worker adds it now.
+    Fetched { id: str }
     Text { text: str }
     ReadFailed { message: str }
     /// The reader cancelled the capture, or the strip held no text.
@@ -59,7 +64,8 @@ pub fn work(jobs: std.sync.Channel<Job>, done: std.sync.Sink<Done>, places: Plac
     loop {
         let job = try { jobs.recv()? } catch { _ => break }
         match move job {
-            Job.Import { archive } => { let _ = done.try_send(import(places.db, archive, done)) },
+            Job.Import { archive } => { let _ = done.try_send(import(places.db, archive, "", done)) },
+            Job.Fetch { id, url, path } => { let _ = done.try_send(fetch(places.db, id, url, path, done)) },
             Job.Read { png } => { let _ = done.try_send(read(mut engine, places, png.view_of())) },
             Job.Scan { x, y, w, h } => scan(mut engine, places, done, x, y, w, h),
             Job.Peek { strip, mask } => { let _ = done.try_send(peek(mut engine, places, strip, mask)) },
@@ -69,22 +75,41 @@ pub fn work(jobs: std.sync.Channel<Job>, done: std.sync.Sink<Done>, places: Plac
     if move engine is .Some(e) { jisho.ocr.Engine.close(e) }
 }
 
-priv fn import(path: str, archive: str, done: std.sync.Sink<Done>) -> Done needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
+/// Downloads with the system's curl, which brings the system's certificates and proxy settings,
+/// then adds the archive and deletes the download.
+priv fn fetch(db: str, id: str, url: str, path: str, done: std.sync.Sink<Done>) -> Done needs { std.sys.Fs, std.sys.Clock, std.sys.Process, std.tasks.Tasks } {
+    try { std.sys.Fs.remove(path)? } catch { _ => {} }
+    let argv: Vec<str> = ["curl", "--fail", "--location", "--silent", "--show-error", "--retry", "2", "--connect-timeout", "20", "--output", path.clone(), url.clone()]
+    let fault = try { let _ = std.sys.Process.run(std.sys.argv_command(argv))?; "" } catch {
+        std.sys.Nonzero { output } => output.stderr.trim().clone(),
+        _ => "curl did not start",
+    }
+    if !fault.is_empty() {
+        try { std.sys.Fs.remove(path)? } catch { _ => {} }
+        return Done.ImportFailed { message: if fault.contains("resolve") || fault.contains("connect") { "No connection" } else { "Download failed" }, source: id.clone() }
+    }
+    let _ = done.try_send(Done.Fetched { id: id.clone() })
+    let out = import(db, path, id, done)
+    try { std.sys.Fs.remove(path)? } catch { _ => {} }
+    out
+}
+
+priv fn import(path: str, archive: str, source: str, done: std.sync.Sink<Done>) -> Done needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
     let data = std.bytes.Bytes.new()
-    try { std.sys.Fs.read_into(archive, mut data)? } catch { _ => return Done.ImportFailed { message: "Cannot read $archive" } }
-    let db = try { bsqlite.Database.open_rw_trusted(path)? } catch { e => return Done.ImportFailed { message: bsqlite.error_text(e) } }
+    try { std.sys.Fs.read_into(archive, mut data)? } catch { _ => return Done.ImportFailed { message: "Cannot read $archive", source: source.clone() } }
+    let db = try { bsqlite.Database.open_rw_trusted(path)? } catch { e => return Done.ImportFailed { message: bsqlite.error_text(e), source: source.clone() } }
     defer bsqlite.Database.close(move db)
     let out = try {
         let _ = db.exec("PRAGMA journal_mode = WAL")?
         jisho.db.ensure_schema(mut db)?
         provide { SendProgress(done) } { jisho.yomitan.import(mut db, data.view_of(), std.sys.Clock.wall().ns / 1000000)? }
     } catch {
-        jisho.yomitan.FormatError { message } => return Done.ImportFailed { message },
-        jisho.yomitan.Cancelled { .. } => return Done.ImportFailed { message: "Cancelled" },
-        jisho.db.OtherLayout { .. } => return Done.ImportFailed { message: "Another version wrote the database" },
-        e => return Done.ImportFailed { message: bsqlite.error_text(e) },
+        jisho.yomitan.FormatError { message } => return Done.ImportFailed { message, source: source.clone() },
+        jisho.yomitan.Cancelled { .. } => return Done.ImportFailed { message: "Cancelled", source: source.clone() },
+        jisho.db.OtherLayout { .. } => return Done.ImportFailed { message: "Another version wrote the database", source: source.clone() },
+        e => return Done.ImportFailed { message: bsqlite.error_text(e), source: source.clone() },
     }
-    Done.Imported { title: out.title.clone() }
+    Done.Imported { title: out.title.clone(), source: source.clone() }
 }
 
 /// Opens the recognizer the first time it is needed.

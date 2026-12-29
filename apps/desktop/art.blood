@@ -88,11 +88,15 @@ pub fn cat(mut ctx: ui.canvas.Ctx, g: Grid, fur: ui.Color, blush: ui.Color, ink:
     let body: Vec<ui.canvas.Pt> = []
     if peek {
         // M-14 131C2 131 9 122 9 106 9 58 46 32 100 32s91 26 91 74c0 16 7 25 23 25Z
+        // The body runs 5 units into the sheet under it, so no hairline of the field shows
+        // where the two edges meet.
+        body.push(at(g, -14.0, 136.0))
         body.push(at(g, -14.0, 131.0))
         cubic(mut body, at(g, -14.0, 131.0), at(g, 2.0, 131.0), at(g, 9.0, 122.0), at(g, 9.0, 106.0), 5)
         cubic(mut body, at(g, 9.0, 106.0), at(g, 9.0, 58.0), at(g, 46.0, 32.0), at(g, 100.0, 32.0), 12)
         cubic(mut body, at(g, 100.0, 32.0), at(g, 154.0, 32.0), at(g, 191.0, 58.0), at(g, 191.0, 106.0), 12)
         cubic(mut body, at(g, 191.0, 106.0), at(g, 191.0, 122.0), at(g, 198.0, 131.0), at(g, 214.0, 131.0), 5)
+        body.push(at(g, 214.0, 136.0))
         fan(mut ctx, body, at(g, 100.0, 112.0), fur)
     } else {
         // M100 131C40 131 9 130 9 101 9 57 46 32 100 32s91 25 91 69c0 29-31 30-91 30Z
@@ -150,7 +154,7 @@ pub fn loaf(mut ctx: ui.canvas.Ctx, w: f32, h: f32, ink: ui.Color) {
 /// The app's own glyphs on a 24 by 24 grid, from `CandyIcons.kt`. A canvas has no even-odd fill,
 /// so the holes are dots in `hole`, the color under the glyph.
 @derive(Copy, Eq)
-pub enum Glyph { Lookup, Read, Settings, Scan, Clip }
+pub enum Glyph { Lookup, Read, Settings, Scan, Clip, Books, Down, Check }
 
 pub fn glyph(mut ctx: ui.canvas.Ctx, kind: Glyph, size: f32, ink: ui.Color, hole: ui.Color) {
     let g = Grid { s: size / 24.0, dx: 0.0, dy: 0.0 }
@@ -198,6 +202,27 @@ pub fn glyph(mut ctx: ui.canvas.Ctx, kind: Glyph, size: f32, ink: ui.Color, hole
             bar(mut ctx, at(g, 4.6, 14.2), at(g, 19.4, 14.2), 11.0 * s, ink)
             ctx.line(at(g, 2.6, 14.2), at(g, 21.4, 14.2), ui.canvas.StrokeStyle { width: 11.0 * s, ink })
             ctx.arc(at(g, 12.0, 14.0), 3.7 * s, 0.0, 6.2831853, ui.canvas.StrokeStyle { width: 2.6 * s, ink: hole })
+        },
+        Glyph.Books => {
+            // Three spines on a shelf, the last one leaning, with the cat's ears on the tall one.
+            bar(mut ctx, at(g, 4.5, 7.0), at(g, 4.5, 20.5), 5.0 * s, ink)
+            bar(mut ctx, at(g, 11.0, 4.5), at(g, 11.0, 20.5), 5.6 * s, ink)
+            ctx.tri_solid(at(g, 8.2, 5.4), at(g, 8.6, 1.4), at(g, 11.0, 3.6), ink, 0u32)
+            ctx.tri_solid(at(g, 13.8, 5.4), at(g, 13.4, 1.4), at(g, 11.0, 3.6), ink, 0u32)
+            bar(mut ctx, at(g, 15.8, 8.6), at(g, 20.4, 20.0), 4.8 * s, ink)
+            bar(mut ctx, at(g, 9.0, 12.0), at(g, 13.0, 12.0), 1.6 * s, hole)
+            bar(mut ctx, at(g, 2.8, 10.5), at(g, 6.2, 10.5), 1.4 * s, hole)
+        },
+        Glyph.Down => {
+            // An arrow into a tray.
+            bar(mut ctx, at(g, 12.0, 3.5), at(g, 12.0, 14.0), 3.0 * s, ink)
+            ctx.tri_solid(at(g, 6.0, 10.0), at(g, 18.0, 10.0), at(g, 12.0, 16.5), ink, 0u32)
+            bar(mut ctx, at(g, 5.0, 20.0), at(g, 19.0, 20.0), 3.0 * s, ink)
+        },
+        Glyph.Check => {
+            let st = ui.canvas.StrokeStyle { width: 3.0 * s, ink, caps: ui.CAP_ROUND }
+            ctx.line(at(g, 5.0, 12.5), at(g, 10.0, 17.5), st)
+            ctx.line(at(g, 10.0, 17.5), at(g, 19.5, 7.0), st)
         },
         Glyph.Clip => {
             // A clipboard: a board with a clip on top.

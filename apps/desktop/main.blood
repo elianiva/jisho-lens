@@ -2,7 +2,14 @@
 namespace jisho.desktop
 
 @derive(Copy, Eq)
-pub enum Win { Main, Panel, Lens, Peek }
+pub enum Win {
+    Main
+    Panel
+    Lens
+    Peek
+    /// The reader again, tall enough for a whole screen to show. Only `--shots` opens it.
+    Tall
+}
 
 /// What the app remembers between runs.
 @derive(std.Json)
@@ -110,6 +117,9 @@ priv fn shell(s: State, mut sh: ui.app.Shell<Win, Msg>) {
         theme: if s.night { ui.tokens.Theme.Dark } else { ui.tokens.Theme.Light },
     })
     sh.on_close(Msg.Quit)
+    // Quit in the app menu, ⌘Q, and a logout. The runner quits only when told, so without this
+    // the request goes nowhere.
+    sh.on_quit(Msg.Quit)
     sh.window_with(Win.Panel, "Jisho Lens", ui.app.WindowSpec {
         kind: .FloatingPanel { size: ui.Size { w: PANEL_W, h: PANEL_H }, origin: s.panel.origin, visible: s.panel.visible },
         theme: if s.night { ui.tokens.Theme.Dark } else { ui.tokens.Theme.Light },
@@ -129,11 +139,12 @@ priv fn shell(s: State, mut sh: ui.app.Shell<Win, Msg>) {
     sh.on_close(Msg.PeekClose)
     if s.peek.fd >= 0i32 { sh.fd(s.peek.fd, Msg.Hover) }
     sh.every("tick", std.time.millis(400), Msg.Tick)
+    sh.every("beat", std.time.millis(1800), Msg.Beat)
 }
 
 /// Each window's view.
 pub fn draw(w: Win, s: State, mut v: ui.View<Msg>) {
-    match w { Win.Main => draw_main(s, mut v), Win.Panel => draw_panel(s, mut v), Win.Lens => draw_lens(s, mut v), Win.Peek => draw_peek(s, mut v) }
+    match w { Win.Main | Win.Tall => draw_main(s, mut v), Win.Panel => draw_panel(s, mut v), Win.Lens => draw_lens(s, mut v), Win.Peek => draw_peek(s, mut v) }
 }
 
 /// The part of display `m` the lens covers, as `screencapture -R` takes it: points, with `y`
@@ -205,7 +216,7 @@ priv fn run(args: [str]) -> u8 needs { std.sys.Stdio, ui.WindowHost, ui.desktop.
     let saved = load(settings)
     // A file from before the System choice holds only `night`, set when Night was picked.
     let mode = if saved.mode <= LOOK_NIGHT { if saved.mode == LOOK_SYSTEM && saved.night { LOOK_NIGHT } else { saved.mode } } else { LOOK_SYSTEM }
-    let s = State { watch: saved.watch, hover: saved.hover, option_key: saved.option_key, mode, night: night_for(mode, system_dark()), unit: if saved.unit < UNITS { saved.unit } else { 0u8 }, books: c.books() }
+    let s = State { tmp: std.sys.Env.var("TMPDIR") ?? "/tmp", watch: saved.watch, hover: saved.hover, option_key: saved.option_key, mode, night: night_for(mode, system_dark()), unit: if saved.unit < UNITS { saved.unit } else { 0u8 }, books: c.books() }
     for i in 0..saved.lines.len() {
         let text = saved.lines[saved.lines.len() - 1 - i]
         s.add_line(Line { text: text.clone(), words: c.words(text), origin: Origin.Typed })
