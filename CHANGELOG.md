@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- find the desktop app by its cat-paw icon in the Dock, Finder, and Launchpad
+
 ## [3.1.0] - 2026-12-29
 
 ### Added

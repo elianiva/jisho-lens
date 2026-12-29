@@ -23,6 +23,14 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/fonts"
 cp core/build/ipadic.bin ocr/build/libonnxruntime.dylib "$app/Contents/Resources/"
 cp -R apps/android/src/main/assets/ocr "$app/Contents/Resources/ocr"
 cp apps/desktop/fonts/*.ttf build/fonts/zen-maru-gothic-bold.ttf "$app/Contents/Resources/fonts/"
+# icon.png is icon.svg rendered at 1024 px. iconutil wants every size from 16 to 512 at 1x and 2x.
+iconset="$tmp/AppIcon.iconset"
+mkdir "$iconset"
+for size in 16 32 128 256 512; do
+    sips -z "$size" "$size" apps/desktop/icon.png --out "$iconset/icon_${size}x${size}.png" >/dev/null
+    sips -z $((size * 2)) $((size * 2)) apps/desktop/icon.png --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -33,6 +41,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <key>CFBundleIdentifier</key><string>com.elianiva.jisholens.desktop</string>
     <key>CFBundleExecutable</key><string>jisho-lens</string>
     <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundleShortVersionString</key><string>$version</string>
     <key>CFBundleVersion</key><string>$version</string>
     <key>NSHighResolutionCapable</key><true/>
