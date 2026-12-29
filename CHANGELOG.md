@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-29
+
 ### Added
 
 - point the camera at Japanese and tap a word, without taking a photo. The highlights stay on the text while you move, turn, or tilt the phone, and new text is read as it comes into view
@@ -14,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - allow the camera the first time you open it. The app no longer opens your phone's camera app
+- get text faster from the screen, a photo, or an image on the desktop
 
 ## [3.1.1] - 2026-12-29
 
