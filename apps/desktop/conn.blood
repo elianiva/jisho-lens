@@ -71,10 +71,41 @@ pub fn Conn.words(mut c: Conn, text: str) -> Vec<Word> needs { std.sys.Fs } {
     [Word { start: m.start, end: m.end, known: !m.terms.is_empty() } for m in found]
 }
 
+/// The word that a pointer at byte `offset` of `text` means, as a tap on the phone finds it: the
+/// word the line splits into there, else the longest dictionary match from that character.
+pub fn Conn.tap(mut c: Conn, text: str, offset: u64) -> Option<Word> needs { std.sys.Fs } {
+    let found = try { c.lookup.scan_at(mut c.db, c.model.view_of(), text, offset, 12, 1)? } catch { _ => return .None }
+    if found.is_empty() { return .None }
+    .Some(Word { start: found[0].start, end: found[0].end, known: true })
+}
+
+/// `words` with `w` in place of every word it overlaps, and the index `w` takes.
+pub fn with_word(words: [Word], w: Word) -> (Vec<Word>, u64) {
+    let out: Vec<Word> = []
+    let at: Option<u64> = .None
+    for x in words {
+        if x.end <= w.start || x.start >= w.end {
+            if at is .None && x.start >= w.end { at = .Some(out.len()); out.push(w) }
+            out.push(x)
+        }
+    }
+    if at is .None { at = .Some(out.len()); out.push(w) }
+    (out, at ?? 0u64)
+}
+
 /// Entries for a word from a line: its conjugations lead back to the dictionary form.
 pub fn Conn.lookup(mut c: Conn, text: str) -> Vec<Entry> needs { std.sys.Fs } {
     let terms = try { c.lookup.lookup(mut c.db, c.model.view_of(), text, LIMIT)? } catch { _ => [] }
-    entries(terms)
+    written_first(entries(terms), text)
+}
+
+/// `list` with the entries written exactly as `text` first, in their order, as Yomitan ranks
+/// them: the particle で before 出, which only shares its reading.
+pub fn written_first(move list: Vec<Entry>, text: str) -> Vec<Entry> {
+    let out: Vec<Entry> = []
+    for e in list { if e.expression == text { out.push(e.clone()) } }
+    for e in list { if e.expression != text { out.push(e.clone()) } }
+    out
 }
 
 /// Entries for what the reader typed: a word as written first, then matches in readings,

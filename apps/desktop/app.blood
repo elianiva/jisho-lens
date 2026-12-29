@@ -423,7 +423,17 @@ pub fn sentence_at(text: str, offset: u64) -> (str, u64) {
 priv fn peek_text(mut s: State, mut c: Conn, full: str, at: u64, char: ui.Rect) needs { std.sys.Fs } {
     let (text, offset) = sentence_at(full, at)
     let line = split(mut c, text, Origin.Lens)
-    let .Some(j) = word_at(line, offset) else { return }
+    let j = match c.tap(text, offset) {
+        .Some(w) => {
+            let (words, j) = with_word(line.words, w)
+            line.words = words
+            j
+        }
+        .None => {
+            let .Some(j) = word_at(line, offset) else { return }
+            j
+        }
+    }
     peek_show(mut s, mut c, move line, j, char)
 }
 

@@ -28,6 +28,49 @@ pub struct Entry {
     pub pitch: Option<i64> = .None,
     /// The part-of-speech codes of every sense, each once, for the grammar chips.
     pub codes: Vec<str> = [],
+    /// How the looked-up text was built from the headword, one box per rule.
+    pub ladder: Vec<Step> = [],
+}
+
+/// One rung of the inflection ladder: the word after one more rule, the ending that rule added,
+/// the rule's name, and what the word means at that point. The dictionary form has no rule.
+pub struct Step { pub form: str, pub ending: str, pub rule: str, pub meaning: str }
+
+/// The longest start that `a` and `b` share, cut at a character.
+priv fn shared_start(a: str, b: str) -> u64 {
+    let at: u64 = 0
+    while at < a.len() && at < b.len() {
+        let n = std.text.decode_char(a, at).len
+        if at + n > b.len() || a[at..at + n] != b[at..at + n] { break }
+        at += n
+    }
+    at
+}
+
+/// The ladder from the dictionary form up to the surface, as the Android card builds it: 食べる,
+/// 食べさせる, 食べさせられる, 食べさせられた. `reasons` run from the surface back, `forms` hold the
+/// text each reason applied to, then the dictionary form. Empty when they do not line up or no
+/// rule is worth a step.
+pub fn ladder(reasons: [str], forms: [str], gloss: str) -> Vec<Step> {
+    if forms.len() != reasons.len() + 1 { return [] }
+    let named = false
+    for r in reasons { if !r.is_empty() && !r.starts_with("(") { named = true } }
+    if !named { return [] }
+    let base = first_sense(gloss)
+    let out: Vec<Step> = [Step { form: forms[forms.len() - 1].clone(), ending: "", rule: "", meaning: base.clone() }]
+    let applied: Vec<str> = []
+    let i = reasons.len()
+    while i > 0 {
+        i -= 1
+        let r = reasons[i]
+        if r.is_empty() || r.starts_with("(") { continue }
+        applied.push(r.clone())
+        let form = forms[i]
+        let cut = shared_start(form, out[out.len() - 1].form)
+        let meaning = derived_meaning(applied, gloss)
+        out.push(Step { form: form.clone(), ending: form[cut..].clone(), rule: step_label(r), meaning: if meaning.is_empty() { base.clone() } else { meaning } })
+    }
+    out
 }
 
 /// Tags that mark a common word in JMdict, Jitendex, and their kin.
@@ -95,11 +138,18 @@ pub fn entries(terms: [jisho.lookup.Term]) -> Vec<Entry> {
             .None => {
                 let reasons: Vec<str> = []
                 let from = ""
-                if t.form is .Some(f) { reasons = learner_reasons(f.reasons); from = f.original.clone() }
+                let steps: Vec<Step> = []
+                if t.form is .Some(f) {
+                    reasons = learner_reasons(f.reasons)
+                    from = f.original.clone()
+                    let forms = f.forms.clone()
+                    forms.push(f.text.clone())
+                    steps = ladder(f.reasons, forms, if sense.lines.is_empty() { "" } else { sense.lines[0] })
+                }
                 out.push(Entry {
                     expression: t.expression.clone(), reading: t.reading.clone(),
                     ruby: jisho.text.align(t.expression, t.reading), common: false, reasons, from,
-                    sources: [], kanji: kanji_of(t.expression),
+                    sources: [], kanji: kanji_of(t.expression), ladder: steps,
                 })
                 out.len() - 1
             }

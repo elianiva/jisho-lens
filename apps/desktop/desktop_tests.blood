@@ -42,6 +42,33 @@ test "a deinflected row keeps the text it came from and the rules on the way" {
     assert found[0].sources[0].senses[0].tags == ["v1", "vt"]
 }
 
+test "the ladder builds the word on the page from its dictionary form, one rule a box" {
+    let t = term(1, "JMdict", "食べる", "たべる", "v1", "", r#"["to eat"]"#)
+    for f in jisho.text.Deinflector.new().deinflect("食べさせられた") { if f.text == "食べる" && f.reasons[0] == "past" { t.form = .Some(f.clone()) } }
+    assert t.form is .Some(_)
+    let steps = entries([t])[0].ladder
+    assert [s.form.clone() for s in steps] == ["食べる", "食べさせる", "食べさせられる", "食べさせられた"]
+    assert [s.ending.clone() for s in steps] == ["", "させる", "られる", "た"]
+    assert [s.rule.clone() for s in steps] == ["", "causative", "passive or potential", "past"]
+    assert [s.meaning.clone() for s in steps] == ["eat", "make (someone) eat", "be made to eat", "was made to eat"]
+    // Without forms that line up with the rules there is nothing to nest.
+    assert ladder(["past"], ["食べた"], "to eat").is_empty()
+}
+
+test "the word at the pointer replaces the words it overlaps and keeps its place" {
+    let words = [Word { start: 0, end: 3, known: true }, Word { start: 3, end: 6, known: false }, Word { start: 6, end: 9, known: true }, Word { start: 9, end: 12, known: true }]
+    let (out, j) = with_word(words, Word { start: 3, end: 9, known: true })
+    assert j == 1 && out.len() == 3 && out[1].start == 3 && out[1].end == 9 && out[2].start == 9
+    let (tail, last) = with_word(words, Word { start: 12, end: 15, known: true })
+    assert last == 4 && tail.len() == 5
+}
+
+test "an entry written as the word comes before one that only shares its reading" {
+    let found = entries([term(1, "JMdict", "出", "で", "n", "", r#"["coming out"]"#), term(2, "JMdict", "で", "で", "prt", "", r#"["at; in"]"#)])
+    let ranked = written_first(found, "で")
+    assert ranked[0].expression == "で" && ranked[1].expression == "出"
+}
+
 test "contrast matches the APCA reference values" {
     let gray = ui.Color.srgb(136u8, 136u8, 136u8, 1.0)
     let white = ui.Color.srgb(255u8, 255u8, 255u8, 1.0)
@@ -178,6 +205,7 @@ test "counts group their thousands" {
 test "a dictionary title loses its edition" {
     assert short_title("JMdict [2026-12-28]") == "JMdict"
     assert short_title("Jitendex") == "Jitendex"
+    assert edition("JMdict [2026-12-28]") == "2026-12-28" && edition("Jitendex") == "" && edition("A [b") == "" && edition("KANJIDIC [2026-362]") == "" && edition("K [2026-06]") == "2026-06"
 }
 
 /// 猫を食べた on a capture 1000 pixels wide: five 20-pixel characters from x 100, y 50 to 70.

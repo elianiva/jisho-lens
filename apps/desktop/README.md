@@ -20,7 +20,9 @@ When the pointer rests on a new spot, the thread asks the app under it for the t
 3. Chromium views, such as Chrome and Electron apps, give neither, so the thread reads the static text under the pointer and finds the character whose box holds the pointer.
 4. An app that gives no text, such as a game, a PDF scan, or a video, falls back to OCR on a 640 × 200 pt strip around the pointer. Moves inside that strip reuse the read.
 
-Reading text from other apps needs the Accessibility permission. Settings shows "Allow text from apps" until macOS grants it. Without it, every lookup uses OCR, which needs the Screen Recording permission.
+With the text and the pointer's character, the app picks the word the way a tap on the phone does: the word that the sentence splits into there, else the longest dictionary match that starts at that character. An entry written exactly like the word comes first, so the particle で shows before 出.
+
+Reading text from other apps needs the Accessibility permission. Settings shows an Allow button under "Read text from apps" until macOS grants it. Without it, every lookup uses OCR, which needs the Screen Recording permission.
 
 ## Keys
 
