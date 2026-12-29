@@ -195,5 +195,5 @@ permission text under ONNX Runtime applies to them too, with this notice:
 
 Blood's library includes code and data from other projects, among them the
 Unicode Character Database, Zstandard, libdeflate, and Żmij.
-<https://github.com/anomalyco/blood/blob/v0.0.25/THIRD-PARTY-NOTICES.md> lists
+<https://github.com/anomalyco/blood/blob/v0.0.26/THIRD-PARTY-NOTICES.md> lists
 them with their licenses.

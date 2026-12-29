@@ -12,10 +12,10 @@ priv fn snap(mut r: ui.app.Runner<Win, Msg>, mut s: State, mut c: Conn, jobs: st
         let _ = r.next(
             mut s,
             { st, mut sh => {
-                sh.window_with(Win.Main, "Jisho Lens", ui.app.WindowSpec { kind: .Standard { initial_size: ui.app.Size { w: 1040.0, h: 680.0 } } })
-                sh.window_with(Win.Panel, "Panel", ui.app.WindowSpec { kind: .Standard { initial_size: ui.app.Size { w: PANEL_W, h: PANEL_H } } })
-                sh.window_with(Win.Lens, "Lens", ui.app.WindowSpec { kind: .Standard { initial_size: ui.app.Size { w: 1040.0, h: 680.0 } } })
-                sh.window_with(Win.Peek, "Peek", ui.app.WindowSpec { kind: .Standard { initial_size: ui.app.Size { w: PEEK_W, h: PEEK_H } } })
+                sh.window_with(Win.Main, "Jisho Lens", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: 1040.0, h: 680.0 } } })
+                sh.window_with(Win.Panel, "Panel", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: PANEL_W, h: PANEL_H } } })
+                sh.window_with(Win.Lens, "Lens", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: 1040.0, h: 680.0 } } })
+                sh.window_with(Win.Peek, "Peek", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: PEEK_W, h: PEEK_H } } })
             } },
             { w, st, mut v => draw(w, st, mut v) },
             { mut st, move m, mut cmds => on(mut st, mut c, Ctx { host: 0, dialogs: false }, jobs, done, move m, mut cmds) },

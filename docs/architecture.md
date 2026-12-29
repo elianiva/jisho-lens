@@ -37,7 +37,7 @@ One connection serves one thread. The app opens two: one imports, and the other 
 
 ## Stack
 
-- Blood 0.0.25, with its `bsqlite` and `zip` packages, for the core
+- Blood 0.0.26, with its `bsqlite` and `zip` packages, for the core
 - Kotlin 2.5 and Jetpack Compose with Material 3 Expressive (`material3` 1.5) for the Android app
 - ViewModel and StateFlow for screen state
 - Navigation Compose with type-safe routes

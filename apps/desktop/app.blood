@@ -55,7 +55,7 @@ pub struct Lens {
     pub status: Status = Status.Idle,
     /// The display it covers, in screen points.
     pub origin: Option<ui.app.Point> = .None,
-    pub size: ui.app.Size = ui.app.Size { w: 1280.0, h: 800.0 },
+    pub size: ui.Size = ui.Size { w: 1280.0, h: 800.0 },
     /// A new frame for the main loop to upload, then drop.
     pub rgba: Vec<u8> = [],
     pub upload: bool = false,

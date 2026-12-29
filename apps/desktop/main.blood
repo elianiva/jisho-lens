@@ -103,12 +103,12 @@ pub fn panel_origin(d: ui.DisplayMetrics) -> ui.app.Point {
 
 priv fn shell(s: State, mut sh: ui.app.Shell<Win, Msg>) {
     sh.window_with(Win.Main, "Jisho Lens", ui.app.WindowSpec {
-        kind: .Standard { initial_size: ui.app.Size { w: 1040.0, h: 680.0 }, min: .Some(ui.app.Size { w: 760.0, h: 520.0 }) },
+        kind: .Standard { initial_size: ui.Size { w: 1040.0, h: 680.0 }, min: .Some(ui.Size { w: 760.0, h: 520.0 }) },
         theme: if s.night { ui.tokens.Theme.Dark } else { ui.tokens.Theme.Light },
     })
     sh.on_close(Msg.Quit)
     sh.window_with(Win.Panel, "Jisho Lens", ui.app.WindowSpec {
-        kind: .FloatingPanel { size: ui.app.Size { w: PANEL_W, h: PANEL_H }, origin: s.panel.origin, visible: s.panel.visible },
+        kind: .FloatingPanel { size: ui.Size { w: PANEL_W, h: PANEL_H }, origin: s.panel.origin, visible: s.panel.visible },
         theme: if s.night { ui.tokens.Theme.Dark } else { ui.tokens.Theme.Light },
     })
     sh.on_close(Msg.HidePanel)
@@ -120,7 +120,7 @@ priv fn shell(s: State, mut sh: ui.app.Shell<Win, Msg>) {
     sh.on_close(Msg.LensClose)
     // The hover card never takes the keys from the app being read, and casts no shadow.
     sh.window_with(Win.Peek, "Jisho Lens", ui.app.WindowSpec {
-        kind: .OverlayHud { size: ui.app.Size { w: PEEK_W, h: PEEK_H }, origin: s.peek.origin, visible: s.peek.visible },
+        kind: .OverlayHud { size: ui.Size { w: PEEK_W, h: PEEK_H }, origin: s.peek.origin, visible: s.peek.visible },
         theme: if s.night { ui.tokens.Theme.Dark } else { ui.tokens.Theme.Light },
     })
     sh.on_close(Msg.PeekClose)
@@ -270,7 +270,7 @@ priv fn live(mut s: State, mut c: Conn, places: Places, settings: str, files: Fo
                     .Some(m) => {
                         let (x, y, w, h) = lens_frame(m, mut primary_h)
                         s.lens.origin = .Some(ui.app.Point { x: std.simd.f32x4.lane(m.visible, 0), y: std.simd.f32x4.lane(m.visible, 1) })
-                        s.lens.size = ui.app.Size { w, h }
+                        s.lens.size = ui.Size { w, h }
                         s.lens.back_pid = front_pid()
                         s.pending += 1
                         let _ = jobs.try_send(Job.Scan { x, y, w, h })
