@@ -100,8 +100,19 @@ pub struct Peek {
     pub wy: f32 = 0.0,
 }
 
+/// How the app picks its appearance: as macOS does, or always day or night.
+pub const LOOK_SYSTEM: u8 = 0u8
+pub const LOOK_DAY: u8 = 1u8
+pub const LOOK_NIGHT: u8 = 2u8
+
+/// Whether the app draws at night under appearance `mode`, when macOS shows dark if `dark`.
+pub fn night_for(mode: u8, dark: bool) -> bool { mode == LOOK_NIGHT || (mode == LOOK_SYSTEM && dark) }
+
 pub struct State {
+    /// The appearance the app draws in now, which `mode` and the system decide.
     pub night: bool = false,
+    /// `LOOK_SYSTEM`, `LOOK_DAY`, or `LOOK_NIGHT`.
+    pub mode: u8 = LOOK_SYSTEM,
     /// The color theme, from 0 to `UNITS - 1`.
     pub unit: u8 = 0u8,
     pub screen: Screen = Screen.Reader,
@@ -170,7 +181,7 @@ pub enum Msg {
     /// Copies the panel's text to the reader as a line.
     Keep
     ToggleWatch
-    Night { on: bool }
+    Appearance { mode: u8 }
     Unit { unit: u8 }
     Copy { text: str }
     RemoveLine { line: u64 }
@@ -579,7 +590,7 @@ pub fn on(mut s: State, mut c: Conn, ctx: Ctx, jobs: std.sync.Channel<Job>, done
             s.screen = Screen.Reader
         },
         Msg.ToggleWatch => s.watch = !s.watch,
-        Msg.Night { on } => { s.night = on; s.rev += 1 },
+        Msg.Appearance { mode } => { s.mode = mode; s.night = night_for(mode, system_dark()); s.rev += 1 },
         Msg.Unit { unit } => { s.unit = unit; s.rev += 1 },
         Msg.Copy { text } => { let _ = ui.WindowHost.clipboard_write(ctx.host, std.bytes.of_str(text)); s.clip = text.clone() },
         Msg.RemoveLine { line } => {
@@ -591,6 +602,7 @@ pub fn on(mut s: State, mut c: Conn, ctx: Ctx, jobs: std.sync.Channel<Job>, done
         },
         Msg.ClearLines => { s.lines = []; s.focus = .None; s.look = Look {}; s.rev += 1 },
         Msg.Tick => {
+            if s.mode == LOOK_SYSTEM { s.night = system_dark() }
             take_done(mut s, mut c, done)
             watch_clipboard(mut s, mut c, ctx)
         },

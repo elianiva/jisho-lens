@@ -94,7 +94,8 @@ test "both palettes keep text readable" {
         assert contrast(p.on_strong, p.mint) >= 60.0
         assert contrast(p.ink, p.field) >= 60.0
         for candy in [p.lemon, p.soda, p.melon, p.pink] { assert contrast(p.on_candy, candy) >= 60.0 }
-        assert contrast(p.on_nav, p.nav) >= 45.0
+        // The rail's labels are small, so they keep the running-text bar.
+        assert contrast(p.on_nav, p.nav) >= 70.0
     }
     }
 }

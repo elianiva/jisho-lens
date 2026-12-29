@@ -32,7 +32,7 @@ pub const FACE_TITLE: u8 = 19u8
 
 /// The colors of one appearance. A page is a colored `field` with a pale `sheet` over it, as in
 /// the Android app. `strong` hues carry text and marks, and `wash` hues sit behind them. The
-/// candies (`rose`, `pink`, `lemon`, `soda`, `melon`) are the same by day and at night.
+/// candies (`rose`, `pink`, `lemon`, `soda`, `melon`) dim a step at night.
 @derive(Copy)
 pub struct Palette {
     pub sheet: ui.Color, pub card: ui.Color, pub raised: ui.Color, pub faint: ui.Color,
@@ -78,9 +78,38 @@ pub fn oklch(lightness: f32, chroma: f32, hue: f32) -> ui.Color {
     }
 }
 
+priv fn to_lab(c: ui.Color) -> (f32, f32, f32) {
+    let l = std.f32.pow(0.4122214708 * c.r + 0.5363325363 * c.g + 0.0514459929 * c.b, 1.0 / 3.0)
+    let m = std.f32.pow(0.2119034982 * c.r + 0.6806995451 * c.g + 0.1073969566 * c.b, 1.0 / 3.0)
+    let s = std.f32.pow(0.0883024619 * c.r + 0.2817188376 * c.g + 0.6299787005 * c.b, 1.0 / 3.0)
+    (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s, 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s)
+}
+
+priv fn from_lab(lightness: f32, a: f32, b: f32, alpha: f32) -> ui.Color {
+    let l = cube(lightness + 0.3963377774 * a + 0.2158037573 * b)
+    let m = cube(lightness - 0.1055613458 * a - 0.0638541728 * b)
+    let s = cube(lightness - 0.0894841775 * a - 1.2914855480 * b)
+    ui.Color {
+        r: unit(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+        g: unit(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+        b: unit(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s),
+        a: alpha,
+    }
+}
+
+/// `a` moved fraction `t` of the way to `b` in OKLab, where equal steps look equal: a blend that
+/// stays clean, without the grey dip of a blend in sRGB.
+pub fn mix(a: ui.Color, b: ui.Color, t: f32) -> ui.Color {
+    let (al, aa, ab) = to_lab(a)
+    let (bl, ba, bb) = to_lab(b)
+    from_lab(al + (bl - al) * t, aa + (ba - aa) * t, ab + (bb - ab) * t, a.a + (b.a - a.a) * t)
+}
+
 /// Soda, the candy that tints the surfaces.
 priv fn soda() -> ui.Color { oklch(0.88, 0.07, 188.0) }
 priv fn rose() -> ui.Color { oklch(0.69, 0.18, 3.0) }
+/// The rail's rose, a step deeper than the candy, so its small white labels stay readable.
+priv fn rail_rose() -> ui.Color { oklch(0.6, 0.175, 3.0) }
 
 /// The six color themes, which take their hues from Project Sekai's units without naming them.
 /// The first, soda, is the default.
@@ -89,7 +118,7 @@ pub const UNITS: u8 = 6u8
 /// One theme: the hue of its field, sheet, and inks, and the color of its logo tile.
 priv struct Unit { hue: f32, logo: ui.Color, field: ui.Color, night_field: ui.Color, soda_nav: bool }
 
-priv fn plain(hue: f32, logo: ui.Color) -> Unit { Unit { hue, logo, field: oklch(0.84, 0.1, hue), night_field: oklch(0.47, 0.08, hue), soda_nav: false } }
+priv fn plain(hue: f32, logo: ui.Color) -> Unit { Unit { hue, logo, field: oklch(0.84, 0.1, hue), night_field: oklch(0.43, 0.075, hue), soda_nav: false } }
 
 priv fn unit_of(n: u8) -> Unit {
     match n {
@@ -99,7 +128,7 @@ priv fn unit_of(n: u8) -> Unit {
         3u8 => Unit { soda_nav: true, ..plain(2.0, oklch(0.611, 0.239, 8.6)) },
         4u8 => plain(64.6, oklch(0.772, 0.174, 64.6)),
         5u8 => plain(319.3, oklch(0.507, 0.147, 319.3)),
-        _ => Unit { hue: 215.0, logo: oklch(0.765, 0.125, 183.7), field: oklch(0.84, 0.1, 186.0), night_field: oklch(0.47, 0.075, 188.0), soda_nav: false },
+        _ => Unit { hue: 215.0, logo: oklch(0.765, 0.125, 183.7), field: oklch(0.84, 0.1, 186.0), night_field: oklch(0.43, 0.07, 188.0), soda_nav: false },
     }
 }
 
@@ -114,21 +143,21 @@ pub fn Palette.paper(n: u8) -> Palette {
     let ink = oklch(0.3, 0.055, u.hue)
     Palette {
         sheet,
-        card: ui.Color.mix_srgb(sheet, soda(), 0.28),
-        raised: ui.Color.mix_srgb(sheet, soda(), 0.38),
-        faint: ui.Color.mix_srgb(sheet, soda(), 0.5),
+        card: mix(sheet, soda(), 0.28),
+        raised: mix(sheet, soda(), 0.38),
+        faint: mix(sheet, soda(), 0.5),
         ink,
         muted,
-        line: ui.Color.mix_srgb(sheet, muted, 0.3),
+        line: mix(sheet, muted, 0.3),
         on_strong: ui.Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 },
         field: u.field,
         logo: u.logo,
-        nav: if u.soda_nav { soda() } else { rose() },
+        nav: if u.soda_nav { soda() } else { rail_rose() },
         on_nav: if u.soda_nav { ink } else { ui.Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 } },
         rose: rose(), on_rose: ui.Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 },
         pink: oklch(0.82, 0.11, 0.0), lemon: oklch(0.9, 0.13, 95.0), soda: soda(), melon: oklch(0.91, 0.11, 125.0),
         on_candy: ink,
-        mint: oklch(0.53, 0.12, 185.0), mint_wash: ui.Color.mix_srgb(sheet, soda(), 0.55),
+        mint: oklch(0.53, 0.12, 185.0), mint_wash: mix(sheet, soda(), 0.55),
         sky: oklch(0.53, 0.12, 240.0), sky_wash: oklch(0.94, 0.04, 240.0),
         lilac: oklch(0.53, 0.12, 300.0), lilac_wash: oklch(0.94, 0.04, 300.0),
         berry: oklch(0.53, 0.12, 0.0), berry_wash: oklch(0.94, 0.04, 0.0),
@@ -145,20 +174,21 @@ pub fn Palette.night(n: u8) -> Palette {
     let ink = oklch(0.96, 0.015, u.hue)
     Palette {
         sheet,
-        card: ui.Color.mix_srgb(sheet, soda(), 0.11),
-        raised: ui.Color.mix_srgb(sheet, soda(), 0.17),
-        faint: ui.Color.mix_srgb(sheet, soda(), 0.24),
+        card: mix(sheet, soda(), 0.11),
+        raised: mix(sheet, soda(), 0.17),
+        faint: mix(sheet, soda(), 0.24),
         ink,
         muted,
-        line: ui.Color.mix_srgb(sheet, muted, 0.25),
+        line: mix(sheet, muted, 0.25),
         on_strong: sheet,
         field: u.night_field,
         logo: u.logo,
         nav: if u.soda_nav { oklch(0.41, 0.05, 190.0) } else { oklch(0.36, 0.06, 356.0) },
         on_nav: ink,
         rose: rose(), on_rose: ui.Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 },
-        pink: oklch(0.82, 0.11, 0.0), lemon: oklch(0.9, 0.13, 95.0), soda: soda(), melon: oklch(0.91, 0.11, 125.0),
-        on_candy: oklch(0.3, 0.055, u.hue),
+        // Candies step down at night, so a button does not glow against the dark sheet.
+        pink: oklch(0.8, 0.1, 0.0), lemon: oklch(0.84, 0.12, 95.0), soda: oklch(0.8, 0.085, 188.0), melon: oklch(0.84, 0.1, 125.0),
+        on_candy: oklch(0.25, 0.05, u.hue),
         mint: oklch(0.86, 0.11, 185.0), mint_wash: oklch(0.36, 0.05, 185.0),
         sky: oklch(0.86, 0.11, 240.0), sky_wash: oklch(0.36, 0.05, 240.0),
         lilac: oklch(0.86, 0.11, 300.0), lilac_wash: oklch(0.36, 0.05, 300.0),

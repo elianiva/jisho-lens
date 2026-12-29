@@ -6,7 +6,7 @@ pub enum Win { Main, Panel, Lens, Peek }
 
 /// What the app remembers between runs.
 @derive(std.Json)
-priv struct Saved { watch: bool = true, night: bool = false, unit: u8 = 0u8, hover: bool = true, option_key: bool = false, lines: Vec<str> = [] }
+priv struct Saved { watch: bool = true, night: bool = false, mode: u8 = 0u8, unit: u8 = 0u8, hover: bool = true, option_key: bool = false, lines: Vec<str> = [] }
 
 /// Where the app keeps its database and settings.
 pub fn data_dir() -> str needs { std.sys.Env } {
@@ -88,7 +88,7 @@ priv fn load(path: str) -> Saved needs { std.sys.Fs } {
 }
 
 priv fn save(path: str, s: State) needs { std.sys.Fs } {
-    let saved = Saved { watch: s.watch, night: s.night, unit: s.unit, hover: s.hover, option_key: s.option_key, lines: [l.text.clone() for l in s.lines] }
+    let saved = Saved { watch: s.watch, night: s.mode == LOOK_NIGHT, mode: s.mode, unit: s.unit, hover: s.hover, option_key: s.option_key, lines: [l.text.clone() for l in s.lines] }
     try { std.sys.write_text(path, std.json.encode(saved))? } catch { _ => {} }
 }
 
@@ -200,7 +200,9 @@ priv fn run(args: [str]) -> u8 needs { std.sys.Stdio, ui.WindowHost, ui.desktop.
     }
     defer Conn.close(move c)
     let saved = load(settings)
-    let s = State { watch: saved.watch, hover: saved.hover, option_key: saved.option_key, night: saved.night, unit: if saved.unit < UNITS { saved.unit } else { 0u8 }, books: c.books() }
+    // A file from before the System choice holds only `night`, set when Night was picked.
+    let mode = if saved.mode <= LOOK_NIGHT { if saved.mode == LOOK_SYSTEM && saved.night { LOOK_NIGHT } else { saved.mode } } else { LOOK_SYSTEM }
+    let s = State { watch: saved.watch, hover: saved.hover, option_key: saved.option_key, mode, night: night_for(mode, system_dark()), unit: if saved.unit < UNITS { saved.unit } else { 0u8 }, books: c.books() }
     for i in 0..saved.lines.len() {
         let text = saved.lines[saved.lines.len() - 1 - i]
         s.add_line(Line { text: text.clone(), words: c.words(text), origin: Origin.Typed })

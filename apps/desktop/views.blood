@@ -41,7 +41,7 @@ priv struct Kit {
     pill: ui.StyleId, pill_text: ui.StyleId, seg_text: ui.StyleId, seg_on_text: ui.StyleId,
     mint: ui.StyleId, sun: ui.StyleId, lilac: ui.StyleId, sky: ui.StyleId, tag: ui.StyleId, berry: ui.StyleId, lime: ui.StyleId,
     mint_text: ui.StyleId, sun_text: ui.StyleId, lilac_text: ui.StyleId, sky_text: ui.StyleId, tag_text: ui.StyleId, berry_text: ui.StyleId, lime_text: ui.StyleId,
-    arrow: ui.StyleId, lemon_coin: ui.StyleId, faint_coin: ui.StyleId, faint_coin_text: ui.StyleId, row_label: ui.StyleId, clear: ui.StyleId, clear_text: ui.StyleId,
+    arrow: ui.StyleId, lemon_coin: ui.StyleId, faint_coin: ui.StyleId, faint_coin_text: ui.StyleId, candy_coin_text: ui.StyleId, bead_candy: ui.StyleId, bead_candy_small: ui.StyleId, list_card: ui.StyleId, row_label: ui.StyleId, clear: ui.StyleId, clear_text: ui.StyleId,
     word: ui.StyleId, word_on: ui.StyleId, word_text: ui.StyleId, word_on_text: ui.StyleId, gap_text: ui.StyleId,
     line_row: ui.StyleId, line_row_on: ui.StyleId, tab: ui.StyleId, tab_text: ui.StyleId, tab_on_text: ui.StyleId,
     kanji_tile: ui.StyleId, kanji_big: ui.StyleId, kanji_chip: ui.StyleId, kanji_text: ui.StyleId, book_row: ui.StyleId,
@@ -125,6 +125,12 @@ priv fn kit<Msg>(mut v: ui.View<Msg>, p: Palette, word_size: f32, compact: bool)
         lemon_coin: v.style(ui.Style { bg: .Some(p.lemon), radius: 20.0 }),
         faint_coin: v.style(ui.Style { bg: .Some(p.faint), radius: 20.0 }),
         faint_coin_text: v.style(centered(p.muted, FACE_STRONG, z(c, 12.0, 11.0))),
+        // Ink on a candy keeps the candy's dark ink at night too, where `ink` turns light.
+        candy_coin_text: v.style(centered(p.on_candy, FACE_STRONG, z(c, 12.0, 11.0))),
+        bead_candy: v.style(centered(p.on_candy, FACE_HEAD, z(c, 15.0, 11.0))),
+        bead_candy_small: v.style(centered(p.on_candy, FACE_HEAD, z(c, 11.0, 8.5))),
+        // A card of rows: each row is 44 pt tall and centers its text, so the card pads less above.
+        list_card: v.style(ui.Style { bg: .Some(p.card), radius: RADIUS_LG, pad: ui.Insets.xy(SPACE_XXL, SPACE_SM) }),
         row_label: v.style(text_style(p.ink, FACE_TITLE, 15.0)),
         clear: v.style(ui.Style { radius: 18.0, hover_bg: .Some(hover(p, p.sheet)), pressed_bg: .Some(press(p, p.sheet)) }),
         clear_text: v.style(centered(p.muted, FACE_BODY, 22.0)),
@@ -136,8 +142,8 @@ priv fn kit<Msg>(mut v: ui.View<Msg>, p: Palette, word_size: f32, compact: bool)
         line_row: v.style(ui.Style { radius: RADIUS_MD, pad: ui.Insets.all(SPACE_MD), hover_bg: .Some(hover(p, p.card)) }),
         line_row_on: v.style(ui.Style { bg: .Some(p.sheet), radius: RADIUS_MD, pad: ui.Insets.all(SPACE_MD) }),
         tab: v.style(ui.Style { hover_opacity: .Some(1.0), opacity: 0.86 }),
-        tab_text: v.style(centered(p.on_nav, FACE_STRONG, 12.0)),
-        tab_on_text: v.style(centered(p.ink, FACE_STRONG, 12.0)),
+        tab_text: v.style(centered(p.on_nav, FACE_STRONG, 13.0)),
+        tab_on_text: v.style(centered(p.ink, FACE_STRONG, 13.0)),
         kanji_tile: v.style(ui.Style { bg: .Some(p.lemon), radius: RADIUS_MD + SPACE_XS }),
         kanji_big: v.style(centered(p.on_candy, FACE_HEAD, 56.0)),
         kanji_chip: v.style(ui.Style { bg: .Some(p.soda), hover_bg: .Some(hover(p, p.soda)), pressed_bg: .Some(press(p, p.soda)), radius: z(c, 20.0, 15.0) }),
@@ -219,7 +225,8 @@ priv fn toggle<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, on: bool, k: Kit, 
         v.canvas("t", ui.Size { w: 46.0, h: 26.0 }, |mut ctx, _t| {
             bar(mut ctx, ui.canvas.Pt.new(13.0, 13.0), ui.canvas.Pt.new(33.0, 13.0), 26.0, if on { p.rose } else { p.faint })
             let x = if on { 33.0 } else { 13.0 }
-            dot(mut ctx, ui.canvas.Pt.new(x, 13.0), 10.5, p.sheet)
+            // The knob stays cream at night, so its dark face shows.
+            dot(mut ctx, ui.canvas.Pt.new(x, 13.0), 10.5, oklch(0.985, 0.012, 85.0))
             let face = ui.canvas.StrokeStyle { width: 1.6, ink: p.on_candy, caps: ui.CAP_ROUND }
             if on {
                 dot(mut ctx, ui.canvas.Pt.new(x - 3.6, 12.0), 1.4, p.on_candy)
@@ -324,7 +331,7 @@ priv fn beads(mut v: ui.View<Msg>, k: Kit, reading: str, pitch: Option<i64>) {
             }
             v.col_ix(i, ui.Box { w: .Hug, pad }) { mut v =>
                 v.col("b", ui.Box { w: .Fixed { pt: k.bead }, h: .Fixed { pt: k.bead }, align: .Center, justify: .Center, style: if high { k.bead_high } else { k.bead_low } }) { mut v =>
-                    v.text("t", m[i], if m[i].len() > 3 { k.bead_small } else { k.bead_text })
+                    v.text("t", m[i], if high { if m[i].len() > 3 { k.bead_candy_small } else { k.bead_candy } } else { if m[i].len() > 3 { k.bead_small } else { k.bead_text } })
                 }
             }
         }
@@ -527,7 +534,7 @@ priv fn all_senses(mut v: ui.View<Msg>, k: Kit, e: Entry, width: f32) {
                         bits(mut v, "tags", k, tags[..std.num.min(tags.len(), 4u64)], width)
                     }
                     v.row("sense", ui.Box { gap: SPACE_LG, align: .Start }) { mut v =>
-                        v.canvas("dot", ui.Size { w: 8.0, h: 22.0 }, |mut ctx, _t| { dot(mut ctx, ui.canvas.Pt.new(4.0, 12.0), 3.0, ui.Color.mix_srgb(p.mint, p.card, 0.35)) })
+                        v.canvas("dot", ui.Size { w: 8.0, h: 22.0 }, |mut ctx, _t| { dot(mut ctx, ui.canvas.Pt.new(4.0, 12.0), 3.0, mix(p.mint, p.card, 0.35)) })
                         v.text("g", std.text.join(sense.lines.clone(), ", "), k.gloss)
                     }
                 }
@@ -539,9 +546,9 @@ priv fn all_senses(mut v: ui.View<Msg>, k: Kit, e: Entry, width: f32) {
 /// The fill of a ladder box `depth` boxes in, one shade deeper than the box around it.
 priv fn rung_fill(p: Palette, depth: u64) -> ui.Color {
     if depth == 0 { p.card }
-    else if depth == 1 { ui.Color.mix_srgb(p.lilac_wash, p.card, 0.55) }
+    else if depth == 1 { mix(p.lilac_wash, p.card, 0.55) }
     else if depth == 2 { p.lilac_wash }
-    else { ui.Color.mix_srgb(p.lilac_wash, p.lilac, 0.12) }
+    else { mix(p.lilac_wash, p.lilac, 0.12) }
 }
 
 /// Step `i` of the ladder and, inside it, every step before it: the word with the ending its rule
@@ -553,16 +560,16 @@ priv fn rung(mut v: ui.View<Msg>, k: Kit, steps: [Step], i: u64, depth: u64, wid
     let r = std.num.max(RADIUS_XS, 16.0 - SPACE_XS * depth.to_f32())
     let box = v.style(ui.Style {
         bg: .Some(rung_fill(p, depth)), radius: r, pad: ui.Insets.all(z(k.compact, SPACE_MD, SPACE_SM)),
-        border_w: if outer { 1.5 } else { 0.0 }, border: .Some(ui.Color.mix_srgb(p.lilac, p.card, 0.45)),
+        border_w: if outer { 1.5 } else { 0.0 }, border: .Some(mix(p.lilac, p.card, 0.45)),
     })
     let size = if outer { z(k.compact, 17.0, 15.0) } else { z(k.compact, 15.0, 13.0) }
     let word_face = if outer { FACE_TITLE } else { FACE_BODY }
     let stem = v.style(text_style(p.ink, word_face, size))
-    let soft = ui.Color.mix_srgb(p.lilac, p.card, 0.28)
+    let soft = mix(p.lilac, p.card, 0.28)
     let ending = v.style(text_style(if outer { p.lilac } else { soft }, word_face, size))
     let mean_font = font(if outer { FACE_STRONG } else { FACE_BODY }, size - 2.0)
     let mean = v.style(ui.Style { color: .Some(if outer { p.ink } else { p.muted }), font: mean_font })
-    let rule = v.style(text_style(ui.Color.mix_srgb(p.lilac, p.muted, 0.35), FACE_STRONG, z(k.compact, 12.0, 11.0)))
+    let rule = v.style(text_style(mix(p.lilac, p.muted, 0.35), FACE_STRONG, z(k.compact, 12.0, 11.0)))
     let arrow = v.style(text_style(soft, FACE_STRONG, z(k.compact, 12.0, 11.0)))
     let inner = width - 2.0 * z(k.compact, SPACE_MD, SPACE_SM)
     v.col_ix(depth, ui.Box { style: box }) { mut v =>
@@ -701,14 +708,6 @@ priv fn status_line(mut v: ui.View<Msg>, k: Kit, key: str, st: Status) {
     }
 }
 
-/// Keys as lemon caps, then what they do.
-priv fn keys_hint(mut v: ui.View<Msg>, k: Kit, key: str, keys: str, what: str) {
-    v.row(key, ui.Box { w: .Hug, gap: SPACE_SM, align: .Center }) { mut v =>
-        v.row("k", ui.Box { w: .Hug, h: .Fixed { pt: CHIP_H }, align: .Center, style: k.sun }) { mut v => v.text("t", keys, k.sun_text) }
-        v.text("w", what, k.small)
-    }
-}
-
 /// The scan key as macOS draws it.
 priv fn scan_glyph(s: State) -> str { if s.option_key { "⌥" } else { "⇧" } }
 
@@ -740,20 +739,25 @@ priv fn logo(mut v: ui.View<Msg>, k: Kit) {
     }
 }
 
+/// Room at the rail's top for the window's close, minimize, and zoom buttons on macOS.
+priv fn chrome_top() -> f32 { if std.os.target_os() == 1u8 { 40.0 } else { SPACE_XXL } }
+
+/// The rail: the logo, the two screens, then the screen lens. Every action sits near the top,
+/// as Apple's guide asks of a sidebar, since a window's bottom edge often hides off screen.
 priv fn rail(mut v: ui.View<Msg>, k: Kit, s: State) {
     let p = k.p
-    v.col("rail", ui.Box { w: .Fixed { pt: RAIL_W }, h: .Fill, gap: SPACE_MD, align: .Center, style: k.rail, pad: ui.Insets { left: 0.0, right: 0.0, top: SPACE_XXL, bottom: SPACE_XXL, specified: true } }) { mut v =>
+    v.col("rail", ui.Box { w: .Fixed { pt: RAIL_W }, h: .Fill, gap: SPACE_SM, align: .Center, style: k.rail, pad: ui.Insets { left: 0.0, right: 0.0, top: chrome_top(), bottom: SPACE_XXL, specified: true } }) { mut v =>
         logo(mut v, k)
-        v.spacer("gap", .Fixed { pt: 1.0 }, .Fixed { pt: SPACE_SM })
+        v.spacer("gap", .Fixed { pt: 1.0 }, .Fixed { pt: SPACE_LG })
         rail_tab(mut v, k, "read", Glyph.Read, "Read", s.screen == Screen.Reader, Msg.Show { screen: Screen.Reader })
         rail_tab(mut v, k, "settings", Glyph.Settings, "Settings", s.screen == Screen.Settings, Msg.Show { screen: Screen.Settings })
-        v.spacer("s", .Fixed { pt: 1.0 }, .Fill)
+        v.spacer("gap2", .Fixed { pt: 1.0 }, .Fixed { pt: SPACE_MD })
         // The screen lens, a round button like the one on the Android app's home screen.
-        let lens = v.style(ui.Style { bg: .Some(p.sheet), hover_bg: .Some(hover(p, p.sheet)), pressed_bg: .Some(press(p, p.sheet)), radius: 26.0 })
+        let lens = v.style(ui.Style { bg: .Some(p.sheet), hover_bg: .Some(hover(p, p.sheet)), pressed_bg: .Some(press(p, p.sheet)), radius: 24.0 })
         v.col("lens", ui.Box { w: .Hug, gap: SPACE_XS, align: .Center }) { mut v =>
-            v.col("b", ui.Box { w: .Fixed { pt: 52.0 }, h: .Fixed { pt: 52.0 }, align: .Center, justify: .Center, style: lens }) { mut v =>
+            v.col("b", ui.Box { w: .Fixed { pt: 48.0 }, h: .Fixed { pt: 48.0 }, align: .Center, justify: .Center, style: lens }) { mut v =>
                 v.on_click(Msg.Lens)
-                glyph_box(mut v, "g", Glyph.Lookup, 26.0, p.rose, p.sheet)
+                glyph_box(mut v, "g", Glyph.Lookup, 24.0, p.rose, p.sheet)
             }
             v.text("t", "Scan", k.tab_text)
         }
@@ -783,7 +787,7 @@ priv fn search_field(mut v: ui.View<Msg>, k: Kit, value: str, pane: Pane) {
 
 priv fn header(mut v: ui.View<Msg>, k: Kit, s: State) {
     let p = k.p
-    let wash = v.style(ui.Style { bg: .Some(ui.Color.mix_srgb(p.field, p.sheet, 0.5)), radius: 22.0, pad: ui.Insets { left: SPACE_LG, right: SPACE_SM, top: 0.0, bottom: 0.0, specified: true } })
+    let wash = v.style(ui.Style { bg: .Some(mix(p.field, p.sheet, 0.5)), radius: 22.0, pad: ui.Insets { left: SPACE_LG, right: SPACE_SM, top: 0.0, bottom: 0.0, specified: true } })
     v.row("header", ui.Box { align: .End, gap: SPACE_LG, pad: ui.Insets { left: SPACE_XXL, right: SPACE_XXL, top: SPACE_MD, bottom: 0.0, specified: true } }) { mut v =>
         v.row("bar", ui.Box { gap: SPACE_MD, align: .Center, pad: ui.Insets { left: 0.0, right: 0.0, top: 0.0, bottom: SPACE_LG, specified: true } }) { mut v =>
             if s.screen == Screen.Settings {
@@ -792,7 +796,7 @@ priv fn header(mut v: ui.View<Msg>, k: Kit, s: State) {
             } else {
                 search_field(mut v, k, s.query, Pane.Reader)
                 v.row("clip", ui.Box { w: .Hug, h: .Fixed { pt: 44.0 }, gap: SPACE_SM, align: .Center, style: wash }) { mut v =>
-                    glyph_box(mut v, "g", Glyph.Clip, 18.0, p.ink, ui.Color.mix_srgb(p.field, p.sheet, 0.5))
+                    glyph_box(mut v, "g", Glyph.Clip, 18.0, p.ink, mix(p.field, p.sheet, 0.5))
                     v.text("t", "Clipboard", k.pill_text)
                     toggle(mut v, "on", s.watch, k, Msg.ToggleWatch)
                 }
@@ -811,16 +815,7 @@ priv fn lines_column(mut v: ui.View<Msg>, k: Kit, s: State) {
             if !s.lines.is_empty() { pill(mut v, "clear", "Clear", k.pill, k.pill_text, Msg.ClearLines) }
         }
         if s.lines.is_empty() {
-            v.col("empty", ui.Box { gap: SPACE_LG, align: .Center }) { mut v =>
-                cat_note(mut v, "cat", k, if s.watch { "Copy Japanese text" } else { "Clipboard is off" }, Mood.Sleepy, true)
-                if s.hotkeys {
-                    v.col("keys", ui.Box { w: .Hug, gap: SPACE_SM }) { mut v =>
-                        if s.peek.fd >= 0i32 && s.hover { keys_hint(mut v, k, "hover", scan_glyph(s), "Look up a word under the pointer") }
-                        keys_hint(mut v, k, "quick", quick_keys(), "Look up the clipboard")
-                        keys_hint(mut v, k, "lens", lens_keys(), "Read the screen")
-                    }
-                }
-            }
+            cat_note(mut v, "cat", k, if s.watch { "Copy Japanese text" } else { "Clipboard is off" }, Mood.Sleepy, true)
             return
         }
         v.scroll("list", ui.Box { h: .Fill, gap: SPACE_XS }) { mut v =>
@@ -834,6 +829,20 @@ priv fn lines_column(mut v: ui.View<Msg>, k: Kit, s: State) {
     }
 }
 
+
+/// The ways in, while the reader has nothing yet: each key that looks a word up, as Settings
+/// lists them.
+priv fn start_keys(mut v: ui.View<Msg>, k: Kit, s: State) {
+    v.col("start", ui.Box { w: .Fixed { pt: 420.0 }, style: k.list_card }) { mut v =>
+        if s.peek.fd >= 0i32 && s.hover {
+            setting_row(mut v, k, "hover", "Look up under the pointer", { mut v => kchip(mut v, k, "k", "Hold ${scan_glyph(s)}", k.sun, k.sun_text) })
+        }
+        if s.hotkeys {
+            setting_row(mut v, k, "quick", "Look up the clipboard", { mut v => kchip(mut v, k, "k", quick_keys(), k.sun, k.sun_text) })
+            setting_row(mut v, k, "lens", "Read the screen", { mut v => kchip(mut v, k, "k", lens_keys(), k.sun, k.sun_text) })
+        }
+    }
+}
 
 /// The lens's keys, which arrive in whichever window the system sends them to.
 priv fn grab_keys(mut v: ui.View<Msg>) {
@@ -852,14 +861,15 @@ pub fn draw_main(s: State, mut v: ui.View<Msg>) {
     v.key(ui.KeyIn.Char { ch: 'f' }, ui.Mods { cmd: true }, Msg.Query { text: "" })
     v.key(ui.KeyIn.Right, ui.Mods {}, Msg.Step { pane: Pane.Reader, delta: 1 })
     v.key(ui.KeyIn.Left, ui.Mods {}, Msg.Step { pane: Pane.Reader, delta: -1 })
-    let card_w = v.width() - RAIL_W - LINES_W - SPACE_LG * 3.0 - SPACE_XXL * 2.0 - SPACE_SM
+    let card_w = v.width() - RAIL_W - LINES_W - SPACE_LG - SPACE_XXL * 4.0 - SPACE_SM
     v.row("root", ui.Box { h: .Fill, style: k.field }) { mut v =>
         rail(mut v, k, s)
         v.col("main", ui.Box { h: .Fill }) { mut v =>
             header(mut v, k, s)
             v.col("sheet", ui.Box { h: .Fill, style: k.sheet }) { mut v =>
                 if s.screen == Screen.Settings { settings_view(mut v, k, s); return }
-                v.row("body", ui.Box { h: .Fill, gap: SPACE_LG, pad: ui.Insets.all(SPACE_LG) }) { mut v =>
+                // The same side margins as the header, so the field and the cards share their edges.
+                v.row("body", ui.Box { h: .Fill, gap: SPACE_LG, pad: ui.Insets { left: SPACE_XXL, right: SPACE_XXL, top: SPACE_LG, bottom: SPACE_LG, specified: true } }) { mut v =>
                     lines_column(mut v, k, s)
                     v.scroll("look", ui.Box { h: .Fill, gap: SPACE_MD }) { mut v =>
                         if !s.fault.is_empty() {
@@ -874,7 +884,8 @@ pub fn draw_main(s: State, mut v: ui.View<Msg>) {
                                 pill(mut v, "add", "Add a dictionary", k.rose, k.rose_text, Msg.Show { screen: Screen.Settings })
                             }
                         } else {
-                            look_view(mut v, k, s.look, Pane.Reader, if s.lines.is_empty() { "" } else { "Pick a word" }, card_w)
+                            if s.lines.is_empty() && s.look.entries.is_empty() && s.look.kanji is .None && s.look.word.is_empty() { start_keys(mut v, k, s) }
+                            else { look_view(mut v, k, s.look, Pane.Reader, if s.lines.is_empty() { "" } else { "Pick a word" }, card_w) }
                         }
                     }
                 }
@@ -1022,9 +1033,13 @@ priv fn settings_view(mut v: ui.View<Msg>, k: Kit, s: State) {
         v.col("column", ui.Box { w: .Fixed { pt: SETTINGS_W }, gap: SPACE_LG }) { mut v =>
             v.col("look", ui.Box { gap: SPACE_LG, style: k.card }) { mut v =>
                 units(mut v, k, s)
-                wide_segments(mut v, k, "night", [("Day", !s.night, Msg.Night { on: false }), ("Night", s.night, Msg.Night { on: true })], inner)
+                wide_segments(mut v, k, "night", [
+                    ("System", s.mode == LOOK_SYSTEM, Msg.Appearance { mode: LOOK_SYSTEM }),
+                    ("Day", s.mode == LOOK_DAY, Msg.Appearance { mode: LOOK_DAY }),
+                    ("Night", s.mode == LOOK_NIGHT, Msg.Appearance { mode: LOOK_NIGHT }),
+                ], inner)
             }
-            v.row("books-bar", ui.Box { gap: SPACE_SM, align: .Center, pad: ui.Insets { left: SPACE_XS, right: 0.0, top: SPACE_SM, bottom: 0.0, specified: true } }) { mut v =>
+            v.row("books-bar", ui.Box { gap: SPACE_SM, align: .Center, pad: ui.Insets { left: 0.0, right: 0.0, top: SPACE_SM, bottom: 0.0, specified: true } }) { mut v =>
                 let n = s.books.len()
                 chip(mut v, "n", if n == 1 { "1 dictionary" } else { "$n dictionaries" }, k.sky, k.sky_text)
                 v.spacer("s", .Fill, .Fixed { pt: 1.0 })
@@ -1042,7 +1057,7 @@ priv fn settings_view(mut v: ui.View<Msg>, k: Kit, s: State) {
                 let b = s.books[i]
                 v.row_ix(i, ui.Box { gap: SPACE_LG, align: .Center, style: k.book_row }) { mut v =>
                     v.col("n", ui.Box { w: .Fixed { pt: 40.0 }, h: .Fixed { pt: 40.0 }, align: .Center, justify: .Center, style: if b.enabled { k.lemon_coin } else { k.faint_coin } }) { mut v =>
-                        v.text("t", "${i + 1}", if b.enabled { k.coin_text } else { k.faint_coin_text })
+                        v.text("t", "${i + 1}", if b.enabled { k.candy_coin_text } else { k.faint_coin_text })
                     }
                     v.col("name", ui.Box { gap: SPACE_XXS }) { mut v =>
                         v.text("t", short_title(b.title), k.row_label)
@@ -1062,7 +1077,7 @@ priv fn settings_view(mut v: ui.View<Msg>, k: Kit, s: State) {
                     }
                 }
             }
-            v.col("keys", ui.Box { gap: SPACE_XS, style: k.card }) { mut v =>
+            v.col("keys", ui.Box { style: k.list_card }) { mut v =>
                 if s.peek.fd >= 0i32 {
                     setting_row(mut v, k, "hover", "Look up under the pointer", { mut v => toggle(mut v, "on", s.hover, k, Msg.ToggleHover) })
                     if s.hover {

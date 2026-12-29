@@ -50,6 +50,8 @@ pub shareable extern service MacAx {
     fn range_of(value: u64, kind: u32, mut out: CfRange) -> bool = "AXValueGetValue";
     fn start_marker(range: u64) -> u64 = "AXTextMarkerRangeCopyStartMarker";
     fn trusted() -> bool = "AXIsProcessTrusted";
+    fn prefs_value(key: u64, app: u64) -> u64 = "CFPreferencesCopyAppValue";
+    fn prefs_sync(app: u64) -> bool = "CFPreferencesAppSynchronize";
     fn getpid() -> i32 = "getpid";
     fn pipe(mut fds: Fds) -> i32 = "pipe";
     fn write(fd: i32, @ptr buf: [u8], n: u64) -> i64 = "write";
@@ -420,6 +422,21 @@ pub fn front_pid() -> i32 needs { MacAx } {
 }
 
 /// Whether macOS lets this app read other apps' text.
+/// Whether macOS shows the dark appearance, from its global `AppleInterfaceStyle` setting, read
+/// again on each call so a change in System Settings reaches the app.
+pub fn system_dark() -> bool needs { MacAx } {
+    if std.os.target_os() != 1u8 { return false }
+    let app = cf("kCFPreferencesAnyApplication")
+    let key = cf("AppleInterfaceStyle")
+    let _ = MacAx.prefs_sync(app)
+    let value = MacAx.prefs_value(key, app)
+    let dark = is_string(value) && utf8(value, CfRange { location: 0, length: MacAx.string_length(value) }) == "Dark"
+    free(value)
+    free(key)
+    free(app)
+    dark
+}
+
 pub fn ax_trusted() -> bool needs { MacAx } {
     if std.os.target_os() != 1u8 { return false }
     MacAx.trusted()

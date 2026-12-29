@@ -9,6 +9,8 @@ The app has four parts:
 - The quick panel floats in the top-right corner of the screen. Press ⌃⌥J, or copy Japanese text while the clipboard watcher runs, and the panel shows the first word. It does not take focus from the app you read in.
 - The lens freezes the whole screen under the pointer and finds every line with OCR, like the screen scan in the Android app. Use it for a manga page or a video frame. Press ⌃⌥L or click Scan in the rail.
 
+The app follows the macOS appearance and switches between day and night when the system does. Settings can pin it to Day or Night instead.
+
 ## How hover lookup finds the text
 
 A thread checks the pointer and the modifier keys every 16 ms. It acts only while the scan key is the only modifier held and no key went down in the last 0.4 s, so typing a capital letter or an Option character opens nothing. It wakes the window loop through a pipe only when it finds something, so an idle app draws nothing.
