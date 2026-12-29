@@ -29,11 +29,14 @@ priv fn first_existing(candidates: [str]) -> str needs { std.sys.Fs } {
 
 /// The folders that may hold the bundled files: `JISHO_LENS_RESOURCES`, the app bundle's
 /// `Resources`, a `resources` folder beside the program, and the repository while developing.
-priv fn resource_dirs() -> Vec<str> needs { std.sys.Env } {
+priv fn resource_dirs() -> Vec<str> needs { std.sys.Env, std.sys.Process } {
     let out: Vec<str> = []
     if std.sys.Env.var("JISHO_LENS_RESOURCES") is .Some(dir) { out.push(dir) }
-    if std.sys.Env.arg(0) is .Some(program) {
-        let dir = try { std.path.parent(program)? } catch { _ => "." }
+    // The system's path for the program, since a launch from Finder or the Dock can give
+    // `argv[0]` without its folder.
+    let program: Option<str> = try { std.sys.Process.self_path()? }
+    if program is .Some(path) {
+        let dir = try { std.path.parent(path)? } catch { _ => "." }
         out.push("$dir/../Resources")
         out.push("$dir/resources")
     }
@@ -63,7 +66,7 @@ priv fn font_file(dirs: [str], name: str, dev: str) -> Option<str> needs { std.s
     .None
 }
 
-priv fn find_fonts() -> FontFiles needs { std.sys.Env, std.sys.Fs } {
+priv fn find_fonts() -> FontFiles needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     let dirs = resource_dirs()
     FontFiles {
         body: font_file(dirs, "allo-body.ttf", "apps/desktop/fonts/allo-body.ttf"),
@@ -73,7 +76,7 @@ priv fn find_fonts() -> FontFiles needs { std.sys.Env, std.sys.Fs } {
     }
 }
 
-priv fn find_places(db: str) -> (str, Places) needs { std.sys.Env, std.sys.Fs } {
+priv fn find_places(db: str) -> (str, Places) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     let dirs = resource_dirs()
     let model = first_existing(candidates(dirs, "ipadic.bin", "core/build/ipadic.bin"))
     let models = first_existing(candidates(dirs, "ocr", "apps/android/src/main/assets/ocr"))
