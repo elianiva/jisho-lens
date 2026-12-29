@@ -44,6 +44,6 @@ class LensPageReader(private val ocr: OcrEngine) {
             LensReading.Failed
         }
     }
-
-    private fun TextLineBox.toLensLine() = LensLine(text = text, rect = Rect(rect), characters = elements.map(::Rect))
 }
+
+internal fun TextLineBox.toLensLine() = LensLine(text = text, rect = Rect(rect), characters = elements.map(::Rect))

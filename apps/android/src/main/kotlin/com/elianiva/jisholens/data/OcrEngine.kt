@@ -25,8 +25,14 @@ data class TextLineBox(
 
 /** The line boxes of a page whose text is still being read. */
 class OcrBoxes internal constructor(val rects: List<Rect>, private val page: Reader.Page) {
+    /** How far the text leans, in radians clockwise. */
+    val tilt: Float get() = page.tilt
+
     /** Reads the line at [index] of [rects] next. */
     fun prioritize(index: Int) = page.prioritize(index)
+
+    /** Reads only the lines at [indices] of [rects], in that order. Call it before the first line comes in. */
+    fun select(indices: List<Int>) = page.select(indices)
 }
 
 /**
@@ -48,10 +54,11 @@ class OcrEngine(private val context: Context, private val settings: SettingsRepo
     /**
      * Finds the lines of [bitmap] and hands their boxes to [onBoxes] at once, then reads them,
      * several at a time, and hands each to [onLine] by its index in the boxes, with null for a
-     * line that holds no Japanese. [onLine] runs on the reading threads.
+     * line that holds no Japanese. [onLine] runs on the reading threads. Without [detection],
+     * the reader's own setting decides how finely to look for lines.
      */
-    suspend fun read(bitmap: Bitmap, onBoxes: (OcrBoxes) -> Unit, onLine: (Int, TextLineBox?) -> Unit) {
-        val scale = settings.settings.first().textDetection.scale
+    suspend fun read(bitmap: Bitmap, detection: TextDetection? = null, onBoxes: (OcrBoxes) -> Unit, onLine: (Int, TextLineBox?) -> Unit) {
+        val scale = (detection ?: settings.settings.first().textDetection).scale
         withContext(Dispatchers.Default) {
             lock.withLock {
                 val ocr = engine ?: load().also { engine = it }

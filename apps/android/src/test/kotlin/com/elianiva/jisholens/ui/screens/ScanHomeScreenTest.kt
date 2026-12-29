@@ -61,7 +61,7 @@ class ScanHomeScreenTest {
         compose.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides Picker(photo)) {
                 JishoLensTheme(dynamicColor = false) {
-                    ScanHomeScreen(app.container, onScan = scanned::add, onOpenDictionaries = {}, onSetUpLens = {}, onOpenWord = {})
+                    ScanHomeScreen(app.container, onCamera = {}, onScan = scanned::add, onOpenDictionaries = {}, onSetUpLens = {}, onOpenWord = {})
                 }
             }
         }

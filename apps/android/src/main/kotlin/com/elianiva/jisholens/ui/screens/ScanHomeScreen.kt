@@ -77,7 +77,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.elianiva.jisholens.data.AppContainer
 import com.elianiva.jisholens.domain.Entry
@@ -125,6 +124,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun ScanHomeScreen(
     container: AppContainer,
+    onCamera: () -> Unit,
     onScan: (String) -> Unit,
     onOpenDictionaries: () -> Unit,
     onSetUpLens: () -> Unit,
@@ -134,16 +134,11 @@ fun ScanHomeScreen(
     val scope = rememberCoroutineScope()
     val dictionaries = container.dictionaries.collectAsStateWithLifecycle().value.orEmpty()
     val hasDictionary = dictionaries.any { it.enabled }
-    var cameraPath by remember { mutableStateOf<String?>(null) }
     val assistant = rememberIsLensAssistant()
     val known by container.settings.knownWords.collectAsStateWithLifecycle(initialValue = emptySet())
     val common by container.commonWords.collectAsStateWithLifecycle()
     val words by container.history.words.collectAsStateWithLifecycle(initialValue = emptyList())
 
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
-        val path = cameraPath
-        if (saved && path != null) onScan(path)
-    }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -155,12 +150,7 @@ fun ScanHomeScreen(
     ScanHomeContent(
         hasDictionary = hasDictionary,
         onOpenDictionaries = onOpenDictionaries,
-        onCamera = {
-            val file = File(context.cacheDir, "scans/scan-${System.currentTimeMillis()}.jpg")
-            file.parentFile?.mkdirs()
-            cameraPath = file.absolutePath
-            camera.launch(FileProvider.getUriForFile(context, "${context.packageName}.files", file))
-        },
+        onCamera = onCamera,
         onGallery = {
             gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         },

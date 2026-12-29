@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /** Why the lens has nothing to show. */
 enum class LensMessage {
@@ -40,6 +41,12 @@ enum class LensMessage {
 
     /** Recognition failed on the page. */
     Failed,
+
+    /** The app may not use the camera. */
+    CameraOff,
+
+    /** The camera did not start. */
+    NoCamera,
 }
 
 data class LensUiState(
@@ -63,13 +70,16 @@ data class LensUiState(
     val study: Boolean = false,
     /** The dictionary words of each line, filled while study mode is on. */
     val lineWords: Map<Int, List<ScanWord>> = emptyMap(),
+    /** The sentence of the selected word after the live camera has turned away from it. */
+    val lastContext: WordContext? = null,
 ) {
     val line: LensLine? get() = lines.getOrNull(selectedLine)
     val word: ScanWord? get() = candidates.getOrNull(selectedCandidate)
     val entries: List<Entry> get() = word?.entries.orEmpty()
 
     /** The sentence the selected word is in, for the card, the note, and speech. */
-    val context: WordContext? get() = line?.let { line -> word?.let { sentenceAround(line.text, it.start, it.end) } }
+    val context: WordContext?
+        get() = line?.let { line -> word?.let { sentenceAround(line.text, it.start, it.end) } } ?: lastContext
 
     /** How much of the page the reader already knows, counted once per headword. */
     val coverage: Coverage get() = pageCoverage(lineWords.values.flatten(), knownWords)
@@ -117,6 +127,12 @@ class LensPresenter(
     /** A finger on a line whose text is not read yet; it selects once the line comes in. */
     private var pendingTap: PendingTap? = null
 
+    /** Where the selected word is on the live camera's page, also while its line is not read. */
+    private var liveWord: Rect? = null
+
+    /** The words of the live camera's lines in study mode, by the text of the line. */
+    private val liveWords = HashMap<String, List<ScanWord>>()
+
     /** Lines that came in during a lookup; they replace the lines once it settles. */
     private var waitingLines: List<LensLine>? = null
 
@@ -132,6 +148,12 @@ class LensPresenter(
     /** There is no page to read, for the reason [message] gives. */
     fun unavailable(message: LensMessage) {
         _state.update { it.copy(scanning = false, message = message) }
+    }
+
+    /** The camera is on its way, so nothing is wrong any more. */
+    fun available() {
+        touch()
+        _state.update { it.copy(scanning = false, message = null) }
     }
 
     fun close() = scope.cancel()
@@ -221,7 +243,7 @@ class LensPresenter(
             val words = orEmptyList { repository.scanAt(line.text, pendingOffset) }
             val settled = token == selectionToken
             _state.update {
-                it.copy(selectedLine = index, candidates = words, selectedCandidate = 0, expanded = false, lookingUp = !settled)
+                it.copy(selectedLine = index, candidates = words, selectedCandidate = 0, expanded = false, lookingUp = !settled, lastContext = null)
             }
             if (!settled) continue
             waitingLines?.let(::showLines)
@@ -260,6 +282,7 @@ class LensPresenter(
                 selectedCandidate = 0,
                 expanded = false,
                 lookingUp = false,
+                lastContext = null,
             )
         }
         waitingLines?.let(::showLines)
@@ -324,16 +347,8 @@ class LensPresenter(
         waitingLines = null
         _state.update { relocate(it, lines) }
         warm(lines)
-        val reading = _state.value.reading
-        pendingTap?.let { tap ->
-            if (lensLineAt(lines, tap.x, tap.y) >= 0) {
-                pendingTap = null
-                select(tap.x, tap.y, tap.record)
-            } else if (!reading) {
-                pendingTap = null
-            }
-        }
-        if (!reading && _state.value.study) scanStudyLines()
+        selectPending(lines)
+        if (!_state.value.reading && _state.value.study) scanStudyLines()
     }
 
     /**
@@ -356,6 +371,47 @@ class LensPresenter(
         return state.copy(lines = lines, selectedLine = index, candidates = candidates)
     }
 
+    /**
+     * Looks up the words of [lines] before [showLive] shows them, so in study mode the furigana
+     * change together with the lines instead of dropping out for a moment.
+     */
+    internal suspend fun prepareLive(lines: List<LensLine>) {
+        if (!_state.value.study) return
+        if (liveWords.size > MOST_LIVE_LINES) liveWords.clear()
+        for (line in lines) {
+            if (line.text !in liveWords) liveWords[line.text] = orEmptyList { repository.scan(line.text, glossaries = false) }
+        }
+    }
+
+    /**
+     * Shows what the live camera read of a page: its [lines], and the [boxes] of every line while
+     * some have no text yet. [move] takes the page on screen to this one, and is null when they
+     * share no text. Call it while nothing is being looked up.
+     */
+    internal fun showLive(lines: List<LensLine>, boxes: List<Rect>, move: Homography?) {
+        pendingTap = pendingTap?.let { tap -> move?.map(tap.x, tap.y)?.let { PendingTap(it.x, it.y, tap.record) } }
+        liveWord = (_state.value.wordBox ?: liveWord)?.let { move?.map(it) }
+        _state.update { old ->
+            val words = if (old.study) lines.indices.mapNotNull { index -> liveWords[lines[index].text]?.let { index to it } }.toMap() else emptyMap()
+            old.follow(lines, liveWord).copy(scanning = false, reading = boxes.isNotEmpty(), boxes = boxes, lineWords = words)
+        }
+        warm(lines)
+        selectPending(lines)
+        // Study mode came on after these lines were prepared.
+        if (_state.value.study && lines.any { it.text !in liveWords }) scanStudyLines()
+    }
+
+    /** Selects the word a finger waits on, once its line is in. */
+    private fun selectPending(lines: List<LensLine>) {
+        val tap = pendingTap ?: return
+        if (lensLineAt(lines, tap.x, tap.y) >= 0) {
+            pendingTap = null
+            select(tap.x, tap.y, tap.record)
+        } else if (!_state.value.reading) {
+            pendingTap = null
+        }
+    }
+
     private fun touch() {
         idleJob?.cancel()
         idleJob = scope.launch {
@@ -375,7 +431,8 @@ class LensPresenter(
                 val found = orEmptyList { repository.scan(line.text, glossaries = false) }
                 if (found.isNotEmpty()) words[index] = found
             }
-            _state.update { it.copy(lineWords = words) }
+            // The live camera can have changed the lines meanwhile, and the words go by position.
+            _state.update { if (it.lines === lines) it.copy(lineWords = words) else it }
         }
     }
 
@@ -406,5 +463,32 @@ class LensPresenter(
 
     private companion object {
         const val IDLE_TIMEOUT_MILLIS = 10 * 60 * 1000L
+        const val MOST_LIVE_LINES = 300
     }
+}
+
+/**
+ * This state with the live camera's [lines] in its place. Each pass can join rows differently or
+ * correct a character, so this looks for the selected word at [box], where it should be now, not
+ * for its line. The card stays without it, because the reader lowers the phone to read the card.
+ */
+internal fun LensUiState.follow(lines: List<LensLine>, box: Rect?): LensUiState {
+    val gone = copy(lines = lines, selectedLine = -1, lastContext = context)
+    val word = word ?: return gone
+    if (box == null) return gone
+    val reach = minOf(box.width(), box.height()) * 0.6f
+    lines.forEachIndexed { index, line ->
+        var start = line.text.indexOf(word.surface)
+        while (start >= 0) {
+            val at = line.wordRect(start, start + word.surface.length)
+            if (abs(at.exactCenterX() - box.exactCenterX()) < reach && abs(at.exactCenterY() - box.exactCenterY()) < reach) {
+                val shift = start - word.start
+                val end = line.text.length
+                val moved = candidates.map { it.copy(start = (it.start + shift).coerceIn(0, end), end = (it.end + shift).coerceIn(0, end)) }
+                return copy(lines = lines, selectedLine = index, candidates = moved, lastContext = null)
+            }
+            start = line.text.indexOf(word.surface, start + 1)
+        }
+    }
+    return gone
 }

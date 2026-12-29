@@ -25,6 +25,10 @@ data object OnboardingRoute
 @Serializable
 data object LensSetupRoute
 
+/** The live camera. */
+@Serializable
+data object LiveLensRoute
+
 @Serializable
 data class ScanRoute(val imagePath: String)
 

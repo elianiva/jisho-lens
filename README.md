@@ -79,8 +79,9 @@ you no longer need it.
   word for its entry, or slide a finger along a line.
 - **Study mode.** Show furigana, underline the words you do not know, and count
   the ones you do.
-- **Camera and photos.** Scan a page with the camera, pick a photo, or share an
-  image to the app.
+- **Live camera.** Point the camera at a sign, a menu, or a page, and tap a word.
+  The highlights follow the text as you move.
+- **Photos.** Pick a photo, or share an image to the app.
 - **Text files.** Open a `.txt`, `.srt`, or `.vtt` file and tap any word in it.
 - **Text in other apps.** Select text and choose **Look up in Jisho Lens**.
 
@@ -152,7 +153,8 @@ If the problem is still there,
 - Scanning, text recognition, and lookups run on the phone.
 - The app goes online to download the dictionaries you choose, and once to
   fetch the font for Japanese headwords.
-- The lens keeps its screenshot in memory only, and drops it when it closes.
+- The lens keeps its screenshot in memory only, and drops it when it closes. The
+  live camera keeps its frames the same way, and saves no photo.
 - Looking up a word saves the sentence around it on the phone. Cloud backup
   leaves this history out, and Settings can clear it.
 - The app does not ask for storage permission.

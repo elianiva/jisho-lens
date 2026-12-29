@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- point the camera at Japanese and tap a word, without taking a photo. The highlights stay on the text while you move, turn, or tilt the phone, and new text is read as it comes into view
+- see furigana and the words you do not know on the live camera with study mode, pinch to zoom, and turn on the light in the dark
+
+### Changed
+
+- allow the camera the first time you open it. The app no longer opens your phone's camera app
+
 ## [3.1.1] - 2026-12-29
 
 ### Added

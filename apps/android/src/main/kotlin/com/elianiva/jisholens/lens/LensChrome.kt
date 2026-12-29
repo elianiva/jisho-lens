@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.FlashlightOff
+import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -69,6 +71,9 @@ internal fun LensTopBar(
     onToggleStudy: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Whether the camera's light is on, or null without one. */
+    torch: Boolean? = null,
+    onToggleTorch: () -> Unit = {},
 ) {
     // Opaque, so the chrome and the study toggle's state read the same over any page.
     val card = MaterialTheme.colorScheme.surfaceContainerLow
@@ -85,7 +90,9 @@ internal fun LensTopBar(
                 Icon(Icons.Rounded.Close, null, Modifier.size(20.dp))
             }
         }
-        StudyToggle(on = state.study, onToggle = onToggleStudy, card = card)
+        // Beside the light there is no room for its name on a narrow phone.
+        StudyToggle(on = state.study, named = torch == null, onToggle = onToggleStudy, card = card)
+        if (torch != null) TorchToggle(on = torch, onToggle = onToggleTorch, card = card)
         // The pill wraps its words and sits at the end, so a longer count keeps the same gap.
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
             // With no lines, the message card already says so.
@@ -153,11 +160,11 @@ private fun MetaPill(state: LensUiState, container: Color) {
 }
 
 /**
- * 読 alone when study mode is off. On, it grows into an ink pill that reads 読 Study, so the
+ * 読 alone when study mode is off. On and [named], it grows into an ink pill that reads 読 Study, so the
  * state shows in its shape, its color, and its words.
  */
 @Composable
-private fun StudyToggle(on: Boolean, onToggle: () -> Unit, card: Color) {
+private fun StudyToggle(on: Boolean, named: Boolean, onToggle: () -> Unit, card: Color) {
     val source = remember { MutableInteractionSource() }
     val container by animateColorAsState(if (on) MaterialTheme.colorScheme.onSurface else card, label = "study-container")
     val content by animateColorAsState(if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface, label = "study-content")
@@ -171,12 +178,31 @@ private fun StudyToggle(on: Boolean, onToggle: () -> Unit, card: Color) {
             .semantics { contentDescription = "Study mode, furigana and unknown words" }
             // Inside the card, so its clip never cuts the card's shadow.
             .animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec())
-            .padding(horizontal = if (on) Space.lg else 0.dp),
+            .padding(horizontal = if (on && named) Space.lg else 0.dp),
         horizontalArrangement = Arrangement.spacedBy(Space.sm, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("読", style = MaterialTheme.typography.titleMediumEmphasized.copy(localeList = JapaneseLocale), color = content)
-        if (on) Text("Study", style = MaterialTheme.typography.labelLargeEmphasized, color = content)
+        if (on && named) Text("Study", style = MaterialTheme.typography.labelLargeEmphasized, color = content)
+    }
+}
+
+/** The camera's light, in ink while it is on, as [StudyToggle] is. */
+@Composable
+private fun TorchToggle(on: Boolean, onToggle: () -> Unit, card: Color) {
+    val source = remember { MutableInteractionSource() }
+    val container by animateColorAsState(if (on) MaterialTheme.colorScheme.onSurface else card, label = "torch-container")
+    val content by animateColorAsState(if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface, label = "torch-content")
+    Box(
+        Modifier
+            .pressScale(source, pressed = 0.9f)
+            .size(48.dp)
+            .sheetCard(container, shape = CircleShape, lift = LocalCardLift.current)
+            .toggleable(value = on, interactionSource = source, indication = null, role = Role.Switch) { onToggle() }
+            .semantics { contentDescription = "Light" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(if (on) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff, null, Modifier.size(20.dp), tint = content)
     }
 }
 
@@ -232,7 +258,7 @@ internal fun NoEntryCard(
 @Composable
 internal fun MessageCard(
     message: LensMessage,
-    onAllowScreen: () -> Unit,
+    onAllow: () -> Unit,
     onClose: () -> Unit,
 ) {
     val title: String
@@ -259,6 +285,16 @@ internal fun MessageCard(
             body = "Close the lens and open it again."
             mood = MascotMood.Oops
         }
+        LensMessage.CameraOff -> {
+            title = "Can't use the camera"
+            body = null
+            mood = MascotMood.Oops
+        }
+        LensMessage.NoCamera -> {
+            title = "The camera didn't start"
+            body = "Close other apps that use it, then open this again."
+            mood = MascotMood.Oops
+        }
     }
     LensMessageCard(
         mood = mood,
@@ -274,7 +310,7 @@ internal fun MessageCard(
         },
         modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
     ) {
-        if (message == LensMessage.NoAccess) PillButton("Allow", onClick = onAllowScreen, main = true)
+        if (message == LensMessage.NoAccess || message == LensMessage.CameraOff) PillButton("Allow", onClick = onAllow, main = true)
         PillButton("Close", onClick = onClose)
     }
 }

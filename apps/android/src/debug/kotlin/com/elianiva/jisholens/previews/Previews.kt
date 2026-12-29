@@ -1,5 +1,6 @@
 package com.elianiva.jisholens.previews
 
+import android.graphics.Bitmap
 import android.graphics.Rect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -38,12 +39,17 @@ import com.elianiva.jisholens.ui.screens.LensSetupStep
 import com.elianiva.jisholens.ui.screens.OnboardingContent
 import com.elianiva.jisholens.domain.Entry
 import com.elianiva.jisholens.domain.ScanWord
+import com.elianiva.jisholens.lens.Homography
 import com.elianiva.jisholens.lens.LensLine
 import com.elianiva.jisholens.lens.LensMessage
 import com.elianiva.jisholens.lens.LensUiState
 import com.elianiva.jisholens.ui.screens.KanjiContent
 import com.elianiva.jisholens.ui.screens.KanjiUiState
 import com.elianiva.jisholens.lens.LensOverlayContent
+import com.elianiva.jisholens.lens.LiveFrame
+import com.elianiva.jisholens.lens.LiveLensContent
+import com.elianiva.jisholens.lens.LivePage
+import com.elianiva.jisholens.lens.PlaneTracker
 import com.elianiva.jisholens.ui.screens.ReaderContent
 import com.elianiva.jisholens.ui.screens.ReaderUiState
 import com.elianiva.jisholens.ui.screens.ScanContent
@@ -636,6 +642,64 @@ private val alternatives by lazy {
         selectedLine = 1,
     )
 }
+
+/** The sample page in front of a camera that leans, comes close, and looks at it from the side. */
+@Composable
+private fun LiveLens(state: LensUiState, dark: Boolean = false, torch: Boolean? = false) = Frame(dark) {
+    val (bitmap, _) = Samples.screenPage
+    val (page, frame) = remember {
+        val toFrame = Homography(doubleArrayOf(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0001, 0.0, 1.0)) *
+            Homography.turned(0.1, 1.05, 500.0, 1000.0, 560.0, 900.0)
+        val shot = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(shot).apply {
+            drawColor(android.graphics.Color.rgb(110, 92, 74))
+            val matrix = android.graphics.Matrix().apply { setValues(FloatArray(9) { toFrame[it].toFloat() }) }
+            drawBitmap(bitmap, matrix, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+        }
+        val page = LivePage(bitmap.asImageBitmap(), PlaneTracker(8, 8).anchor(), toFrame)
+        page to LiveFrame(shot.asImageBitmap(), shot.width, shot.height, mapOf(page to toFrame))
+    }
+    LiveLensContent(
+        state = state,
+        page = page,
+        frame = { frame.takeIf { state.message == null } },
+        loadMedia = noMedia,
+        lookUp = { emptyList() },
+        onTap = { _, _ -> },
+        onScrub = { _, _ -> },
+        onScrubEnd = {},
+        onSelectCandidate = {},
+        onExpand = {},
+        onCollapse = {},
+        onClearSelection = {},
+        onCopy = {},
+        onClose = {},
+        onSaveNote = { _, _ -> },
+        onSpeak = {},
+        onToggleStudy = {},
+        onAllow = {},
+        torch = torch,
+        onToggleTorch = {},
+        onZoom = {},
+        onSize = {},
+    )
+}
+
+@Preview(name = "Live lens", widthDp = W, heightDp = H)
+@Composable
+fun LiveLensLines() = LiveLens(lensPage)
+
+@Preview(name = "Live lens word", widthDp = W, heightDp = H)
+@Composable
+fun LiveLensWord() = LiveLens(lensPage.copy(candidates = listOf(selectedTabeta), selectedLine = 1))
+
+@Preview(name = "Live lens study dark small", widthDp = 360, heightDp = 640)
+@Composable
+fun LiveLensStudyDarkSmall() = LiveLens(studyPage, dark = true, torch = true)
+
+@Preview(name = "Live lens camera off", widthDp = W, heightDp = H)
+@Composable
+fun LiveLensCameraOff() = LiveLens(LensUiState(scanning = false, message = LensMessage.CameraOff), torch = null)
 
 @Preview(name = "Lens highlights", widthDp = W, heightDp = H)
 @Composable

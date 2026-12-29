@@ -92,6 +92,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.elianiva.jisholens.data.AppContainer
+import com.elianiva.jisholens.lens.LiveLensScreen
 import com.elianiva.jisholens.lens.isLensAssistant
 import com.elianiva.jisholens.ui.components.ComponentDownloadPill
 import com.elianiva.jisholens.ui.screens.DictionariesScreen
@@ -219,6 +220,7 @@ fun AppRoot(
                         composable<ScanHomeRoute> {
                             ScanHomeScreen(
                                 container = container,
+                                onCamera = { navController.navigate(LiveLensRoute) { launchSingleTop = true } },
                                 onScan = { path -> navController.navigate(ScanRoute(path)) },
                                 onOpenDictionaries = { navController.navigate(DictionariesRoute) },
                                 onSetUpLens = { navController.navigate(LensSetupRoute) { launchSingleTop = true } },
@@ -267,6 +269,9 @@ fun AppRoot(
                                 onSkip = navController::leaveOnboarding,
                             )
                         }
+                        composable<LiveLensRoute> {
+                            LiveLensScreen(container = container, onBack = { navController.popBackStack<LiveLensRoute>(inclusive = true) })
+                        }
                         composable<ScanRoute> { entry ->
                             val route = entry.toRoute<ScanRoute>()
                             ScanScreen(
@@ -277,10 +282,11 @@ fun AppRoot(
                             )
                         }
                     }
-                    // The scan reader, the file reader, the kanji detail, and the lens setup are full-screen
+                    // The live camera, the scan reader, the file reader, the kanji detail, and the lens setup are full-screen
                     // views with their own bottom content, so they keep the downloads to themselves.
                     val fullScreen = backStackEntry?.destination?.let { destination ->
                         destination.hasRoute<ScanRoute>() ||
+                            destination.hasRoute<LiveLensRoute>() ||
                             destination.hasRoute<ReaderRoute>() ||
                             destination.hasRoute<KanjiRoute>() ||
                             destination.hasRoute<LensSetupRoute>()

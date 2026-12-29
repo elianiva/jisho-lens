@@ -45,12 +45,29 @@ One connection serves one thread. The app opens two: one imports, and the other 
 - FTS5 with `unicode61` for search
 - The IPADIC model from Kuromoji 0.9.0 for word splitting (Apache-2.0)
 - The Assist API for the screen lens, and PP-OCRv5 mobile on ONNX Runtime for text recognition
+- CameraX for the live camera's frames
 - Android `TextToSpeech`, using the installed offline Japanese voice
 - Gradle 9.9.4 and AGP 9.5.3
 
 ## Screen lens
 
 The lens uses the Assist API, not screen sharing or an accessibility service, so it needs no consent dialog, no foreground service, no Play policy declaration, and no Allow restricted settings step on a sideloaded APK. `LensInteractionService` is a `VoiceInteractionService`. On the assistant gesture, Android takes a screenshot before any assistant window draws and passes it to `LensSession`, which hands it to `LensActivity` in memory and hides. The lens never waits for the screen to settle, so it cannot miss the frame.
+
+## Live camera
+
+Recognition takes many frames, so the live camera reads one still frame at a time and tracks the text in all the others.
+
+| Class | What it does |
+| --- | --- |
+| `LiveReader` | Takes each camera frame, and decides when to read one |
+| `PlaneTracker` | Follows about 100 corners with optical flow, and fits one homography from the frame that was read to the newest one |
+| `LineMemory` | Carries lines from one pass to the next, so a pass reads only new lines and lines that did not read the same twice |
+
+A pass waits until the hand slows down, because a moving frame is blurred. The detector finds upright boxes only, so it also reports how far the text leans, and `LiveReader` levels the frame before it reads it. When every line is settled and the view stays the same, the reader looks again only every 3 seconds.
+
+The screen draws the analyzed frame itself instead of a CameraX preview. A preview runs ahead of the tracker by a frame or two, so highlights over it would trail the text while the phone moves.
+
+`LensFrame` and `HighlightLayer` serve both the frozen lens and the live camera.
 
 ## Dictionary database
 

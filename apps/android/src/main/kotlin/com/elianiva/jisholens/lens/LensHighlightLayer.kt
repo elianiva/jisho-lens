@@ -5,7 +5,7 @@ import android.graphics.Color as AndroidColor
 import android.graphics.Bitmap
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateRectAsState
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -13,8 +13,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +37,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -51,6 +50,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Density
@@ -58,8 +58,6 @@ import androidx.compose.ui.unit.dp
 import com.elianiva.jisholens.ui.theme.oklch
 import com.elianiva.jisholens.domain.isKnown
 import com.elianiva.jisholens.ui.components.LocalDecorativeMotion
-import com.elianiva.jisholens.ui.components.fitOrigin
-import com.elianiva.jisholens.ui.components.fitScale
 import com.elianiva.jisholens.ui.theme.JapaneseLocale
 import kotlin.math.roundToInt
 import com.elianiva.jisholens.ui.theme.palette
@@ -71,7 +69,8 @@ import com.elianiva.jisholens.ui.theme.palette
 @Composable
 internal fun HighlightLayer(
     state: LensUiState,
-    screenSize: IntSize,
+    /** Where the page is on a canvas of this size, or null while it is out of view. */
+    place: (canvas: IntSize) -> Homography?,
     frozen: ImageBitmap,
     onTap: (Float, Float) -> Unit,
     onScrub: (Float, Float) -> Unit,
@@ -91,7 +90,6 @@ internal fun HighlightLayer(
     // Where a sliding finger is, for the magnifier; null while no finger slides.
     var finger by remember { mutableStateOf<Offset?>(null) }
     val ready = canvas.width > 0 && canvas.height > 0
-    val hairline = if (ready) border / fitScale(canvas, screenSize.width, screenSize.height) else border
     val loupe = remember { Path() }
     val page = remember(frozen) { frozen.asAndroidBitmap() }
     // Furigana are laid out once per page and per known-word change, not on every frame
@@ -103,41 +101,46 @@ internal fun HighlightLayer(
     // Lines come in one by one while the page is read, so the gesture reads the newest
     // state instead of restarting on each one, which would drop a slide halfway.
     val current by rememberUpdatedState(state)
+    val currentPlace by rememberUpdatedState(place)
 
     // The selection springs from word to word instead of jumping.
     val target = state.wordBox?.let { Rect(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat()) }
     var last by remember { mutableStateOf<Rect?>(null) }
     if (target != null) last = target
     val shown = last
-    val box by animateRectAsState(
-        targetValue = shown ?: Rect.Zero,
-        animationSpec = if (motion) spring(dampingRatio = 0.68f, stiffness = 520f) else spring(stiffness = 1e6f),
-        label = "word-box",
-    )
+    val wordWash = remember { Animatable(Rect.Zero, Rect.VectorConverter) }
+    // The page that the wash counts in. The live camera changes its page under a selected word,
+    // which then has new coordinates but has not moved on screen.
+    var washPage by remember { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(shown, frozen) {
+        if (shown == null) return@LaunchedEffect
+        if (!motion || washPage !== frozen) wordWash.snapTo(shown)
+        washPage = frozen
+        wordWash.animateTo(shown, spring(dampingRatio = 0.68f, stiffness = 520f))
+    }
     val boxAlpha by animateFloatAsState(if (target != null) 1f else 0f, tween(160), label = "word-alpha")
     val pop = remember { Animatable(1f) }
+    val markedPage = remember { arrayOf(frozen) }
     LaunchedEffect(target) {
-        if (target == null) return@LaunchedEffect
+        val samePage = markedPage[0] === frozen
+        markedPage[0] = frozen
+        if (target == null || !samePage) return@LaunchedEffect
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         if (!motion) return@LaunchedEffect
         pop.snapTo(0.9f)
         pop.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 600f))
     }
 
-    LineSemantics(state.lines, canvas, screenSize, onTap)
+    LineSemantics(state.lines, canvas, place, onTap)
     Canvas(
         modifier = Modifier
             .fillMaxSize()
             .onSizeChanged { canvas = it }
-            .pointerInput(screenSize) {
+            .pointerInput(Unit) {
                 val slop = viewConfiguration.touchSlop
-                fun toImage(position: Offset): Offset? {
-                    val base = fitScale(canvas, screenSize.width, screenSize.height)
-                    val origin = fitOrigin(canvas, screenSize.width, screenSize.height, base)
-                    val x = (position.x - origin.x) / base
-                    val y = (position.y - origin.y) / base
-                    return if (x in 0f..screenSize.width.toFloat() && y in 0f..screenSize.height.toFloat()) Offset(x, y) else null
-                }
+                fun toImage(position: Offset): Offset? =
+                    currentPlace(canvas)?.inverse()?.map(position.x, position.y)
+                        ?.takeIf { it.x in 0f..page.width.toFloat() && it.y in 0f..page.height.toFloat() }
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     if (down.position.y >= sheetTop() || down.position.y <= topBarBottom()) {
@@ -150,10 +153,16 @@ internal fun HighlightLayer(
                     } == true
                     var total = Offset.Zero
                     var scrubbing = false
+                    var pinched = false
                     var change = down
                     while (change.pressed) {
                         val event = awaitPointerEvent()
                         val next = event.changes.firstOrNull { it.id == down.id } ?: break
+                        // The live camera takes a pinch for its zoom.
+                        if (next.isConsumed) {
+                            pinched = true
+                            break
+                        }
                         total += next.positionChange()
                         if (total.getDistance() > slop) {
                             next.consume()
@@ -168,19 +177,16 @@ internal fun HighlightLayer(
                     if (scrubbing) {
                         finger = null
                         onScrubEnd()
-                    } else if (total.getDistance() <= slop) {
+                    } else if (!pinched && total.getDistance() <= slop) {
                         toImage(down.position)?.let { onTap(it.x, it.y) }
                     }
                 }
             },
     ) {
         if (!ready) return@Canvas
-        val base = fitScale(canvas, screenSize.width, screenSize.height)
-        val origin = fitOrigin(canvas, screenSize.width, screenSize.height, base)
-        withTransform({
-            translate(origin.x, origin.y)
-            scale(scaleX = base, scaleY = base, pivot = Offset.Zero)
-        }) {
+        val onCanvas = place(canvas) ?: return@Canvas
+        val hairline = border / onCanvas.scaleAt(page.width / 2f, page.height / 2f)
+        withTransform({ transform(onCanvas.toMatrix()) }) {
             // Study mode marks words, so the lines step back to a faint wash.
             val wash = if (state.study) 0.06f else 0.12f
             fun washRect(rect: android.graphics.Rect, alpha: Float) = drawRoundRect(
@@ -241,6 +247,7 @@ internal fun HighlightLayer(
             }
             if (shown != null && boxAlpha > 0f) {
                 val grow = 4f
+                val box = if (washPage === frozen) wordWash.value else shown
                 val center = box.center
                 val half = Size((box.width / 2 + grow) * pop.value, (box.height / 2 + grow) * pop.value)
                 val topLeft = Offset(center.x - half.width, center.y - half.height)
@@ -273,11 +280,9 @@ internal fun HighlightLayer(
                 else -> Offset(touch.x + side, touch.y.coerceAtLeast(barBottom + radius))
             }
             // The page region under the finger, in page pixels.
-            val half = radius / (base * zoom)
-            val source = Rect(
-                Offset((touch.x - origin.x) / base - half, (touch.y - origin.y) / base - half),
-                Size(half * 2, half * 2),
-            )
+            val under = onCanvas.inverse().map(touch.x, touch.y)
+            val half = radius / (onCanvas.scaleAt(under.x, under.y) * zoom)
+            val source = Rect(under - Offset(half, half), Size(half * 2, half * 2))
             val lens = Rect(center.x - radius, center.y - radius, center.x + radius, center.y + radius)
             fun toLens(rect: android.graphics.Rect) = Rect(
                 lens.left + (rect.left - source.left) / source.width * lens.width,
@@ -314,29 +319,28 @@ internal fun HighlightLayer(
  * so a new selection, which keeps the same [lines], skips rebuilding every node.
  */
 @Composable
-private fun LineSemantics(lines: List<LensLine>, canvas: IntSize, screenSize: IntSize, onTap: (Float, Float) -> Unit) {
-    val density = LocalDensity.current
+private fun LineSemantics(lines: List<LensLine>, canvas: IntSize, place: (IntSize) -> Homography?, onTap: (Float, Float) -> Unit) {
     Box(Modifier.fillMaxSize()) {
         if (canvas.width > 0 && canvas.height > 0) {
-            val base = fitScale(canvas, screenSize.width, screenSize.height)
-            val origin = fitOrigin(canvas, screenSize.width, screenSize.height, base)
             lines.forEach { line ->
                 line.rows.forEachIndexed { row, (_, rect) ->
                     if (rect.width() <= 0) return@forEachIndexed
-                    with(density) {
-                        Box(
-                            Modifier
-                                .offset { IntOffset((origin.x + rect.left * base).toInt(), (origin.y + rect.top * base).toInt()) }
-                                .size((rect.width() * base).toDp(), (rect.height() * base).toDp())
-                                .semantics {
-                                    contentDescription = line.rowText(row)
-                                    onClick(label = "Look up a word") {
-                                        onTap(rect.exactCenterX(), rect.exactCenterY())
-                                        true
-                                    }
-                                },
-                        )
-                    }
+                    Box(
+                        Modifier
+                            // Placed on layout, so a live page moves its nodes without recomposing them.
+                            .layout { measurable, _ ->
+                                val at = place(canvas)?.map(rect)
+                                val node = measurable.measure(Constraints.fixed(at?.width()?.coerceAtLeast(0) ?: 0, at?.height()?.coerceAtLeast(0) ?: 0))
+                                layout(node.width, node.height) { if (at != null) node.place(at.left, at.top) }
+                            }
+                            .semantics {
+                                contentDescription = line.rowText(row)
+                                onClick(label = "Look up a word") {
+                                    onTap(rect.exactCenterX(), rect.exactCenterY())
+                                    true
+                                }
+                            },
+                    )
                 }
             }
         }
