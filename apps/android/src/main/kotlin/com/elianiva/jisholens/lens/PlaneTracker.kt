@@ -227,7 +227,10 @@ internal class PlaneTracker(private val width: Int, private val height: Int) {
         return ((xx + yy) / 2 - sqrt(half * half + xy * xy)) / 25
     }
 
+    /** The patch and one pixel around it, for its slopes. */
+    private val wide = FloatArray((SIDE + 2) * (SIDE + 2))
     private val patch = FloatArray(SIDE * SIDE)
+    private val seen = FloatArray(SIDE * SIDE)
     private val slopeX = FloatArray(SIDE * SIDE)
     private val slopeY = FloatArray(SIDE * SIDE)
 
@@ -252,13 +255,13 @@ internal class PlaneTracker(private val width: Int, private val height: Int) {
             var yy = 0f
             var xy = 0f
             var mean = 0f
+            sample(a, cx - REACH - 1, cy - REACH - 1, SIDE + 2, wide)
             for (v in 0 until SIDE) for (u in 0 until SIDE) {
-                val px = cx + u - REACH
-                val py = cy + v - REACH
                 val i = v * SIDE + u
-                patch[i] = sample(a, px, py)
-                val gx = (sample(a, px + 1, py) - sample(a, px - 1, py)) / 2
-                val gy = (sample(a, px, py + 1) - sample(a, px, py - 1)) / 2
+                val at = (v + 1) * (SIDE + 2) + u + 1
+                patch[i] = wide[at]
+                val gx = (wide[at + 1] - wide[at - 1]) / 2
+                val gy = (wide[at + SIDE + 2] - wide[at - SIDE - 2]) / 2
                 slopeX[i] = gx
                 slopeY[i] = gy
                 xx += gx * gx
@@ -280,16 +283,16 @@ internal class PlaneTracker(private val width: Int, private val height: Int) {
                     if (level == 0) return false
                     break
                 }
+                sample(b, tx - REACH, ty - REACH, SIDE, seen)
                 var other = 0f
-                for (v in 0 until SIDE) for (u in 0 until SIDE) other += sample(b, tx + u - REACH, ty + v - REACH)
+                for (value in seen) other += value
                 // Without the means, a change of exposure does not look like motion.
                 other = other / patch.size - mean
                 var ex = 0f
                 var ey = 0f
                 error = 0f
-                for (v in 0 until SIDE) for (u in 0 until SIDE) {
-                    val i = v * SIDE + u
-                    val off = patch[i] + other - sample(b, tx + u - REACH, ty + v - REACH)
+                for (i in seen.indices) {
+                    val off = patch[i] + other - seen[i]
                     ex += off * slopeX[i]
                     ey += off * slopeY[i]
                     error += abs(off)
@@ -310,16 +313,24 @@ internal class PlaneTracker(private val width: Int, private val height: Int) {
     private fun outside(picture: Gray, px: Float, py: Float) =
         !(px >= REACH + 1 && py >= REACH + 1 && px < picture.width - REACH - 2 && py < picture.height - REACH - 2)
 
-    private fun sample(picture: Gray, px: Float, py: Float): Float {
-        val ix = px.toInt()
-        val iy = py.toInt()
-        val fx = px - ix
-        val fy = py - iy
+    /** Fills [into] with [side] by [side] pixels of [picture] from ([left], [top]) on, which can lie between pixels. */
+    private fun sample(picture: Gray, left: Float, top: Float, side: Int, into: FloatArray) {
+        val ix = left.toInt()
+        val iy = top.toInt()
+        val fx = left - ix
+        val fy = top - iy
         val p = picture.pixels
-        val at = iy * picture.width + ix
-        val top = p[at] + (p[at + 1] - p[at]) * fx
-        val bottom = p[at + picture.width] + (p[at + picture.width + 1] - p[at + picture.width]) * fx
-        return top + (bottom - top) * fy
+        val w = picture.width
+        var i = 0
+        for (v in 0 until side) {
+            var at = (iy + v) * w + ix
+            repeat(side) {
+                val above = p[at] + (p[at + 1] - p[at]) * fx
+                val below = p[at + w] + (p[at + w + 1] - p[at + w]) * fx
+                into[i++] = above + (below - above) * fy
+                at++
+            }
+        }
     }
 
     /** The frame, then the same at half the size, and again. */
