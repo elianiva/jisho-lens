@@ -47,6 +47,8 @@ pub enum Done {
     ScanFailed { message: str }
     /// What the hover watcher found under the pointer.
     Probe { probe: Probe }
+    /// The boxes of the word the app asked for after probe `serial`, one for each line it runs on.
+    Marked { boxes: Vec<ui.Rect>, serial: u64 }
     /// The lines of a strip, with their boxes in its pixels.
     Peeked { strip: ui.Rect, lines: Vec<jisho.ocr.Line>, w: u64, h: u64 }
     PeekFailed

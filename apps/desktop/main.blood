@@ -7,9 +7,14 @@ pub enum Win {
     Panel
     Lens
     Peek
+    /// The highlight over the hover card's word, on the page being read.
+    Mark
     /// The reader again, tall enough for a whole screen to show. Only `--shots` opens it.
     Tall
 }
+
+/// A wheel turn among `ui`'s host events, with its distance in 1/16 pt.
+priv const WHEEL_EVENT: u32 = 6u32
 
 /// What the app remembers between runs.
 @derive(std.Json)
@@ -137,6 +142,15 @@ priv fn shell(s: State, mut sh: ui.app.Shell<Win, Msg>) {
         theme: if s.night { ui.tokens.Theme.Dark } else { ui.tokens.Theme.Light },
     })
     sh.on_close(Msg.PeekClose)
+    // The highlight sits under the card and lets the pointer through to the page.
+    let m = mark_frame(s.peek.marks)
+    sh.window_with(Win.Mark, "Jisho Lens", ui.app.WindowSpec {
+        kind: .OverlayHud {
+            size: ui.Size { w: m.w, h: m.h }, origin: .Some(ui.app.Point { x: m.x, y: s.peek.main_h - m.y - m.h }),
+            ignores_mouse: true, level: ui.WindowLevel.Floating, visible: s.peek.visible && !s.peek.marks.is_empty(),
+        },
+        theme: if s.night { ui.tokens.Theme.Dark } else { ui.tokens.Theme.Light },
+    })
     if s.peek.fd >= 0i32 { sh.fd(s.peek.fd, Msg.Hover) }
     sh.every("tick", std.time.millis(400), Msg.Tick)
     sh.every("beat", std.time.millis(1800), Msg.Beat)
@@ -144,7 +158,7 @@ priv fn shell(s: State, mut sh: ui.app.Shell<Win, Msg>) {
 
 /// Each window's view.
 pub fn draw(w: Win, s: State, mut v: ui.View<Msg>) {
-    match w { Win.Main | Win.Tall => draw_main(s, mut v), Win.Panel => draw_panel(s, mut v), Win.Lens => draw_lens(s, mut v), Win.Peek => draw_peek(s, mut v) }
+    match w { Win.Main | Win.Tall => draw_main(s, mut v), Win.Panel => draw_panel(s, mut v), Win.Lens => draw_lens(s, mut v), Win.Peek => draw_peek(s, mut v), Win.Mark => draw_mark(s, mut v) }
 }
 
 /// The part of display `m` the lens covers, as `screencapture -R` takes it: points, with `y`
@@ -166,6 +180,11 @@ priv fn register(mut sh: ui.Window) -> bool needs { ui.WindowHost } {
     let mods = ui.Mods { ctrl: true, opt: true }
     let (j, l) = if std.os.target_os() == 1u8 { (38u32, 37u32) } else { (74u32, 76u32) }
     sh.register_hotkey(HOTKEY_QUICK, j, mods) && sh.register_hotkey(HOTKEY_LENS, l, mods)
+}
+
+/// The hover card as the watcher needs it.
+priv fn peek_card(s: State) -> Card {
+    Card { on: s.peek.visible, card: s.peek.card, zone: hull(s.peek.word.inset(-16.0), s.peek.card), key: scan_flag(s.option_key) }
 }
 
 /// Takes Esc while the hover card shows, so it closes the card, and gives it back after.
@@ -254,6 +273,7 @@ priv fn live(mut s: State, mut c: Conn, places: Places, settings: str, files: Fo
         // The scan key the watcher holds, once the loop has sent it.
         let sent_key: Option<bool> = .None
         let main_h = main_height()
+        s.peek.main_h = main_h
         while r.next(
             mut s,
             { st, mut sh => shell(st, mut sh) },
@@ -318,9 +338,24 @@ priv fn live(mut s: State, mut c: Conn, places: Places, settings: str, files: Fo
                     s.peek.above = above
                     s.peek.origin = .Some(ui.app.Point { x: card.x, y: main_h - card.y - card.h })
                     s.peek.visible = true
-                    let _ = cards.try_send(Card { on: true, card, zone: hull(s.peek.word.inset(-16.0), card), key: scan_flag(s.option_key) })
+                    let _ = cards.try_send(peek_card(s))
                     // The runner applied this turn's windows already, so the card shows on the next.
                     r.wake_now()
+                }
+            }
+            if s.peek.wheel != 0.0 {
+                // `ui` scrolls only from wheel events, so the turn goes back in as a vertical one.
+                let turn = (s.peek.wheel * -16.0).round().to_i32()
+                s.peek.wheel = 0.0
+                let _ = r.with_window(Win.Peek, |mut sh| { let _ = sh.post_event(WHEEL_EVENT, 0u32, 0i32, turn) })
+            }
+            if s.peek.mark {
+                s.peek.mark = false
+                if s.peek.focus is .Some(f) {
+                    let line = s.peek.lines[0]
+                    let w = line.words[f.word]
+                    let word = Span { serial: s.peek.serial, from: units_between(line.text, s.peek.at, w.start), to: units_between(line.text, s.peek.at, w.end) }
+                    let _ = cards.try_send(Card { word, ..peek_card(s) })
                 }
             }
             if s.peek.visible != peek_grabbed {
@@ -330,8 +365,7 @@ priv fn live(mut s: State, mut c: Conn, places: Places, settings: str, files: Fo
             }
             if sent_key != .Some(s.option_key) {
                 sent_key = .Some(s.option_key)
-                let zone = hull(s.peek.word.inset(-16.0), s.peek.card)
-                let _ = cards.try_send(Card { on: s.peek.visible, card: s.peek.card, zone, key: scan_flag(s.option_key) })
+                let _ = cards.try_send(peek_card(s))
             }
             if s.lens.upload {
                 s.lens.upload = false

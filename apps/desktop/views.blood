@@ -27,6 +27,10 @@ priv const LOAF_H: f32 = 60.0
 priv const BEAD: f32 = 30.0
 /// The cat over the sheet's edge, on its 200 by 131 grid.
 priv const CAT_W: f32 = 120.0
+/// The lens and hover card's corner, its outline, and its cat.
+priv const CARD_RADIUS: f32 = RADIUS_LG + SPACE_XS
+priv const CARD_LINE: f32 = 3.0
+priv const CARD_CAT: f32 = 44.0
 
 /// The Android app's springs, by what they move. A knob lands with a small overshoot, as
 /// `CandySwitch` does with damping 0.55.
@@ -1454,18 +1458,23 @@ priv fn word_track(mut v: ui.View<Msg>, k: Kit, l: Line, pane: Pane, index: u64,
 /// A word's entry as a small card: the word's line in the header with the cat peeking over the
 /// sheet, and the entries under it. The lens and the hover card both show it.
 priv fn word_card(mut v: ui.View<Msg>, k: Kit, line: Line, f: Focus, look: Look, pane: Pane, w: f32, max_h: f32) {
-    let style = v.style(ui.Style { bg: .Some(k.p.field), radius: RADIUS_LG + SPACE_XS, clip_children: true })
-    v.col("card", ui.Box { w: .Fixed { pt: w }, h: .Hug, max_h, style }) { mut v =>
+    // The field runs round the sheet as an outline, so the card stands out on a white page.
+    let style = v.style(ui.Style { bg: .Some(k.p.field), radius: CARD_RADIUS, border: .Some(k.p.field), border_w: CARD_LINE, clip_children: true })
+    let inner = w - CARD_LINE * 2.0
+    v.col("card", ui.Box { w: .Fixed { pt: w }, h: .Hug, max_h, pad: ui.Insets.all(CARD_LINE), style }) { mut v =>
         // A click on the card stays on the card.
         v.on_click(Msg.Pet)
-        v.row("header", ui.Box { align: .End, gap: SPACE_SM, pad: ui.Insets { left: SPACE_MD, right: SPACE_MD, top: SPACE_SM, bottom: 0.0, specified: true } }) { mut v =>
+        // The cat stands on the flat of the sheet's edge, clear of its round corner.
+        v.row("header", ui.Box { align: .End, gap: SPACE_SM, pad: ui.Insets { left: SPACE_SM, right: CARD_RADIUS, top: SPACE_XS, bottom: 0.0, specified: true } }) { mut v =>
             v.col("words", ui.Box { pad: ui.Insets { left: 0.0, right: 0.0, top: 0.0, bottom: SPACE_SM, specified: true } }) { mut v =>
-                word_track(mut v, k, line, pane, f.line, f, w - SPACE_MD * 2.0 - 56.0 - SPACE_SM)
+                word_track(mut v, k, line, pane, f.line, f, inner - SPACE_SM * 2.0 - CARD_RADIUS - CARD_CAT)
             }
-            peeking_cat(mut v, k, 56.0)
+            peeking_cat(mut v, k, CARD_CAT)
         }
-        v.scroll("look", ui.Box { h: .Hug, gap: SPACE_SM, style: k.sheet, pad: ui.Insets.all(SPACE_SM) }) { mut v =>
-            look_view(mut v, k, look, pane, "", w - SPACE_SM * 2.0 - SPACE_LG * 2.0)
+        // `Fill` ends the scroll at the card's edge. `Hug` would make it as tall as its entries, with
+        // nothing to scroll. Each card has its own, so a new word starts at the top.
+        v.scroll("look:${look.shown}", ui.Box { h: .Fill, gap: SPACE_SM, style: k.sheet, pad: ui.Insets.all(SPACE_SM) }) { mut v =>
+            look_view(mut v, k, look, pane, "", inner - SPACE_SM * 2.0 - SPACE_LG * 2.0)
         }
     }
 }
@@ -1480,6 +1489,24 @@ pub fn draw_peek(s: State, mut v: ui.View<Msg>) {
     if p.lines.is_empty() { return }
     v.col("peek", ui.Box { h: .Fill, justify: if p.above { .End } else { .Start } }) { mut v =>
         word_card(mut v, k, p.lines[0], f, p.look, Pane.Peek, v.width(), v.height())
+        // Shift, the scan key, turns a mouse wheel sideways on macOS. The card scrolls anyway.
+        v.on_input_masked(ui.InputMask.of(.Wheel), { move e => match e.kind {
+            ui.InputKind.Wheel { dx, dy, .. } => if e.mods.shift && dy == 0.0 && dx != 0.0 { .Send(Msg.PeekWheel { dx }) } else { .Pass },
+            _ => .Pass,
+        } })
+    }
+}
+
+/// The highlight over the hover card's word: a translucent wash, so the word shows through.
+pub fn draw_mark(s: State, mut v: ui.View<Msg>) {
+    let p = if s.night { Palette.night(s.unit) } else { Palette.paper(s.unit) }
+    let wash = v.style(ui.Style { bg: .Some(with_alpha(p.rose, 0.32)), radius: 5.0 })
+    let frame = mark_frame(s.peek.marks)
+    v.stack("mark", ui.Box { h: .Fill }) { mut v =>
+        for i in 0..s.peek.marks.len() {
+            let r = s.peek.marks[i].inset(-2.0)
+            at_rect(mut v, i, ui.Rect.new(r.x - frame.x, r.y - frame.y, r.w, r.h), wash)
+        }
     }
 }
 

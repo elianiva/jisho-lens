@@ -265,6 +265,52 @@ test "the hover card goes under a word, over one near the bottom, and stays on t
     assert over.x + over.w <= 1280.0 - 8.0
 }
 
+test "a word's characters make one highlight per line or column it runs on" {
+    let boxes: Vec<ui.Rect> = []
+    // Two characters end one line, and one starts the next.
+    for r in [ui.Rect.new(760.0, 100.0, 20.0, 24.0), ui.Rect.new(780.0, 101.0, 20.0, 24.0), ui.Rect.new(40.0, 140.0, 20.0, 24.0)] { add_box(mut boxes, r) }
+    assert boxes == [ui.Rect.new(760.0, 100.0, 40.0, 25.0), ui.Rect.new(40.0, 140.0, 20.0, 24.0)]
+    let column: Vec<ui.Rect> = []
+    for r in [ui.Rect.new(300.0, 50.0, 24.0, 20.0), ui.Rect.new(300.0, 70.0, 24.0, 20.0)] { add_box(mut column, r) }
+    assert column == [ui.Rect.new(300.0, 50.0, 24.0, 40.0)]
+}
+
+test "a word's distance from the pointer counts UTF-16 units, both ways" {
+    // 𠮟 takes 4 bytes and 2 units, the kana 3 bytes and 1 unit each.
+    assert units_between("を𠮟られた", 7, 0) == -3
+    assert units_between("を𠮟られた", 0, 13) == 5
+    assert units_between("を𠮟られた", 7, 7) == 0
+}
+
+test "the hover card scrolls entries taller than itself, and fits short ones" {
+    let long = [term(i.to_i64(), "Jitendex", "日本$i", "にほん", "n", "", r#"["Japan"]"#) for i in 0..8u64]
+    let line = Line { text: "日本", words: [Word { start: 0, end: 6, known: true }], origin: Origin.Lens }
+    let s = State {}
+    s.peek.lines = [move line]
+    s.peek.focus = .Some(Focus { line: 0, word: 0 })
+    s.peek.look = Look { word: "日本", entries: entries(long) }
+    let w = ui.Scene.open<Msg>(512, PEEK_W, PEEK_H)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_peek)
+    let tall = w.scroll_range(PEEK_W / 2.0, 200.0)
+    assert tall is .Some(r) && r.most > 100.0 && r.height < PEEK_H
+    s.peek.look = Look { word: "日本", entries: entries(long[0..1]), shown: 1 }
+    w.invalidate()
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_peek)
+    let short = w.scroll_range(PEEK_W / 2.0, 80.0)
+    assert short is .Some(r) && r.most == 0.0 && r.height < 300.0
+}
+
+test "Safari's boxes trim to the characters at a line's end and on later lines" {
+    // As Safari gives 日本 at the end of a line and 語 on the next, at 24 px and 1.9 line height.
+    let boxes = trim_boxes([ui.Rect.new(199.0, 170.0, 26.0, 24.0), ui.Rect.new(223.0, 170.0, 2.0, 24.0), ui.Rect.new(80.0, 194.0, 25.0, 45.0)])
+    assert boxes[1] == ui.Rect.new(223.0, 170.0, 25.0, 24.0)
+    assert boxes[2] == ui.Rect.new(80.0, 214.0, 25.0, 25.0)
+    // A later column carries the gap on its right.
+    assert trim_boxes([ui.Rect.new(729.0, 200.0, 45.0, 26.0)]) == [ui.Rect.new(729.0, 200.0, 26.0, 26.0)]
+}
+
 test "the strip around the pointer stays inside the display" {
     let vis = ui.Rect.new(0.0, 25.0, 1280.0, 700.0)
     let mid = strip_at(640.0, 400.0, vis)

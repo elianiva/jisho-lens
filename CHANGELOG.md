@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- see the word you point at highlighted on the page while its hover card is open on the desktop. The highlight follows when you pick another word in the card
+
+### Changed
+
+- tell the desktop hover and lens cards apart from a white page by their new outline, with a smaller cat that leaves the corner clear
+
+### Fixed
+
+- scroll long entries in the desktop hover and lens cards, also with a mouse wheel while you hold ⇧
+- close the desktop hover card when the page under it scrolls, instead of leaving it over other text
+
 ## [3.2.0] - 2026-12-29
 
 ### Added

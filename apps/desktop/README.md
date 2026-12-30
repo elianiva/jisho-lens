@@ -4,7 +4,7 @@ A desktop app for reading Japanese on the computer. It calls `core` and `ocr` di
 
 The app has four parts:
 
-- Hover lookup works like Yomitan: hold ⇧ (or ⌥, chosen in Settings) and point at a word in any app, and a small card shows its entry. The card follows the pointer from word to word and never takes focus. It closes when you move away, click elsewhere, or press Esc.
+- Hover lookup works like Yomitan: hold ⇧ (or ⌥, chosen in Settings) and point at a word in any app, and a small card shows its entry. The card follows the pointer from word to word and never takes focus. A translucent wash marks the word on the page. The card closes when you move away, click elsewhere, scroll the page, or press Esc.
 - The reader window keeps the lines you read in a column on the left and shows the entries for the word you pick on the right. Its Library tab lists your dictionaries and the catalog, and its Settings tab holds the look and the keys.
 - The Library catalog offers the same dictionaries as the Android app. The app downloads a dictionary with the system's `curl` when its publisher allows that, and adds it. For BCCWJ and JPDB, whose terms don't allow it, the app opens the publisher's page so you can get the file and import it.
 - The quick panel floats in the top-right corner of the screen. Press ⌃⌥J, or copy Japanese text while the clipboard watcher runs, and the panel shows the first word. It does not take focus from the app you read in.
@@ -24,6 +24,8 @@ When the pointer rests on a new spot, the thread asks the app under it for the t
 4. An app that gives no text, such as a game, a PDF scan, or a video, falls back to OCR on a 640 × 200 pt strip around the pointer. Moves inside that strip reuse the read.
 
 With the text and the pointer's character, the app picks the word the way a tap on the phone does: the word that the sentence splits into there, else the longest dictionary match that starts at that character. An entry written exactly like the word comes first, so the particle で shows before 出.
+
+Once the app knows the word, the thread asks for the box of each of its characters, and a second window that lets the pointer through draws the wash over them. While the card is open, the thread checks every 0.1 s that the pointer's character has not moved, and closes the card when it has. An app without text gives no such box, so there only a scroll closes the card, up to half a second late.
 
 Reading text from other apps needs the Accessibility permission. Settings shows an Allow button under "Read text from apps" until macOS grants it. Without it, every lookup uses OCR, which needs the Screen Recording permission.
 

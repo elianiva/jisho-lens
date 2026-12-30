@@ -21,6 +21,8 @@ pub struct Look {
     pub word: str = "",
     pub entries: Vec<Entry> = [],
     pub kanji: Option<KanjiCard> = .None,
+    /// Counts the lens and hover cards shown, so each starts at the top of its entries.
+    pub shown: u64 = 0,
 }
 
 /// A job's progress, as the window reports it.
@@ -84,6 +86,19 @@ pub struct Peek {
     pub card: ui.Rect = ui.Rect.zero(),
     pub word: ui.Rect = ui.Rect.zero(),
     pub above: bool = false,
+    /// The picked word's boxes on the page, in the same points, which the highlight covers.
+    pub marks: Vec<ui.Rect> = [],
+    /// Set when the watcher must find those boxes: it counts from the character that probe
+    /// `serial` found at byte `at` of the line.
+    pub mark: bool = false,
+    pub serial: u64 = 0,
+    pub at: u64 = 0,
+    /// The line of `scan` the word came from, in an app that gives no text.
+    pub scan_line: Option<u64> = .None,
+    /// The main display's height, which turns top-down points into Cocoa's bottom-up ones.
+    pub main_h: f32 = 0.0,
+    /// Points the main loop still has to scroll the card by.
+    pub wheel: f32 = 0.0,
     /// The word's line, which the card shows with the word marked.
     pub lines: Vec<Line> = [],
     pub focus: Option<Focus> = .None,
@@ -124,6 +139,8 @@ pub struct State {
     pub panel: Panel = Panel {},
     pub lens: Lens = Lens {},
     pub peek: Peek = Peek {},
+    /// How many lens and hover cards have shown.
+    pub shown: u64 = 0,
     /// Holding the scan key over a word looks it up.
     pub hover: bool = true,
     /// The scan key: Option when set, Shift otherwise.
@@ -178,6 +195,8 @@ pub enum Msg {
     /// The hover watcher woke the window.
     Hover
     PeekClose
+    /// The wheel turned sideways over the hover card, as macOS turns it while Shift is held.
+    PeekWheel { dx: f32 }
     ToggleHover
     ScanKey { option: bool }
     /// Opens the system settings where the app may read other apps' text.
@@ -399,11 +418,13 @@ priv fn take_done(mut s: State, mut c: Conn, done: std.sync.Channel<Done>) needs
             Done.Probe { probe } => {
                 if !s.hover || s.lens.visible { continue }
                 match probe {
-                    Probe.Text { text, offset, char, .. } => peek_text(mut s, mut c, text, offset, char),
+                    Probe.Text { text, offset, char, serial, .. } => peek_text(mut s, mut c, text, offset, char, serial),
                     Probe.Bare { x, y } => peek_bare(mut s, mut c, x, y),
-                    Probe.Away => s.peek.visible = false,
+                    // The page may have moved, so its next word needs a new read.
+                    Probe.Away => { s.peek.visible = false; s.peek.strip = ui.Rect.zero() },
                 }
             },
+            Done.Marked { boxes, serial } => { if serial == s.peek.serial && s.peek.scan_line is .None { s.peek.marks = boxes } },
             Done.Peeked { strip, lines, w, h } => {
                 s.pending -= 1
                 s.peek.reading = false
@@ -428,12 +449,41 @@ priv fn take_done(mut s: State, mut c: Conn, done: std.sync.Channel<Done>) needs
 
 /// Shows word `j` of `line` in the card, unless the card already shows it there.
 priv fn peek_show(mut s: State, mut c: Conn, move line: Line, j: u64, word: ui.Rect) needs { std.sys.Fs } {
-    if s.peek.visible && !s.peek.lines.is_empty() && s.peek.lines[0].text == line.text && s.peek.focus == .Some(Focus { line: 0, word: j }) { return }
+    // The same word can stand twice in a line's text, so a spot off the highlight is a new word.
+    let marked = s.peek.marks.is_empty()
+    for m in s.peek.marks { if m.contains(word.x + word.w / 2.0, word.y + word.h / 2.0) { marked = true } }
+    if marked && s.peek.visible && !s.peek.lines.is_empty() && s.peek.lines[0].text == line.text && s.peek.focus == .Some(Focus { line: 0, word: j }) { return }
     s.peek.lines = [move line]
     s.peek.focus = .Some(Focus { line: 0, word: j })
-    s.peek.look = look_focus(mut c, s.peek.lines, s.peek.focus)
+    s.shown += 1
+    s.peek.look = Look { shown: s.shown, ..look_focus(mut c, s.peek.lines, s.peek.focus) }
     s.peek.word = word
     s.peek.place = true
+    mark_word(mut s)
+}
+
+/// Highlights the card's word on the page. The last strip already holds its box; for text from an
+/// app, the watcher finds it.
+priv fn mark_word(mut s: State) {
+    s.peek.marks = []
+    let .Some(f) = s.peek.focus else { return }
+    let .Some(i) = s.peek.scan_line else { s.peek.mark = true; return }
+    // A later strip may have replaced the one the word came from.
+    if i >= s.peek.scan.lines.len() || s.peek.scan.lines[i].text != s.peek.lines[0].text { return }
+    let st = s.peek.strip
+    if lens_word_rect(s.peek.scan, Focus { line: i, word: f.word }, st.w) is .Some(r) { s.peek.marks = [ui.Rect.new(r.x + st.x, r.y + st.y, r.w, r.h)] }
+}
+
+/// How far byte `to` of `text` is from byte `from`, in UTF-16 units, as macOS counts text.
+pub fn units_between(text: str, from: u64, to: u64) -> i64 {
+    let n: i64 = 0
+    let i = std.num.min(from, to)
+    while i < std.num.max(from, to) {
+        let d = std.text.decode_char(text, i)
+        n += if d.c >= 0x10000u32 { 2 } else { 1 }
+        i += d.len
+    }
+    if to < from { -n } else { n }
 }
 
 /// The known word of `line` that holds byte `offset`.
@@ -462,7 +512,7 @@ pub fn sentence_at(text: str, offset: u64) -> (str, u64) {
 }
 
 /// Text from the app under the pointer: the word at the pointer's character.
-priv fn peek_text(mut s: State, mut c: Conn, full: str, at: u64, char: ui.Rect) needs { std.sys.Fs } {
+priv fn peek_text(mut s: State, mut c: Conn, full: str, at: u64, char: ui.Rect, serial: u64) needs { std.sys.Fs } {
     let (text, offset) = sentence_at(full, at)
     let line = split(mut c, text, Origin.Lens)
     let j = match c.tap(text, offset) {
@@ -476,6 +526,9 @@ priv fn peek_text(mut s: State, mut c: Conn, full: str, at: u64, char: ui.Rect) 
             j
         }
     }
+    s.peek.serial = serial
+    s.peek.at = offset
+    s.peek.scan_line = .None
     peek_show(mut s, mut c, move line, j, char)
 }
 
@@ -488,6 +541,7 @@ priv fn peek_bare(mut s: State, mut c: Conn, x: f32, y: f32) needs { std.sys.Fs 
     s.peek.want = false
     let .Some(f) = lens_word_at(s.peek.scan, x - st.x, y - st.y, st.w) else { return }
     let r = lens_word_rect(s.peek.scan, f, st.w) ?? ui.Rect.zero()
+    s.peek.scan_line = .Some(f.line)
     peek_show(mut s, mut c, s.peek.scan.lines[f.line].clone(), f.word, ui.Rect.new(r.x + st.x, r.y + st.y, r.w, r.h))
 }
 
@@ -542,11 +596,12 @@ priv fn pane_focus(s: State, pane: Pane) -> Option<Focus> {
 
 /// Looks at word `f` in `pane`, and clears any search there.
 priv fn pick(mut s: State, mut c: Conn, pane: Pane, f: Option<Focus>) needs { std.sys.Fs } {
+    s.shown += 1
     match pane {
         Pane.Reader => { s.focus = f; s.query = ""; s.look = look_focus(mut c, s.lines, f) },
         Pane.Panel => { s.panel.focus = f; s.panel.query = ""; s.panel.look = look_focus(mut c, s.panel.lines, f) },
-        Pane.Lens => { s.lens.focus = f; s.lens.look = look_focus(mut c, s.lens.lines, f) },
-        Pane.Peek => { s.peek.focus = f; s.peek.look = look_focus(mut c, s.peek.lines, f) },
+        Pane.Lens => { s.lens.focus = f; s.lens.look = Look { shown: s.shown, ..look_focus(mut c, s.lens.lines, f) } },
+        Pane.Peek => { s.peek.focus = f; s.peek.look = Look { shown: s.shown, ..look_focus(mut c, s.peek.lines, f) }; mark_word(mut s) },
     }
 }
 
@@ -611,6 +666,7 @@ pub fn on(mut s: State, mut c: Conn, ctx: Ctx, jobs: std.sync.Channel<Job>, done
             take_done(mut s, mut c, done)
         },
         Msg.PeekClose => s.peek.visible = false,
+        Msg.PeekWheel { dx } => s.peek.wheel += dx,
         Msg.ToggleHover => { s.hover = !s.hover; if !s.hover { s.peek.visible = false }; s.rev += 1 },
         Msg.ScanKey { option } => { s.option_key = option; s.rev += 1 },
         Msg.AllowText => {

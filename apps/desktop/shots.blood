@@ -88,7 +88,7 @@ pub fn shots(mut s: State, mut c: Conn, dir: str, places: Places, files: FontFil
     send(mut s, mut c, jobs, done, Msg.Appearance { mode: LOOK_DAY })
     // The hover card as Shift over べ in 食べさせられた gives it: 13 kana and kanji of 3 bytes come first.
     let held = "昨日は友達に無理やり納豆を食べさせられた。"
-    let _ = done.try_send(Done.Probe { probe: Probe.Text { text: held.clone(), offset: 42, x: 520.0, y: 300.0, char: ui.Rect.new(512.0, 290.0, 18.0, 22.0) } })
+    let _ = done.try_send(Done.Probe { probe: Probe.Text { text: held.clone(), offset: 42, x: 520.0, y: 300.0, char: ui.Rect.new(512.0, 290.0, 18.0, 22.0), serial: 0 } })
     send(mut s, mut c, jobs, done, Msg.Tick)
     snap(mut r, mut s, mut c, jobs, done, dir, "peek-word", Win.Peek)
     // The lens over a real capture: the reader as it rendered above.
